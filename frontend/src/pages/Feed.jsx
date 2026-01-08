@@ -1,3 +1,5 @@
+import TopBar from "../components/layout/TopBar";
+import BottomNav from "../components/layout/BottomNav";
 import FeedItem from "../features/posts/FeedItem";
 
 const feedData = [
@@ -43,19 +45,48 @@ export default function Feed() {
         <div
             style={{
                 height: "100vh",
-                overflowY: "scroll",
-                scrollSnapType: "y mandatory",
+                display: "flex",
+                flexDirection: "column",
                 background: "black",
+                position: "relative", // 🔑 anchor overlays
             }}
         >
-            {feedData.map((post) => (
-                <div
-                    key={post.id}
-                    style={{ height: "100vh", scrollSnapAlign: "start" }}
-                >
-                    <FeedItem post={post} />
-                </div>
-            ))}
+            {/* top overlay */}
+            <div
+                style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    zIndex: 10,
+                }}
+            >
+                <TopBar />
+            </div>
+
+            {/* scrolling feed */}
+            <div
+                style={{
+                    flex: 1,
+                    overflowY: "scroll",
+                    scrollSnapType: "y mandatory",
+                }}
+            >
+                {feedData.map((post) => (
+                    <div
+                        key={post.id}
+                        style={{
+                            height: "100%",
+                            scrollSnapAlign: "start",
+                        }}
+                    >
+                        <FeedItem post={post} />
+                    </div>
+                ))}
+            </div>
+
+
+            <BottomNav />
         </div>
     );
 }

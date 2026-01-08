@@ -1,0 +1,36 @@
+.bottomNav {
+    position: relative;
+    z-index: 20;
+
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+
+    padding: 10px 0 env(safe-area-inset-bottom);
+
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.bottomNavItem {
+    background: none;
+    border: none;
+    color: white;
+
+    font-size: 12px;
+    font-weight: 500;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+
+    cursor: pointer;
+}
+
+.bottomNavItem:active {
+    opacity: 0.6;
+}

@@ -58,13 +58,13 @@ export default function FeedItem({ post }) {
                 }}
             />
 
-            {/* ───────── OVERLAYS ───────── */}
+            {/*  OVERLAYS  */}
 
-            {/* Creator strip (top-left) */}
+            {/* Creator  */}
             <div
                 style={{
                     position: "absolute",
-                    top: 12,
+                    top: 64,
                     left: 12,
                     background: "rgba(0,0,0,0.4)",
                     padding: "8px 12px",
@@ -79,7 +79,7 @@ export default function FeedItem({ post }) {
                 </div>
             </div>
 
-            {/* Right-side actions */}
+            {/* Rightside actions */}
             <div
                 style={{
                     position: "absolute",
@@ -100,13 +100,13 @@ export default function FeedItem({ post }) {
                 <Action label="Share" />
             </div>
 
-            {/* Media info (bottom-left) */}
+            {/* Media info  */}
             <div
                 style={{
                     position: "absolute",
                     left: 12,
                     bottom: 20,
-                    right: 90, // prevents overlap with action pill
+                    right: 90,
                     color: "white",
                 }}
             >

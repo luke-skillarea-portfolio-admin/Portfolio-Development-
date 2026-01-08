@@ -1,0 +1,35 @@
+.topBar {
+    width: 100%;
+    padding: 6px;
+    position: relative;
+    z-index: 20;
+
+    pointer-events: none;
+}
+
+.searchBar {
+    pointer-events: auto;
+
+    background: rgba(0, 0, 0, 0.1);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+
+    border-radius: 12px;
+    padding: 10px 14px;
+
+
+}
+
+.searchBar input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+
+    color: white;
+    font-size: 14px;
+}
+
+.searchBar input::placeholder {
+    color: rgba(255, 255, 255, 0.6);
+}

@@ -1,19 +1,18 @@
-import { BOTTOM_NAV_ITEMS } from '../../constants/navigation'
+import "../../styles/BottomNav.css";
+import { BOTTOM_NAV_ITEMS } from "../../constants/navigation";
 
 export default function BottomNav() {
     return (
-        <nav
-            style={{
-                display: 'flex',
-                justifyContent: 'space-around',
-                padding: '12px',
-                borderTop: '1px solid #ddd',
-                background: '#fff',
-            }}
-        >
-            {BOTTOM_NAV_ITEMS.map(item => (
-                <button key={item.key}>{item.label}</button>
+        <nav className="bottomNav">
+            {BOTTOM_NAV_ITEMS.map((item) => (
+                <button
+                    key={item.key}
+                    className="bottomNavItem"
+                    aria-label={item.label}
+                >
+                    {item.icon ? item.icon : item.label}
+                </button>
             ))}
         </nav>
-    )
+    );
 }
