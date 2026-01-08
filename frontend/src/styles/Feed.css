@@ -1,0 +1,26 @@
+
+
+.feedPage {
+
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: #000;
+}
+
+
+.feedStage {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+}
+
+.feedScroll {
+    height: 100%;
+    overflow-y: scroll;
+    scroll-snap-type: y mandatory;
+}
+
+.feedScroll::-webkit-scrollbar {
+    width: 0px;
+}

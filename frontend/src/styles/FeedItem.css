@@ -1,0 +1,58 @@
+/* src/features/posts/FeedItem.css */
+
+.feedItem {
+    height: 100%;
+    width: 100%;
+    position: relative;
+    background: #000;
+}
+
+
+.feedMedia {
+    position: absolute;
+    inset: 0;
+}
+
+.feedMediaEl {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+
+.feedOverlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+
+.rightActions,
+.creatorTag,
+.description {
+    pointer-events: auto;
+}
+
+
+.rightActions {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+
+.creatorTag {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+}
+
+
+.description {
+    position: absolute;
+    left: 12px;
+    right: 72px;
+    bottom: 16px;
+}
