@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { AiOutlineStar, AiOutlineMessage } from "react-icons/ai";
+import { FiShare } from "react-icons/fi";
 
-export default function FeedItem({ post }) {
+import "../../styles/FeedItem.css";
+
+export default function FeedItem({ post, isActive }) {
     const videoRef = useRef(null);
     const [ready, setReady] = useState(false);
 
@@ -8,147 +12,70 @@ export default function FeedItem({ post }) {
         const video = videoRef.current;
         if (!video) return;
 
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (!ready) return;
-                if (entry.isIntersecting) {
-                    video.play().catch(() => {});
-                } else {
-                    video.pause();
-                }
-            },
-            {
-                threshold: 0.25,
-                rootMargin: "0px 0px -20% 0px",
-            }
-        );
+        if (isActive) {
+            video.play().catch(() => {});
+        } else {
+            video.pause();
+        }
+    }, [isActive]);
 
-        observer.observe(video);
-        return () => observer.disconnect();
-    }, [ready]);
 
     if (!post) return null;
 
     return (
-        <section
-            style={{
-                height: "100%",
-                width: "100%",
-                position: "relative",
-                background: "black",
-                overflow: "hidden",
-            }}
-        >
+        <section className="feedItem">
             {/* VIDEO */}
-            <video
-                ref={videoRef}
-                src={post.videoSrc}
-                muted
-                loop
-                playsInline
-                preload="auto"
-                onLoadedMetadata={() => {
-                    setReady(true);
-                    videoRef.current?.play().catch(() => {});
-                }}
-                style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                }}
-            />
+            <div className="feedMedia">
+                <video
+                    ref={videoRef}
+                    className="feedMediaEl"
+                    src={post.videoSrc}
+                    muted
+                    loop
+                    playsInline
+                    preload="auto"
+                    onLoadedMetadata={() => {
+                        setReady(true);
+                    }}
 
-            {/*  OVERLAYS  */}
-
-            {/* Creator  */}
-            <div
-                style={{
-                    position: "absolute",
-                    top: 64,
-                    left: 12,
-                    background: "rgba(0,0,0,0.4)",
-                    padding: "8px 12px",
-                    borderRadius: 12,
-                    color: "white",
-                    backdropFilter: "blur(6px)",
-                }}
-            >
-                <div style={{ fontWeight: 600 }}>{post.creatorName}</div>
-                <div style={{ fontSize: 12, opacity: 0.8 }}>
-                    {post.creatorGenre}
-                </div>
+                />
             </div>
 
-            {/* Rightside actions */}
-            <div
-                style={{
-                    position: "absolute",
-                    right: 12,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    background: "rgba(255,255,255,0.01)",
-                    borderRadius: 24,
-                    padding: "12px 8px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 16,
-                    alignItems: "center",
-                }}
-            >
-                <Action label="Favorite" />
-                <Action label="Chat" />
-                <Action label="Share" />
-            </div>
-
-            {/* Media info  */}
-            <div
-                style={{
-                    position: "absolute",
-                    left: 12,
-                    bottom: 20,
-                    right: 90,
-                    color: "white",
-                }}
-            >
-                <div style={{ fontWeight: 600 }}>{post.mediaTitle}</div>
-                <div style={{ fontSize: 13, opacity: 0.8 }}>
-                    @{post.creatorName.toLowerCase()}
+            {/* OVERLAYS */}
+            <div className="feedOverlay">
+                {/* Creator */}
+                <div className="creatorTag">
+                    <div className="creatorName">{post.creatorName}</div>
+                    <div className="creatorGenre">{post.creatorGenre}</div>
                 </div>
-                {post.mediaDesc && (
-                    <div
-                        style={{
-                            marginTop: 6,
-                            fontSize: 13,
-                            opacity: 0.85,
-                        }}
-                    >
-                        {post.mediaDesc}
+
+                {/* Right-side actions */}
+                <div className="rightActions">
+                    <Action icon={AiOutlineStar} label="Favorite" />
+                    <Action icon={AiOutlineMessage} label="Chat" />
+                    <Action icon={FiShare} label="Share" />
+                </div>
+
+                {/* Media info */}
+                <div className="description">
+                    <div className="mediaTitle">{post.mediaTitle}</div>
+                    <div className="mediaHandle">
+                        @{post.creatorName.toLowerCase()}
                     </div>
-                )}
+                    {post.mediaDesc && (
+                        <div className="mediaDesc">{post.mediaDesc}</div>
+                    )}
+                </div>
             </div>
         </section>
     );
 }
 
-function Action({ label }) {
+function Action({ icon: Icon, label }) {
     return (
-        <div
-            style={{
-                fontSize: 12,
-                textAlign: "center",
-                cursor: "pointer",
-            }}
-        >
-            <div
-                style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: "50%",
-                    background: "#eee",
-                    marginBottom: 4,
-                }}
-            />
-            {label}
-        </div>
+        <button className="actionButton">
+            <Icon size={26} />
+            <span>{label}</span>
+        </button>
     );
 }

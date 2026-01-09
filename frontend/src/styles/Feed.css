@@ -1,26 +1,56 @@
+/* Full screen black background */
+.appShell {
+    height: 100vh;
+    width: 100vw;
+    background: black;
 
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
 
-.feedPage {
+/* Phone-sized viewport (TikTok-style) */
+.feedViewport {
+    position: relative;
 
-    height: 100dvh;
+    height: 100vh;
+    width: 390px;          /* 🔑 hard constraint */
+    max-width: 100%;
+
+    background: black;
+
     display: flex;
     flex-direction: column;
-    background: #000;
+
+    overflow: hidden;      /* prevents stretch */
 }
 
-
-.feedStage {
-    flex: 1;
-    position: relative;
-    overflow: hidden;
+/* Desktop polish */
+@media (min-width: 768px) {
+    .feedViewport {
+        height: 92vh;
+        border-radius: 12px;
+    }
 }
 
+/* Top bar overlay */
+.topBarOverlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+}
+
+/* Scroll container */
 .feedScroll {
-    height: 100%;
+    flex: 1;
     overflow-y: scroll;
     scroll-snap-type: y mandatory;
 }
 
-.feedScroll::-webkit-scrollbar {
-    width: 0px;
+/* One snap page */
+.feedPage {
+    height: 100%;
+    scroll-snap-align: start;
 }

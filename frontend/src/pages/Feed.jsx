@@ -1,6 +1,10 @@
 import TopBar from "../components/layout/TopBar";
 import BottomNav from "../components/layout/BottomNav";
 import FeedItem from "../features/posts/FeedItem";
+import { useRef, useState } from "react";
+
+
+import "../styles/Feed.css";
 
 const feedData = [
     {
@@ -40,53 +44,49 @@ const feedData = [
     },
 ];
 
+
 export default function Feed() {
+    const feedRef = useRef(null);
+    const [activeIndex, setActiveIndex] = useState(0);
     return (
-        <div
-            style={{
-                height: "100vh",
-                display: "flex",
-                flexDirection: "column",
-                background: "black",
-                position: "relative", // 🔑 anchor overlays
-            }}
-        >
-            {/* top overlay */}
-            <div
-                style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    zIndex: 10,
-                }}
-            >
-                <TopBar />
+        <div className="appShell">
+
+            <div className="feedViewport">
+                {/* Top overlay */}
+                <div className="topBarOverlay">
+                    <TopBar />
+                </div>
+
+                {/* Scrolling feed */}
+                <div
+                    className="feedScroll"
+                    ref={feedRef}
+                    onScroll={() => {
+                        if (!feedRef.current) return;
+
+                        const index = Math.round(
+                            feedRef.current.scrollTop / feedRef.current.clientHeight
+                        );
+
+                        setActiveIndex(index);
+                    }}
+                >
+
+                    {feedData.map((post, index) => (
+                        <div key={post.id} className="feedPage">
+                            <FeedItem
+                                post={post}
+                                isActive={index === activeIndex}
+                            />
+                        </div>
+                    ))}
+
+
+                </div>
+
+                {/* Bottom nav (in layout, pushes content) */}
+                <BottomNav />
             </div>
-
-            {/* scrolling feed */}
-            <div
-                style={{
-                    flex: 1,
-                    overflowY: "scroll",
-                    scrollSnapType: "y mandatory",
-                }}
-            >
-                {feedData.map((post) => (
-                    <div
-                        key={post.id}
-                        style={{
-                            height: "100%",
-                            scrollSnapAlign: "start",
-                        }}
-                    >
-                        <FeedItem post={post} />
-                    </div>
-                ))}
-            </div>
-
-
-            <BottomNav />
         </div>
     );
 }
