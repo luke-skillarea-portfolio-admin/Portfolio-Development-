@@ -85,7 +85,7 @@ export default function Feed() {
                 </div>
 
                 {/* Bottom nav (in layout, pushes content) */}
-                <BottomNav />
+                <BottomNav variant="default" />
             </div>
         </div>
     );
