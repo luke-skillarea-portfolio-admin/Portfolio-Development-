@@ -45,7 +45,7 @@ const feedData = [
 ];
 
 
-export default function Feed() {
+export default function Feed({ onNavigateToAdmin }) {
     const feedRef = useRef(null);
     const [activeIndex, setActiveIndex] = useState(0);
     return (
@@ -54,7 +54,7 @@ export default function Feed() {
             <div className="feedViewport">
                 {/* Top overlay */}
                 <div className="topBarOverlay">
-                    <TopBar />
+                    <TopBar showAdminButton={true} onAdminClick={onNavigateToAdmin} />
                 </div>
 
                 {/* Scrolling feed */}
