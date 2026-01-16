@@ -1,0 +1,82 @@
+body {
+  display: flex;
+  justify-content: center; 
+  align-items: center;     
+  min-height: 50vh;            
+}
+
+.profile-signup-page {
+    height: 100vh;
+    width: 390px;
+    max-width: 100%;
+    border-radius: 30px;
+    display: flex;
+    flex-direction: column;
+    background: #000000;
+    overflow: hidden;
+}
+
+.header {
+    margin-top: 40%;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 10px;
+    color: #cecece;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    height: 90px;
+}
+
+.account-creation {
+    margin-top: 0;
+    display: flex;
+    align-items: center;
+    gap: 15px; /* gap between the two inputs */
+    padding: 10px;
+    flex-direction: column; /* stack inputs vertically */
+}
+
+input[type="email"], input[type="password"] {
+    transition: 0.3s ease;
+    font-family: "Times New Roman", Times, serif;
+    background-color: #2e2e2e; 
+    color: #cecece; 
+    border: 1px solid #cecece; 
+    width: 80%;
+    padding: 10px;
+    border-radius: 12px;
+    outline: none;
+}
+
+input:focus {
+    background-color: #474747; /* Turns white when typing */
+}
+
+.button-segment {
+    margin-top: 3px;
+    display: flex;
+    flex-direction: row; /* Forces buttons side-by-side */
+    gap: 15px;           /* Space between the buttons */
+    width: 86%;
+    justify-content: center;
+}
+
+button {
+    font-family: 'Times New Roman', Times, serif;
+    width: 100%; 
+    transition: 0.3s ease;
+    display: flex;
+    justify-content: center;
+    background-color: #2e2e2e; 
+    color: #cecece; 
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 10px; /* Added padding so they look like buttons */
+}
+
+button:hover {
+    background-color: #474747; 
+}
