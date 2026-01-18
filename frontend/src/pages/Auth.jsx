@@ -73,7 +73,6 @@ export default function Auth() {
         {/* Welcome Header */}
         <h1
           style={{
-            fontFamily: 'times new roman, serif',
             fontSize: '32px',
             textAlign: 'center',
             marginBottom: '10px',
@@ -83,7 +82,7 @@ export default function Auth() {
         </h1>
 
         {/* Login / Signup Header */}
-        <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px', fontFamily: 'times new roman, serif' }}>
+        <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px' }}>
           {isLogin ? 'Login' : 'Create Account'}
         </h1>
 
@@ -107,7 +106,6 @@ export default function Auth() {
             <label
               htmlFor="username"
               style={{
-                fontFamily: 'times new roman, serif',
                 display: 'block',
                 marginBottom: '8px',
                 fontSize: '14px',
@@ -124,7 +122,6 @@ export default function Auth() {
               onChange={(e) => setUsername(e.target.value)}
               required
               style={{
-                fontFamily: 'times new roman, serif',
                 width: '100%',
                 padding: '12px',
                 border: '1px solid #ddd',
@@ -146,7 +143,6 @@ export default function Auth() {
                   fontSize: '14px',
                   fontWeight: '500',
                   color: '#333',
-                  fontFamily: 'times new roman, serif',
                 }}
               >
                 Email
@@ -158,7 +154,6 @@ export default function Auth() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 style={{
-                  fontFamily: 'times new roman, serif',
                   width: '100%',
                   padding: '12px',
                   border: '1px solid #ddd',
@@ -180,7 +175,6 @@ export default function Auth() {
                 fontSize: '14px',
                 fontWeight: '500',
                 color: '#333',
-                fontFamily: 'times new roman, serif',
               }}
             >
               Password
@@ -192,7 +186,6 @@ export default function Auth() {
               onChange={(e) => setPassword(e.target.value)}
               required
               style={{
-                fontFamily: 'times new roman, serif',
                 width: '100%',
                 padding: '12px',
                 border: '1px solid #ddd',
@@ -214,7 +207,6 @@ export default function Auth() {
                   fontSize: '14px',
                   fontWeight: '500',
                   color: '#333',
-                  fontFamily: 'times new roman, serif',
                 }}
               >
                 Confirm Password
@@ -232,7 +224,6 @@ export default function Auth() {
                   borderRadius: '6px',
                   fontSize: '16px',
                   boxSizing: 'border-box',
-                  fontFamily: 'times new roman, serif',
                 }}
                 placeholder="Confirm your password"
               />
@@ -251,7 +242,6 @@ export default function Auth() {
               borderRadius: '6px',
               fontSize: '16px',
               fontWeight: '600',
-              fontFamily: 'times new roman, serif',
               cursor: loading ? 'not-allowed' : 'pointer',
               marginBottom: '20px',
             }}
