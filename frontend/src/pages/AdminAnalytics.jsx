@@ -4,18 +4,15 @@ import TopBar from "../components/layout/TopBar";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
 import NotificationsList from "../components/analytics/NotificationsList";
-import ReferralPanel from "../components/analytics/ReferralPanel";
 import {
     analyticsStats,
-    notificationsData,
-    referralEarnings
+    notificationsData
 } from "../features/analytics/MockAnalyticsData";
 import "../styles/AdminAnalytics.css";
 
 export default function AdminAnalytics({ onNavigateToFeed }) {
     const [stats] = useState(analyticsStats);
     const [notifications] = useState(notificationsData);
-    const [referrals] = useState(referralEarnings);
 
     return (
         <div className="appShell">
@@ -80,9 +77,6 @@ export default function AdminAnalytics({ onNavigateToFeed }) {
 
                 {/* Notifications List */}
                 <NotificationsList notifications={notifications} />
-
-                {/* Referral Panel */}
-                <ReferralPanel referralData={referrals} />
             </main>
 
             <BottomNav />
