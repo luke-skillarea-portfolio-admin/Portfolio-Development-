@@ -1,17 +1,41 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import { authAPI } from '../services/api';
 import "../styles/Auth.css";
 
 export default function Auth() {
   const [isLogin, setIsLogin] = useState(true);
+  const [accountType, setAccountType] = useState('talent'); // talent, agency, agency_talent
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [selectedAgency, setSelectedAgency] = useState('');
+  const [agencies, setAgencies] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingAgencies, setLoadingAgencies] = useState(false);
 
-  const { login, register } = useAuth();
+  const { login } = useAuth();
+
+  // Fetch agencies list when switching to agency_talent signup
+  useEffect(() => {
+    if (!isLogin && accountType === 'agency_talent') {
+      fetchAgencies();
+    }
+  }, [isLogin, accountType]);
+
+  const fetchAgencies = async () => {
+    setLoadingAgencies(true);
+    try {
+      const data = await authAPI.getAgencies();
+      setAgencies(data.agencies || []);
+    } catch (err) {
+      setError('Failed to load agencies. Please try again.');
+    } finally {
+      setLoadingAgencies(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -21,16 +45,29 @@ export default function Auth() {
     try {
       let result;
       if (isLogin) {
-        // Login with username or email
+        // Login with username or email (same for all account types)
+        // Use username field which accepts either username or email
         result = await login(username, password);
       } else {
-        // Register
+        // Register based on account type
         if (password !== passwordConfirm) {
           setError('Passwords do not match');
           setLoading(false);
           return;
         }
-        result = await register(username, email, password, passwordConfirm);
+
+        if (accountType === 'talent') {
+          result = await registerTalent(username, email, password, passwordConfirm);
+        } else if (accountType === 'agency') {
+          result = await registerAgency(username, email, password, passwordConfirm);
+        } else if (accountType === 'agency_talent') {
+          if (!selectedAgency) {
+            setError('Please select an agency');
+            setLoading(false);
+            return;
+          }
+          result = await registerAgencyTalent(selectedAgency, email, password, passwordConfirm);
+        }
       }
 
       if (!result.success) {
@@ -41,6 +78,48 @@ export default function Auth() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const registerTalent = async (username, email, password, passwordConfirm) => {
+    try {
+      const data = await authAPI.registerTalent(username, email, password, passwordConfirm);
+      // Auto-login after registration
+      const loginResult = await login(email, password);
+      return loginResult;
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const registerAgency = async (username, email, password, passwordConfirm) => {
+    try {
+      const data = await authAPI.registerAgency(username, email, password, passwordConfirm);
+      // Auto-login after registration
+      const loginResult = await login(email, password);
+      return loginResult;
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const registerAgencyTalent = async (agencyId, email, password, passwordConfirm) => {
+    try {
+      const data = await authAPI.registerAgencyTalent(agencyId, email, password, passwordConfirm);
+      // Auto-login after registration (use email since username is auto-generated)
+      const loginResult = await login(email, password);
+      return loginResult;
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const resetForm = () => {
+    setUsername('');
+    setEmail('');
+    setPassword('');
+    setPasswordConfirm('');
+    setSelectedAgency('');
+    setError('');
   };
 
   return (
@@ -83,76 +162,27 @@ export default function Auth() {
             maxWidth: '400px',
           }}
         >
-        {/* Welcome Header */}
-        <h1
-          style={{
-            fontSize: '32px',
-            textAlign: 'center',
-            marginBottom: '10px',
-            color: '#e0e0e0',
-          }}
-          >
-          Welcome to <span style={{ color: '#007bff' }}>Portfolio!</span>
-        </h1>
-
-        {/* Login / Signup Header */}
-        <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px', color: '#e0e0e0' }}>
-          {isLogin ? 'Login' : 'Create Account'}
-        </h1>
-
-        {error && (
-          <div
+          {/* Welcome Header */}
+          <h1
             style={{
-              backgroundColor: 'rgb(97, 44, 44)',
-              color: 'rgb(247, 78, 78)',
-              padding: '12px',
-              borderRadius: '6px',
-              marginBottom: '20px',
-              fontSize: '14px',
+              fontSize: '32px',
+              textAlign: 'center',
+              marginBottom: '10px',
+              color: '#e0e0e0',
             }}
           >
-            {error}
-          </div>
-        )}
+            Welcome to <span style={{ color: '#007bff' }}>Portfolio!</span>
+          </h1>
 
-        <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '20px' }}>
-            <label
-              htmlFor="username"
-              style={{
-                display: 'block',
-                marginBottom: '8px',
-                fontSize: '14px',
-                fontWeight: '500',
-                color: '#b0b0b0',
-              }}
-            >
-              {isLogin ? 'Username or Email' : 'Username'}
-            </label>
-            <input
-              id="username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              style={{
-                width: '100%',
-                padding: '12px',
-                border: '1px solid #555',
-                borderRadius: '6px',
-                fontSize: '16px',
-                boxSizing: 'border-box',
-                backgroundColor: '#2a2a2a',
-                color: '#e0e0e0',
-              }}
-              placeholder={isLogin ? 'Enter username or email' : 'Choose a username'}
-            />
-          </div>
+          {/* Login / Signup Header */}
+          <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px', color: '#e0e0e0' }}>
+            {isLogin ? 'Login' : 'Create Account'}
+          </h1>
 
+          {/* Account Type Selection (only for signup) */}
           {!isLogin && (
             <div style={{ marginBottom: '20px' }}>
               <label
-                htmlFor="email"
                 style={{
                   display: 'block',
                   marginBottom: '8px',
@@ -161,14 +191,14 @@ export default function Auth() {
                   color: '#b0b0b0',
                 }}
               >
-                Email
+                Account Type
               </label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
+              <select
+                value={accountType}
+                onChange={(e) => {
+                  setAccountType(e.target.value);
+                  resetForm();
+                }}
                 style={{
                   width: '100%',
                   padding: '12px',
@@ -179,48 +209,158 @@ export default function Auth() {
                   backgroundColor: '#2a2a2a',
                   color: '#e0e0e0',
                 }}
-                placeholder="Enter your email"
-              />
+              >
+                <option value="talent">Talent</option>
+                <option value="agency">Agency</option>
+                <option value="agency_talent">Agency Talent</option>
+              </select>
             </div>
           )}
 
-          <div style={{ marginBottom: '20px' }}>
-            <label
-              htmlFor="password"
+          {error && (
+            <div
               style={{
-                display: 'block',
-                marginBottom: '8px',
+                backgroundColor: 'rgb(97, 44, 44)',
+                color: 'rgb(247, 78, 78)',
+                padding: '12px',
+                borderRadius: '6px',
+                marginBottom: '20px',
                 fontSize: '14px',
-                fontWeight: '500',
-                color: '#b0b0b0',
               }}
             >
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              style={{
-                width: '100%',
-                padding: '12px',
-                border: '1px solid #555',
-                borderRadius: '6px',
-                fontSize: '16px',
-                boxSizing: 'border-box',
-                backgroundColor: '#2a2a2a',
-                color: '#e0e0e0',
-              }}
-              placeholder="Enter your password"
-            />
-          </div>
+              {error}
+            </div>
+          )}
 
-          {!isLogin && (
+          <form onSubmit={handleSubmit}>
+            {/* Username field (not for agency_talent signup) */}
+            {!(accountType === 'agency_talent' && !isLogin) && (
+              <div style={{ marginBottom: '20px' }}>
+                <label
+                  htmlFor="username"
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#b0b0b0',
+                  }}
+                >
+                  {isLogin ? 'Username or Email' : 'Username'}
+                </label>
+                <input
+                  id="username"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  style={{
+                    width: '100%',
+                    padding: '12px',
+                    border: '1px solid #555',
+                    borderRadius: '6px',
+                    fontSize: '16px',
+                    boxSizing: 'border-box',
+                    backgroundColor: '#2a2a2a',
+                    color: '#e0e0e0',
+                  }}
+                  placeholder={isLogin ? 'Enter username or email' : 'Choose a username'}
+                />
+              </div>
+            )}
+
+            {/* Agency selection (only for agency_talent signup) */}
+            {!isLogin && accountType === 'agency_talent' && (
+              <div style={{ marginBottom: '20px' }}>
+                <label
+                  htmlFor="agency"
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#b0b0b0',
+                  }}
+                >
+                  Select Agency
+                </label>
+                {loadingAgencies ? (
+                  <div style={{ color: '#b0b0b0', padding: '12px', textAlign: 'center' }}>
+                    Loading agencies...
+                  </div>
+                ) : (
+                  <select
+                    id="agency"
+                    value={selectedAgency}
+                    onChange={(e) => setSelectedAgency(e.target.value)}
+                    required
+                    style={{
+                      width: '100%',
+                      padding: '12px',
+                      border: '1px solid #555',
+                      borderRadius: '6px',
+                      fontSize: '16px',
+                      boxSizing: 'border-box',
+                      backgroundColor: '#2a2a2a',
+                      color: '#e0e0e0',
+                    }}
+                  >
+                    <option value="">Select an agency</option>
+                    {agencies.map((agency) => (
+                      <option key={agency.id} value={agency.id}>
+                        {agency.username} ({agency.email})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {selectedAgency && (
+                  <div style={{ marginTop: '8px', fontSize: '12px', color: '#888', fontStyle: 'italic' }}>
+                    Your username will be auto-generated (e.g., Talent1, Talent2, etc.)
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Email field (only for signup) */}
+            {!isLogin && (
+              <div style={{ marginBottom: '20px' }}>
+                <label
+                  htmlFor="email"
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#b0b0b0',
+                  }}
+                >
+                  Email
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  style={{
+                    width: '100%',
+                    padding: '12px',
+                    border: '1px solid #555',
+                    borderRadius: '6px',
+                    fontSize: '16px',
+                    boxSizing: 'border-box',
+                    backgroundColor: '#2a2a2a',
+                    color: '#e0e0e0',
+                  }}
+                  placeholder="Enter your email"
+                />
+              </div>
+            )}
+
+            {/* Password field */}
             <div style={{ marginBottom: '20px' }}>
               <label
-                htmlFor="passwordConfirm"
+                htmlFor="password"
                 style={{
                   display: 'block',
                   marginBottom: '8px',
@@ -229,13 +369,13 @@ export default function Auth() {
                   color: '#b0b0b0',
                 }}
               >
-                Confirm Password
+                Password
               </label>
               <input
-                id="passwordConfirm"
+                id="password"
                 type="password"
-                value={passwordConfirm}
-                onChange={(e) => setPasswordConfirm(e.target.value)}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
                 required
                 style={{
                   width: '100%',
@@ -247,94 +387,124 @@ export default function Auth() {
                   backgroundColor: '#2a2a2a',
                   color: '#e0e0e0',
                 }}
-                placeholder="Confirm your password"
+                placeholder="Enter your password"
               />
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              width: '100%',
-              padding: '12px',
-              backgroundColor: loading ? '#8e8e8e' : '#007bff',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              fontSize: '16px',
-              fontWeight: '600',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              marginBottom: '20px',
-            }}
-          >
-            {loading ? 'Please wait...' : isLogin ? 'Login' : 'Create Account'}
-          </button>
-        </form>
+            {/* Confirm Password (only for signup) */}
+            {!isLogin && (
+              <div style={{ marginBottom: '20px' }}>
+                <label
+                  htmlFor="passwordConfirm"
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#b0b0b0',
+                  }}
+                >
+                  Confirm Password
+                </label>
+                <input
+                  id="passwordConfirm"
+                  type="password"
+                  value={passwordConfirm}
+                  onChange={(e) => setPasswordConfirm(e.target.value)}
+                  required
+                  style={{
+                    width: '100%',
+                    padding: '12px',
+                    border: '1px solid #555',
+                    borderRadius: '6px',
+                    fontSize: '16px',
+                    boxSizing: 'border-box',
+                    backgroundColor: '#2a2a2a',
+                    color: '#e0e0e0',
+                  }}
+                  placeholder="Confirm your password"
+                />
+              </div>
+            )}
 
-        <div style={{ 
-          display: 'flex', 
-          textAlign: 'center', 
-          fontSize: '14px', 
-          color: '#b0b0b0',
-          justifyContent: 'center', 
-          alignItems: 'center',
-          flexDirection: 'column'
+            <button
+              type="submit"
+              disabled={loading || loadingAgencies}
+              style={{
+                width: '100%',
+                padding: '12px',
+                backgroundColor: loading ? '#8e8e8e' : '#007bff',
+                color: 'white',
+                border: 'none',
+                borderRadius: '6px',
+                fontSize: '16px',
+                fontWeight: '600',
+                cursor: loading ? 'not-allowed' : 'pointer',
+                marginBottom: '20px',
+              }}
+            >
+              {loading ? 'Please wait...' : isLogin ? 'Login' : 'Create Account'}
+            </button>
+          </form>
+
+          <div style={{ 
+            display: 'flex', 
+            textAlign: 'center', 
+            fontSize: '14px', 
+            color: '#b0b0b0',
+            justifyContent: 'center', 
+            alignItems: 'center',
+            flexDirection: 'column'
           }}>
-          {isLogin ? (
-            <>
-              Don't have an account?{' '}
-              <button
-                onClick={() => {
-                  setIsLogin(false);
-                  setError('');
-                  setUsername('');
-                  setPassword('');
-                  setPasswordConfirm('');
-                }}
-                style={{
-                  background: 'none',
-                  width: 'fit-content',
-                  border: 'none',
-                  color: '#007bff',
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  fontSize: '14px',
-                  outline: 'none',
-                }}
-              >
-                Sign up
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{' '}
-              <button
-                onClick={() => {
-                  setIsLogin(true);
-                  setError('');
-                  setEmail('');
-                  setPasswordConfirm('');
-                }}
-                style={{
-                  background: 'none',
-                  width: 'fit-content',
-                  border: 'none',
-                  color: '#007bff',
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  fontSize: '14px',
-                  outline: 'none',
-                }}
-              >
-                Login
-              </button>
-            </>
-          )}
+            {isLogin ? (
+              <>
+                Don't have an account?{' '}
+                <button
+                  onClick={() => {
+                    setIsLogin(false);
+                    resetForm();
+                    setAccountType('talent');
+                  }}
+                  style={{
+                    background: 'none',
+                    width: 'fit-content',
+                    border: 'none',
+                    color: '#007bff',
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    fontSize: '14px',
+                    outline: 'none',
+                  }}
+                >
+                  Sign up
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{' '}
+                <button
+                  onClick={() => {
+                    setIsLogin(true);
+                    resetForm();
+                  }}
+                  style={{
+                    background: 'none',
+                    width: 'fit-content',
+                    border: 'none',
+                    color: '#007bff',
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    fontSize: '14px',
+                    outline: 'none',
+                  }}
+                >
+                  Login
+                </button>
+              </>
+            )}
+          </div>
         </div>
-
       </div>
-    </div>
     </div>
   );
 }

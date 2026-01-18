@@ -55,8 +55,8 @@ async function apiRequest(endpoint, options = {}) {
 
 // Auth API functions
 export const authAPI = {
-  register: async (username, email, password, passwordConfirm) => {
-    return apiRequest('/auth/register/', {
+  registerTalent: async (username, email, password, passwordConfirm) => {
+    return apiRequest('/auth/register/talent/', {
       method: 'POST',
       body: JSON.stringify({
         username,
@@ -65,6 +65,34 @@ export const authAPI = {
         password_confirm: passwordConfirm,
       }),
     });
+  },
+
+  registerAgency: async (username, email, password, passwordConfirm) => {
+    return apiRequest('/auth/register/agency/', {
+      method: 'POST',
+      body: JSON.stringify({
+        username,
+        email,
+        password,
+        password_confirm: passwordConfirm,
+      }),
+    });
+  },
+
+  registerAgencyTalent: async (agencyId, email, password, passwordConfirm) => {
+    return apiRequest('/auth/register/agency-talent/', {
+      method: 'POST',
+      body: JSON.stringify({
+        agency_id: agencyId,
+        email,
+        password,
+        password_confirm: passwordConfirm,
+      }),
+    });
+  },
+
+  getAgencies: async () => {
+    return apiRequest('/auth/agencies/');
   },
 
   login: async (usernameOrEmail, password) => {

@@ -10,25 +10,20 @@ export default function Settings({ onNavigateToFeed, onNavigateToAdmin }) {
         // After logout, user will be null and App.jsx will show Auth page
     };
 
-    // Determine account type - for now, we'll use a default or check if it exists
-    // In a real app, this would come from the backend
-    const getAccountType = () => {
-        // If user has account_type field, use it
-        if (user?.account_type) {
-            return user.account_type;
+    // Get account type display - use account_type_display from backend if available, otherwise format account_type
+    const getAccountTypeDisplay = () => {
+        if (user?.account_type_display) {
+            return user.account_type_display;
         }
-        // Default to "User" for now
-        return "User";
-    };
-
-    const formatAccountType = (type) => {
-        const typeMap = {
-            "user": "Normal User",
-            "talent": "Talent",
-            "agency": "Agency",
-            "User": "Normal User"
-        };
-        return typeMap[type] || type;
+        if (user?.account_type) {
+            const typeMap = {
+                "talent": "Talent",
+                "agency": "Agency",
+                "agency_talent": "Agency Talent"
+            };
+            return typeMap[user.account_type] || user.account_type;
+        }
+        return "N/A";
     };
 
     return (
@@ -59,7 +54,7 @@ export default function Settings({ onNavigateToFeed, onNavigateToAdmin }) {
                             </div>
                             <div className="user-info-item">
                                 <span className="user-info-label">Account Type</span>
-                                <span className="user-info-value">{formatAccountType(getAccountType())}</span>
+                                <span className="user-info-value">{getAccountTypeDisplay()}</span>
                             </div>
                         </div>
                     </div>

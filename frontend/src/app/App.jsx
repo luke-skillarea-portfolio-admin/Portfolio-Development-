@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import Feed from "../pages/Feed";
 import AdminAnalytics from "../pages/AdminAnalytics";
@@ -8,6 +8,13 @@ import Auth from "../pages/Auth";
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
     const { user, loading } = useAuth();
+
+    // Reset to feed page when user logs in
+    useEffect(() => {
+        if (user && !loading) {
+            setCurrentPage("feed");
+        }
+    }, [user, loading]);
 
     // Show loading state while checking authentication
     if (loading) {
