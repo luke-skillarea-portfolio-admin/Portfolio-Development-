@@ -2,7 +2,6 @@ import { useState } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import Feed from "../pages/Feed";
 import AdminAnalytics from "../pages/AdminAnalytics";
-import Profile from "../pages/Profile";
 import Auth from "../pages/Auth";
 
 function AppContent() {
