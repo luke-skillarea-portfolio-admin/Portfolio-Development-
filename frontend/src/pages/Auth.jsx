@@ -1,3 +1,4 @@
+import { FcGoogle } from 'react-icons/fc';
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 
@@ -45,39 +46,51 @@ export default function Auth() {
   return (
     <div
       style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        minHeight: '100vh',
+        height: '100vh',
+        width: '390px',
+        maxWidth: '100%',
+        borderRadius: '30px',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#f5f5f5',
-        padding: '20px',
-        boxSizing: 'border-box',
+        flexDirection: 'column',
+        background: '#000000',
+        overflow: 'hidden',
       }}
     >
       <div
         style={{
-          backgroundColor: 'white',
-          padding: '40px',
+          alignContent: 'center',
+          justifyContent: 'center',
+          display: 'flex',
+          flexDirection: 'column',
+          padding: '40px 20px',
+          backgroundColor: 'black',
           borderRadius: '12px',
-          boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
-          width: '100%',
+          width: '90%',
           maxWidth: '400px',
         }}
       >
-        <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px' }}>
+        {/* Welcome Header */}
+        <h1
+          style={{
+            fontFamily: 'times new roman, serif',
+            fontSize: '32px',
+            textAlign: 'center',
+            marginBottom: '10px',
+          }}
+          >
+          Welcome to <span style={{ color: '#007bff' }}>Portfolio!</span>
+        </h1>
+
+        {/* Login / Signup Header */}
+        <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px', fontFamily: 'times new roman, serif' }}>
           {isLogin ? 'Login' : 'Create Account'}
         </h1>
 
         {error && (
           <div
             style={{
-              backgroundColor: '#fee',
-              color: '#c33',
+              backgroundColor: 'rgb(97, 44, 44)',
+              color: 'rgb(247, 78, 78)',
               padding: '12px',
               borderRadius: '6px',
               marginBottom: '20px',
@@ -93,11 +106,12 @@ export default function Auth() {
             <label
               htmlFor="username"
               style={{
+                fontFamily: 'times new roman, serif',
                 display: 'block',
                 marginBottom: '8px',
                 fontSize: '14px',
                 fontWeight: '500',
-                color: '#333',
+                color: '#494949',
               }}
             >
               {isLogin ? 'Username or Email' : 'Username'}
@@ -109,6 +123,7 @@ export default function Auth() {
               onChange={(e) => setUsername(e.target.value)}
               required
               style={{
+                fontFamily: 'times new roman, serif',
                 width: '100%',
                 padding: '12px',
                 border: '1px solid #ddd',
@@ -130,6 +145,7 @@ export default function Auth() {
                   fontSize: '14px',
                   fontWeight: '500',
                   color: '#333',
+                  fontFamily: 'times new roman, serif',
                 }}
               >
                 Email
@@ -162,6 +178,7 @@ export default function Auth() {
                 fontSize: '14px',
                 fontWeight: '500',
                 color: '#333',
+                fontFamily: 'times new roman, serif',
               }}
             >
               Password
@@ -194,6 +211,7 @@ export default function Auth() {
                   fontSize: '14px',
                   fontWeight: '500',
                   color: '#333',
+                  fontFamily: 'times new roman, serif',
                 }}
               >
                 Confirm Password
@@ -211,6 +229,7 @@ export default function Auth() {
                   borderRadius: '6px',
                   fontSize: '16px',
                   boxSizing: 'border-box',
+                  fontFamily: 'times new roman, serif',
                 }}
                 placeholder="Confirm your password"
               />
@@ -223,12 +242,13 @@ export default function Auth() {
             style={{
               width: '100%',
               padding: '12px',
-              backgroundColor: loading ? '#ccc' : '#007bff',
+              backgroundColor: loading ? '#8e8e8e' : '#007bff',
               color: 'white',
               border: 'none',
               borderRadius: '6px',
               fontSize: '16px',
               fontWeight: '600',
+              fontFamily: 'times new roman, serif',
               cursor: loading ? 'not-allowed' : 'pointer',
               marginBottom: '20px',
             }}
@@ -236,8 +256,45 @@ export default function Auth() {
             {loading ? 'Please wait...' : isLogin ? 'Login' : 'Create Account'}
           </button>
         </form>
+        
+        <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+    
+          {/* Left Line */}
+          <div style={{ flex: 1, borderBottom: '1px solid #ccc' }}></div>
+          
+          {/* The Text */}
+          <span style={{ padding: '0 10px', fontSize: '14px', color: '#666' }}>
+              Login with
+          </span>
+          
+          {/* Right Line */}
+          <div style={{ flex: 1, borderBottom: '1px solid #ccc' }}></div>
 
-        <div style={{ textAlign: 'center', fontSize: '14px', color: '#666' }}>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+          <button style ={{
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginTop: '10px',
+            marginBottom: '10px',
+            width: 'fit-content',
+            borderRadius: '100px',
+            fontSize: '25px',
+            }}>
+            <FcGoogle/>
+          </button>
+        </div>
+
+        <div style={{ 
+          display: 'flex', 
+          textAlign: 'center', 
+          fontSize: '14px', 
+          color: '#666',
+          justifyContent: 'center', 
+          alignItems: 'center',
+          flexDirection: 'column'
+          }}>
           {isLogin ? (
             <>
               Don't have an account?{' '}
@@ -251,11 +308,13 @@ export default function Auth() {
                 }}
                 style={{
                   background: 'none',
+                  width: 'fit-content',
                   border: 'none',
                   color: '#007bff',
                   cursor: 'pointer',
                   textDecoration: 'underline',
                   fontSize: '14px',
+                  outline: 'none',
                 }}
               >
                 Sign up
@@ -273,11 +332,13 @@ export default function Auth() {
                 }}
                 style={{
                   background: 'none',
+                  width: 'fit-content',
                   border: 'none',
                   color: '#007bff',
                   cursor: 'pointer',
                   textDecoration: 'underline',
                   fontSize: '14px',
+                  outline: 'none',
                 }}
               >
                 Login
@@ -285,6 +346,7 @@ export default function Auth() {
             </>
           )}
         </div>
+
       </div>
     </div>
   );
