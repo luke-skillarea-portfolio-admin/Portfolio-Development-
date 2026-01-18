@@ -71,7 +71,7 @@ export default function FeedItem({ post, isActive }) {
                 {/* Right-side actions */}
                 <div className="rightActions">
                     <Action icon={AiOutlineStar} label="Favorite" />
-                    <Action icon={AiOutlineMessage} label="Chat" />
+                    <Action icon={AiOutlineMessage} label="Comments" />
                     <Action icon={FiShare} label="Share" />
                 </div>
 
