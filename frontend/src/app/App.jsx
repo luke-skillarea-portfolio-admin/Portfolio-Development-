@@ -5,7 +5,7 @@ import AdminAnalytics from "../pages/AdminAnalytics";
 import Auth from "../pages/Auth";
 
 function AppContent() {
-    const [currentPage, setCurrentPage] = useState("profile");
+    const [currentPage, setCurrentPage] = useState("feed");
     const { user, loading } = useAuth();
 
     // Show loading state while checking authentication

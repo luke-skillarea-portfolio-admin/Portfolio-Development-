@@ -1,6 +1,7 @@
 import { FcGoogle } from 'react-icons/fc';
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import "../styles/Auth.css";
 
 export default function Auth() {
   const [isLogin, setIsLogin] = useState(true);
@@ -157,6 +158,7 @@ export default function Auth() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 style={{
+                  fontFamily: 'times new roman, serif',
                   width: '100%',
                   padding: '12px',
                   border: '1px solid #ddd',
@@ -190,6 +192,7 @@ export default function Auth() {
               onChange={(e) => setPassword(e.target.value)}
               required
               style={{
+                fontFamily: 'times new roman, serif',
                 width: '100%',
                 padding: '12px',
                 border: '1px solid #ddd',
