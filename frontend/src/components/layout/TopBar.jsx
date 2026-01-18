@@ -12,7 +12,7 @@ export default function TopBar({ onAdminClick, showAdminButton = false }) {
                 />
             </div>
             {showAdminButton && (
-                <button className="adminButton" onClick={onAdminClick} title="Admin Dashboard">
+                <button className="adminButton" onClick={onAdminClick} title="Settings">
                     <FiSettings size={20} />
                 </button>
             )}

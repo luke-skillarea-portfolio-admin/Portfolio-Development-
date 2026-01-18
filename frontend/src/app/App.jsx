@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import Feed from "../pages/Feed";
 import AdminAnalytics from "../pages/AdminAnalytics";
+import Settings from "../pages/Settings";
 import Auth from "../pages/Auth";
 
 function AppContent() {
@@ -34,11 +35,16 @@ function AppContent() {
         return <AdminAnalytics onNavigateToFeed={() => setCurrentPage("feed")} />;
     }
 
-    if (currentPage === "profile") {
-        return <Profile onNavigateToFeed={() => setCurrentPage("feed")} />;
+    if (currentPage === "settings") {
+        return (
+            <Settings 
+                onNavigateToFeed={() => setCurrentPage("feed")} 
+                onNavigateToAdmin={() => setCurrentPage("admin")}
+            />
+        );
     }
 
-    return <Feed onNavigateToAdmin={() => setCurrentPage("admin")} />;
+    return <Feed onNavigateToSettings={() => setCurrentPage("settings")} />;
 }
 
 export default function App() {
