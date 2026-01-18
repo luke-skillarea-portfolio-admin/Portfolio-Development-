@@ -7,7 +7,7 @@ export default function TopBar({ onAdminClick, showAdminButton = false }) {
             <div className="searchBar">
                 <input
                     type="text"
-                    placeholder="Begin Search"
+                    placeholder="Search"
                     aria-label="Search"
                 />
             </div>
