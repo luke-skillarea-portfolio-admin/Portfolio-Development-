@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FiUser } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
 
 export default function PayoutsTable({ payouts }) {
@@ -75,7 +76,9 @@ export default function PayoutsTable({ payouts }) {
                             <tr key={payout.id}>
                                 <td>
                                     <div className="talent-cell">
-                                        <span className="talent-avatar">{payout.talentAvatar}</span>
+                                        <span className="talent-avatar">
+                                            <FiUser size={20} />
+                                        </span>
                                         <span>{payout.talentName}</span>
                                     </div>
                                 </td>

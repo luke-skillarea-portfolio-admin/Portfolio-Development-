@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FiMinusCircle, FiStar, FiAward, FiZap } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
 
 export default function ReferralPanel({ referralData }) {
@@ -6,10 +7,10 @@ export default function ReferralPanel({ referralData }) {
     const [timeFilter, setTimeFilter] = useState("all_time");
 
     const categories = [
-        { key: "zeroReferrals", label: "0 Referrals", color: "gray", icon: "⬛" },
-        { key: "oneReferral", label: "1 Referral", color: "blue", icon: "⬛" },
-        { key: "twoReferrals", label: "2 Referrals", color: "purple", icon: "⬛" },
-        { key: "threePlusReferrals", label: "3+ Referrals", color: "gold", icon: "⬛" }
+        { key: "zeroReferrals", label: "0 Referrals", color: "gray", icon: FiMinusCircle },
+        { key: "oneReferral", label: "1 Referral", color: "blue", icon: FiStar },
+        { key: "twoReferrals", label: "2 Referrals", color: "purple", icon: FiAward },
+        { key: "threePlusReferrals", label: "3+ Referrals", color: "gold", icon: FiZap }
     ];
 
     const totalTalents = Object.values(referralData).reduce((sum, cat) => sum + cat.count, 0);
@@ -49,7 +50,9 @@ export default function ReferralPanel({ referralData }) {
                                 selectedCategory === category.key ? null : category.key
                             )}
                         >
-                            <div className="referral-card-icon">{category.icon}</div>
+                            <div className="referral-card-icon">
+                                {category.icon && <category.icon size={24} />}
+                            </div>
                             <div className="referral-card-content">
                                 <div className="referral-card-label">{category.label}</div>
                                 <div className="referral-card-value">{data.count}</div>

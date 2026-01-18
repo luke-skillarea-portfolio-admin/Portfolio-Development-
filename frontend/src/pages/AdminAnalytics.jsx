@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiFlag } from "react-icons/fi";
 import TopBar from "../components/layout/TopBar";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
@@ -37,42 +38,42 @@ export default function AdminAnalytics({ onNavigateToFeed }) {
                 {/* Stats Grid */}
                 <div className="stats-grid">
                     <StatCard
-                        icon="⬛"
+                        icon={FiUsers}
                         label="Total Users"
                         value={stats.totalUsers}
                         color="blue"
                         trend={12}
                     />
                     <StatCard
-                        icon="⬛"
+                        icon={FiUser}
                         label="Talents"
                         value={stats.totalTalents}
                         color="purple"
                         trend={8}
                     />
                     <StatCard
-                        icon="⬛"
+                        icon={FiBriefcase}
                         label="Agencies"
                         value={stats.totalAgencies}
                         color="orange"
                         trend={5}
                     />
                     <StatCard
-                        icon="⬛"
+                        icon={FiLink2}
                         label="Collaborations"
                         value={stats.totalCollabs}
                         color="green"
                         trend={15}
                     />
                     <StatCard
-                        icon="⬛"
+                        icon={FiGroups}
                         label="Groups"
                         value={stats.totalGroups}
                         color="teal"
                         trend={10}
                     />
                     <StatCard
-                        icon="⬛"
+                        icon={FiFlag}
                         label="Reports"
                         value={stats.totalReports}
                         color="red"

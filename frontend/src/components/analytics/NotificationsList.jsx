@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FiUserPlus, FiBriefcase, FiDollarSign, FiBell } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
 
 export default function NotificationsList({ notifications }) {
@@ -23,9 +24,17 @@ export default function NotificationsList({ notifications }) {
         return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
     };
 
-    const getNotificationIcon = () => {
-        // Use a single placeholder icon for all types
-        return "⬛";
+    const getNotificationIcon = (type) => {
+        switch (type) {
+            case "new_talent":
+                return <FiUserPlus size={20} />;
+            case "new_agency":
+                return <FiBriefcase size={20} />;
+            case "payout":
+                return <FiDollarSign size={20} />;
+            default:
+                return <FiBell size={20} />;
+        }
     };
 
     const getNotificationColor = (type) => {

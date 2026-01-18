@@ -15,7 +15,6 @@ export const payoutsData = [
     {
         id: 1,
         talentName: "Alex Rivera",
-        talentAvatar: "⬛",
         referralCount: 5,
         amount: 2500.00,
         date: "2026-01-10",
@@ -24,7 +23,6 @@ export const payoutsData = [
     {
         id: 2,
         talentName: "Jordan Lee",
-        talentAvatar: "⬛",
         referralCount: 3,
         amount: 1500.00,
         date: "2026-01-09",
@@ -33,7 +31,6 @@ export const payoutsData = [
     {
         id: 3,
         talentName: "Sam Taylor",
-        talentAvatar: "⬛",
         referralCount: 8,
         amount: 4000.00,
         date: "2026-01-08",
@@ -42,7 +39,6 @@ export const payoutsData = [
     {
         id: 4,
         talentName: "Morgan Blake",
-        talentAvatar: "⬛",
         referralCount: 2,
         amount: 1000.00,
         date: "2026-01-08",
@@ -51,7 +47,6 @@ export const payoutsData = [
     {
         id: 5,
         talentName: "Casey Williams",
-        talentAvatar: "⬛",
         referralCount: 6,
         amount: 3000.00,
         date: "2026-01-07",
@@ -60,7 +55,6 @@ export const payoutsData = [
     {
         id: 6,
         talentName: "Riley Quinn",
-        talentAvatar: "⬛",
         referralCount: 4,
         amount: 2000.00,
         date: "2026-01-06",
@@ -69,7 +63,6 @@ export const payoutsData = [
     {
         id: 7,
         talentName: "Avery Morgan",
-        talentAvatar: "⬛",
         referralCount: 1,
         amount: 500.00,
         date: "2026-01-05",
@@ -78,7 +71,6 @@ export const payoutsData = [
     {
         id: 8,
         talentName: "Dakota Chen",
-        talentAvatar: "⬛",
         referralCount: 7,
         amount: 3500.00,
         date: "2026-01-04",
