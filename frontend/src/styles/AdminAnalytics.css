@@ -635,6 +635,72 @@
     font-size: 0.85rem;
 }
 
+/* User List Styles */
+.user-list-container {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.user-list-header {
+    display: flex;
+    padding: 12px;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 8px;
+}
+
+.user-list-header-item {
+    flex: 1;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.user-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.user-list-item {
+    display: flex;
+    padding: 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    transition: all 0.2s;
+}
+
+.user-list-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.user-list-username {
+    flex: 1;
+    color: #ffffff;
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+
+.user-list-date {
+    flex: 1;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.85rem;
+}
+
+.no-users {
+    text-align: center;
+    padding: 30px;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.85rem;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     .admin-analytics-content {

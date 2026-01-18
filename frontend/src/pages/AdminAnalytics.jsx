@@ -1,15 +1,21 @@
 import { useState } from "react";
-import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiFlag } from "react-icons/fi";
+import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift } from "react-icons/fi";
 import TopBar from "../components/layout/TopBar";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
 import NotificationsList from "../components/analytics/NotificationsList";
 import CustomerSupportPanel from "../components/analytics/CustomerSupportPanel";
+import UserList from "../components/analytics/UserList";
+import ReferralsStats from "../components/analytics/ReferralsStats";
 import {
     analyticsStats,
     notificationsData,
     reportsData,
-    profileReportCount
+    profileReportCount,
+    usersList,
+    talentsList,
+    agenciesList,
+    referralStats
 } from "../features/analytics/MockAnalyticsData";
 import "../styles/AdminAnalytics.css";
 
@@ -17,6 +23,21 @@ export default function AdminAnalytics({ onNavigateToFeed }) {
     const [stats] = useState(analyticsStats);
     const [notifications] = useState(notificationsData);
     const [reports] = useState(reportsData);
+    const [currentView, setCurrentView] = useState("dashboard"); // dashboard, users, talents, agencies, referrals
+
+    // Handle navigation
+    if (currentView === "users") {
+        return <UserList users={usersList} userType="user" onBack={() => setCurrentView("dashboard")} />;
+    }
+    if (currentView === "talents") {
+        return <UserList users={talentsList} userType="talent" onBack={() => setCurrentView("dashboard")} />;
+    }
+    if (currentView === "agencies") {
+        return <UserList users={agenciesList} userType="agency" onBack={() => setCurrentView("dashboard")} />;
+    }
+    if (currentView === "referrals") {
+        return <ReferralsStats referralStats={referralStats} onBack={() => setCurrentView("dashboard")} />;
+    }
 
     return (
         <div className="appShell">
@@ -37,45 +58,43 @@ export default function AdminAnalytics({ onNavigateToFeed }) {
                 <div className="stats-grid">
                     <StatCard
                         icon={FiUsers}
-                        label="Total Users"
+                        label="No of Users"
                         value={stats.totalUsers}
                         color="blue"
-                        trend={12}
+                        onClick={() => setCurrentView("users")}
                     />
                     <StatCard
                         icon={FiUser}
-                        label="Talents"
+                        label="No of Talents"
                         value={stats.totalTalents}
                         color="purple"
-                        trend={8}
+                        onClick={() => setCurrentView("talents")}
                     />
                     <StatCard
                         icon={FiBriefcase}
-                        label="Agencies"
+                        label="No of Agencies"
                         value={stats.totalAgencies}
                         color="orange"
-                        trend={5}
+                        onClick={() => setCurrentView("agencies")}
+                    />
+                    <StatCard
+                        icon={FiGift}
+                        label="No of Referrals"
+                        value={stats.totalReferrals}
+                        color="green"
+                        onClick={() => setCurrentView("referrals")}
                     />
                     <StatCard
                         icon={FiLink2}
-                        label="Collaborations"
+                        label="No of Collabs"
                         value={stats.totalCollabs}
-                        color="green"
-                        trend={15}
+                        color="teal"
                     />
                     <StatCard
                         icon={FiGroups}
-                        label="Groups"
+                        label="No of Groups"
                         value={stats.totalGroups}
-                        color="teal"
-                        trend={10}
-                    />
-                    <StatCard
-                        icon={FiFlag}
-                        label="Reports"
-                        value={stats.totalReports}
                         color="red"
-                        trend={-3}
                     />
                 </div>
 

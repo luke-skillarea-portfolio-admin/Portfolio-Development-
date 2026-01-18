@@ -1,8 +1,11 @@
 import "../../styles/AdminAnalytics.css";
 
-export default function StatCard({ icon: Icon, label, value, color = "blue", trend }) {
+export default function StatCard({ icon: Icon, label, value, color = "blue", trend, onClick }) {
     return (
-        <div className={`stat-card stat-card-${color}`}>
+        <div 
+            className={`stat-card stat-card-${color} ${onClick ? 'stat-card-clickable' : ''}`}
+            onClick={onClick}
+        >
             <div className="stat-card-icon">
                 {Icon && <Icon size={24} />}
             </div>
