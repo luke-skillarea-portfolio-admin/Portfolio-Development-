@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FiUserPlus, FiBriefcase, FiDollarSign, FiBell } from "react-icons/fi";
+import { FiUserPlus, FiBriefcase, FiBell } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
 
 export default function NotificationsList({ notifications }) {
@@ -30,8 +30,6 @@ export default function NotificationsList({ notifications }) {
                 return <FiUserPlus size={20} />;
             case "new_agency":
                 return <FiBriefcase size={20} />;
-            case "payout":
-                return <FiDollarSign size={20} />;
             default:
                 return <FiBell size={20} />;
         }
@@ -43,8 +41,6 @@ export default function NotificationsList({ notifications }) {
                 return "purple";
             case "new_agency":
                 return "orange";
-            case "payout":
-                return "green";
             default:
                 return "blue";
         }
@@ -59,10 +55,9 @@ export default function NotificationsList({ notifications }) {
                     onChange={(e) => setFilter(e.target.value)}
                     className="notifications-filter"
                 >
-                    <option value="all">All Notifications</option>
+                    <option value="all">All</option>
                     <option value="new_talent">New Talents</option>
                     <option value="new_agency">New Agencies</option>
-                    <option value="payout">Payouts</option>
                 </select>
             </div>
 
