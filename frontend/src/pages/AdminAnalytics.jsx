@@ -4,15 +4,19 @@ import TopBar from "../components/layout/TopBar";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
 import NotificationsList from "../components/analytics/NotificationsList";
+import CustomerSupportPanel from "../components/analytics/CustomerSupportPanel";
 import {
     analyticsStats,
-    notificationsData
+    notificationsData,
+    reportsData,
+    profileReportCount
 } from "../features/analytics/MockAnalyticsData";
 import "../styles/AdminAnalytics.css";
 
 export default function AdminAnalytics({ onNavigateToFeed }) {
     const [stats] = useState(analyticsStats);
     const [notifications] = useState(notificationsData);
+    const [reports] = useState(reportsData);
 
     return (
         <div className="appShell">
@@ -77,6 +81,9 @@ export default function AdminAnalytics({ onNavigateToFeed }) {
 
                 {/* Notifications List */}
                 <NotificationsList notifications={notifications} />
+
+                {/* Customer Support Panel */}
+                <CustomerSupportPanel reports={reports} profileReportCount={profileReportCount} />
             </main>
 
             <BottomNav />

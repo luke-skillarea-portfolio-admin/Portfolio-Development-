@@ -69,3 +69,50 @@ export const notificationsData = [
         read: true
     }
 ];
+
+export const reportsData = [
+    {
+        id: 1,
+        reporter: "Alex Rivera",
+        reported: "Sam Taylor",
+        note: "Inappropriate content in video",
+        date: "2026-01-14T14:00:00"
+    },
+    {
+        id: 2,
+        reporter: "Jordan Lee",
+        reported: "Mila",
+        note: "Spam account",
+        date: "2026-01-13T10:30:00"
+    },
+    {
+        id: 3,
+        reporter: "Casey Williams",
+        reported: "Kai",
+        note: "Harassment in comments",
+        date: "2026-01-12T18:00:00"
+    },
+    {
+        id: 4,
+        reporter: "Morgan Blake",
+        reported: "Nova",
+        note: "Copyright violation",
+        date: "2026-01-11T09:00:00"
+    },
+    {
+        id: 5,
+        reporter: "Riley Quinn",
+        reported: "Jules",
+        note: "Fake profile",
+        date: "2026-01-10T15:00:00"
+    },
+    {
+        id: 6,
+        reporter: "Avery Morgan",
+        reported: "Rowan",
+        note: "Misleading content",
+        date: "2026-01-09T12:00:00"
+    }
+];
+
+export const profileReportCount = 23;

@@ -530,6 +530,111 @@
     font-size: 0.8rem;
 }
 
+/* Customer Support Panel */
+.customer-support-container {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+    backdrop-filter: blur(10px);
+}
+
+.customer-support-header {
+    margin-bottom: 16px;
+}
+
+.customer-support-header h2 {
+    font-size: 1.1rem;
+    color: #ffffff;
+    margin: 0;
+    font-weight: 600;
+}
+
+.report-count-section {
+    margin-bottom: 20px;
+}
+
+.report-count-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+}
+
+.report-count-label {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.6);
+    margin-bottom: 8px;
+}
+
+.report-count-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.reports-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.report-item {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 14px;
+    transition: all 0.2s;
+}
+
+.report-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.15);
+}
+
+.report-reporter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 0.9rem;
+}
+
+.reporter-name {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.reported-separator {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.reported-name {
+    color: rgba(255, 255, 255, 0.8);
+    font-weight: 500;
+}
+
+.report-note {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.85rem;
+    margin-bottom: 6px;
+    line-height: 1.4;
+}
+
+.report-date {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.75rem;
+}
+
+.no-reports {
+    text-align: center;
+    padding: 30px;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.85rem;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     .admin-analytics-content {
@@ -538,5 +643,18 @@
 
     .analytics-header h1 {
         font-size: 1.3rem;
+    }
+
+    .reports-table {
+        font-size: 0.8rem;
+    }
+
+    .reports-table th,
+    .reports-table td {
+        padding: 8px 6px;
+    }
+
+    .note-cell {
+        max-width: 150px;
     }
 }
