@@ -19,7 +19,7 @@ import {
 } from "../features/analytics/MockAnalyticsData";
 import "../styles/AdminAnalytics.css";
 
-export default function AdminAnalytics({ onNavigateToFeed }) {
+export default function AdminAnalytics({ onNavigateToSettings }) {
     const [stats] = useState(analyticsStats);
     const [notifications] = useState(notificationsData);
     const [reports] = useState(reportsData);
@@ -43,8 +43,8 @@ export default function AdminAnalytics({ onNavigateToFeed }) {
         <div className="appShell">
             <div className="admin-analytics-page">
                 <div className="admin-top-bar">
-                    <button className="back-to-feed-button" onClick={onNavigateToFeed}>
-                        ← Back to Feed
+                    <button className="back-to-feed-button" onClick={onNavigateToSettings}>
+                        ← Back to Settings
                     </button>
                 </div>
 

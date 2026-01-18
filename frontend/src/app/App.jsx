@@ -32,7 +32,7 @@ function AppContent() {
 
     // Show main app if logged in
     if (currentPage === "admin") {
-        return <AdminAnalytics onNavigateToFeed={() => setCurrentPage("feed")} />;
+        return <AdminAnalytics onNavigateToSettings={() => setCurrentPage("settings")} />;
     }
 
     if (currentPage === "settings") {

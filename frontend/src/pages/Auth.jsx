@@ -1,4 +1,3 @@
-import { FcGoogle } from 'react-icons/fc';
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import "../styles/Auth.css";
@@ -47,42 +46,57 @@ export default function Auth() {
   return (
     <div
       style={{
-        height: '100vh',
-        width: '390px',
-        maxWidth: '100%',
-        borderRadius: '30px',
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: '#000000',
         display: 'flex',
-        flexDirection: 'column',
-        background: '#000000',
-        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
       }}
     >
       <div
         style={{
-          alignContent: 'center',
-          justifyContent: 'center',
+          height: '100vh',
+          width: '390px',
+          maxWidth: '100%',
+          borderRadius: '30px',
           display: 'flex',
           flexDirection: 'column',
-          padding: '40px 20px',
-          backgroundColor: 'black',
-          borderRadius: '12px',
-          width: '90%',
-          maxWidth: '400px',
+          background: '#1f1f1f',
+          overflow: 'hidden',
         }}
       >
+        <div
+          style={{
+            alignContent: 'center',
+            justifyContent: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: '40px 20px',
+            backgroundColor: '#1f1f1f',
+            borderRadius: '12px',
+            width: '90%',
+            maxWidth: '400px',
+          }}
+        >
         {/* Welcome Header */}
         <h1
           style={{
             fontSize: '32px',
             textAlign: 'center',
             marginBottom: '10px',
+            color: '#e0e0e0',
           }}
           >
           Welcome to <span style={{ color: '#007bff' }}>Portfolio!</span>
         </h1>
 
         {/* Login / Signup Header */}
-        <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px' }}>
+        <h1 style={{ marginBottom: '30px', textAlign: 'center', fontSize: '28px', color: '#e0e0e0' }}>
           {isLogin ? 'Login' : 'Create Account'}
         </h1>
 
@@ -110,7 +124,7 @@ export default function Auth() {
                 marginBottom: '8px',
                 fontSize: '14px',
                 fontWeight: '500',
-                color: '#494949',
+                color: '#b0b0b0',
               }}
             >
               {isLogin ? 'Username or Email' : 'Username'}
@@ -124,10 +138,12 @@ export default function Auth() {
               style={{
                 width: '100%',
                 padding: '12px',
-                border: '1px solid #ddd',
+                border: '1px solid #555',
                 borderRadius: '6px',
                 fontSize: '16px',
                 boxSizing: 'border-box',
+                backgroundColor: '#2a2a2a',
+                color: '#e0e0e0',
               }}
               placeholder={isLogin ? 'Enter username or email' : 'Choose a username'}
             />
@@ -142,7 +158,7 @@ export default function Auth() {
                   marginBottom: '8px',
                   fontSize: '14px',
                   fontWeight: '500',
-                  color: '#333',
+                  color: '#b0b0b0',
                 }}
               >
                 Email
@@ -156,10 +172,12 @@ export default function Auth() {
                 style={{
                   width: '100%',
                   padding: '12px',
-                  border: '1px solid #ddd',
+                  border: '1px solid #555',
                   borderRadius: '6px',
                   fontSize: '16px',
                   boxSizing: 'border-box',
+                  backgroundColor: '#2a2a2a',
+                  color: '#e0e0e0',
                 }}
                 placeholder="Enter your email"
               />
@@ -174,7 +192,7 @@ export default function Auth() {
                 marginBottom: '8px',
                 fontSize: '14px',
                 fontWeight: '500',
-                color: '#333',
+                color: '#b0b0b0',
               }}
             >
               Password
@@ -188,10 +206,12 @@ export default function Auth() {
               style={{
                 width: '100%',
                 padding: '12px',
-                border: '1px solid #ddd',
+                border: '1px solid #555',
                 borderRadius: '6px',
                 fontSize: '16px',
                 boxSizing: 'border-box',
+                backgroundColor: '#2a2a2a',
+                color: '#e0e0e0',
               }}
               placeholder="Enter your password"
             />
@@ -206,7 +226,7 @@ export default function Auth() {
                   marginBottom: '8px',
                   fontSize: '14px',
                   fontWeight: '500',
-                  color: '#333',
+                  color: '#b0b0b0',
                 }}
               >
                 Confirm Password
@@ -220,10 +240,12 @@ export default function Auth() {
                 style={{
                   width: '100%',
                   padding: '12px',
-                  border: '1px solid #ddd',
+                  border: '1px solid #555',
                   borderRadius: '6px',
                   fontSize: '16px',
                   boxSizing: 'border-box',
+                  backgroundColor: '#2a2a2a',
+                  color: '#e0e0e0',
                 }}
                 placeholder="Confirm your password"
               />
@@ -249,41 +271,12 @@ export default function Auth() {
             {loading ? 'Please wait...' : isLogin ? 'Login' : 'Create Account'}
           </button>
         </form>
-        
-        <div style={{ display: 'flex', alignItems: 'center', width: '100%' }}>
-    
-          {/* Left Line */}
-          <div style={{ flex: 1, borderBottom: '1px solid #ccc' }}></div>
-          
-          {/* The Text */}
-          <span style={{ padding: '0 10px', fontSize: '14px', color: '#666' }}>
-              Login with
-          </span>
-          
-          {/* Right Line */}
-          <div style={{ flex: 1, borderBottom: '1px solid #ccc' }}></div>
-
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
-          <button style ={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginTop: '10px',
-            marginBottom: '10px',
-            width: 'fit-content',
-            borderRadius: '100px',
-            fontSize: '25px',
-            }}>
-            <FcGoogle/>
-          </button>
-        </div>
 
         <div style={{ 
           display: 'flex', 
           textAlign: 'center', 
           fontSize: '14px', 
-          color: '#666',
+          color: '#b0b0b0',
           justifyContent: 'center', 
           alignItems: 'center',
           flexDirection: 'column'
@@ -341,6 +334,7 @@ export default function Auth() {
         </div>
 
       </div>
+    </div>
     </div>
   );
 }
