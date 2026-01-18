@@ -3,12 +3,10 @@ import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiFlag } fr
 import TopBar from "../components/layout/TopBar";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
-import PayoutsTable from "../components/analytics/PayoutsTable";
 import NotificationsList from "../components/analytics/NotificationsList";
 import ReferralPanel from "../components/analytics/ReferralPanel";
 import {
     analyticsStats,
-    payoutsData,
     notificationsData,
     referralEarnings
 } from "../features/analytics/MockAnalyticsData";
@@ -16,7 +14,6 @@ import "../styles/AdminAnalytics.css";
 
 export default function AdminAnalytics({ onNavigateToFeed }) {
     const [stats] = useState(analyticsStats);
-    const [payouts] = useState(payoutsData);
     const [notifications] = useState(notificationsData);
     const [referrals] = useState(referralEarnings);
 
@@ -80,9 +77,6 @@ export default function AdminAnalytics({ onNavigateToFeed }) {
                         trend={-3}
                     />
                 </div>
-
-                {/* Payouts Table */}
-                <PayoutsTable payouts={payouts} />
 
                 {/* Notifications List */}
                 <NotificationsList notifications={notifications} />
