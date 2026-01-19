@@ -1,7 +1,7 @@
 import "../../styles/TopBar.css";
-import { FiSettings } from "react-icons/fi";
+import { FiMenu } from "react-icons/fi";
 
-export default function TopBar({ onAdminClick, showAdminButton = false }) {
+export default function TopBar({ showAdminButton = false, onMenuClick }) {
     return (
         <header className="topBar">
             <div className="searchBar">
@@ -12,8 +12,12 @@ export default function TopBar({ onAdminClick, showAdminButton = false }) {
                 />
             </div>
             {showAdminButton && (
-                <button className="adminButton" onClick={onAdminClick} title="Settings">
-                    <FiSettings size={20} />
+                <button 
+                    className="menuButton" 
+                    onClick={onMenuClick} 
+                    title="Menu"
+                >
+                    <FiMenu size={20} />
                 </button>
             )}
         </header>

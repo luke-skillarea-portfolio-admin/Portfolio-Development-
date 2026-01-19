@@ -5,6 +5,12 @@ import AdminAnalytics from "../pages/AdminAnalytics";
 import Settings from "../pages/Settings";
 import Messages from "../pages/Messages";
 import Auth from "../pages/Auth";
+import ProfileVisibility from "../pages/ProfileVisibility";
+import FeedPreferences from "../pages/FeedPreferences";
+import Subscription from "../pages/Subscription";
+import SwitchAccount from "../pages/SwitchAccount";
+import ReferralEarnings from "../pages/ReferralEarnings";
+import Support from "../pages/Support";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
@@ -38,17 +44,20 @@ function AppContent() {
         return <Auth />;
     }
 
-    // Navigation handler
+    // Navigation handler for bottom nav
     const handleNavigation = (key) => {
         if (key === "messages") {
             setCurrentPage("messages");
         } else if (key === "profile") {
-            // Profile page - can be implemented later
             setCurrentPage("feed");
         } else if (key === "post") {
-            // Post page - can be implemented later
             setCurrentPage("feed");
         }
+    };
+
+    // Menu navigation handler
+    const handleMenuNavigation = (page) => {
+        setCurrentPage(page);
     };
 
     // Show main app if logged in
@@ -69,7 +78,37 @@ function AppContent() {
         return <Messages onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
     }
 
-    return <Feed onNavigateToSettings={() => setCurrentPage("settings")} onNavigate={handleNavigation} />;
+    if (currentPage === "profileVisibility") {
+        return <ProfileVisibility onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+    }
+
+    if (currentPage === "feedPreferences") {
+        return <FeedPreferences onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+    }
+
+    if (currentPage === "subscription") {
+        return <Subscription onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+    }
+
+    if (currentPage === "switchAccount") {
+        return <SwitchAccount onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+    }
+
+    if (currentPage === "referralEarnings") {
+        return <ReferralEarnings onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+    }
+
+    if (currentPage === "support") {
+        return <Support onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+    }
+
+    return (
+        <Feed 
+            onNavigateToSettings={() => setCurrentPage("settings")} 
+            onNavigate={handleNavigation}
+            onMenuNavigate={handleMenuNavigation}
+        />
+    );
 }
 
 export default function App() {
