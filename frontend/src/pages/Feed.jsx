@@ -2,7 +2,7 @@ import TopBar from "../components/layout/TopBar";
 import BottomNav from "../components/layout/BottomNav";
 import FeedItem from "../features/posts/FeedItem";
 import { useRef, useState } from "react";
-
+import { FiSettings, FiX, FiEye, FiSliders, FiCreditCard, FiUsers, FiGift, FiHelpCircle } from "react-icons/fi";
 
 import "../styles/Feed.css";
 
@@ -45,16 +45,35 @@ const feedData = [
 ];
 
 
-export default function Feed({ onNavigateToSettings, onNavigate }) {
+export default function Feed({ onNavigateToSettings, onNavigate, onMenuNavigate }) {
     const feedRef = useRef(null);
     const [activeIndex, setActiveIndex] = useState(0);
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    const handleMenuItemClick = (page) => {
+        setSidebarOpen(false);
+        if (onMenuNavigate) {
+            onMenuNavigate(page);
+        }
+    };
+
+    const handleSettingsClick = () => {
+        setSidebarOpen(false);
+        if (onNavigateToSettings) {
+            onNavigateToSettings();
+        }
+    };
+
     return (
         <div className="appShell">
 
             <div className="feedViewport">
                 {/* Top overlay */}
                 <div className="topBarOverlay">
-                    <TopBar showAdminButton={true} onAdminClick={onNavigateToSettings} />
+                    <TopBar 
+                        showAdminButton={true} 
+                        onMenuClick={() => setSidebarOpen(true)} 
+                    />
                 </div>
 
                 {/* Scrolling feed */}
@@ -86,6 +105,57 @@ export default function Feed({ onNavigateToSettings, onNavigate }) {
 
                 {/* Bottom nav (in layout, pushes content) */}
                 <BottomNav onNavigate={onNavigate} />
+
+                {/* Sidebar Overlay */}
+                {sidebarOpen && (
+                    <div 
+                        className="sidebarOverlay" 
+                        onClick={() => setSidebarOpen(false)} 
+                    />
+                )}
+
+                {/* Sidebar */}
+                <div className={`sidebar ${sidebarOpen ? "sidebar--open" : ""}`}>
+                    <div className="sidebarHeader">
+                        <span className="sidebarTitle">Menu</span>
+                        <button 
+                            className="sidebarClose" 
+                            onClick={() => setSidebarOpen(false)}
+                        >
+                            <FiX size={20} />
+                        </button>
+                    </div>
+                    <div className="sidebarContent">
+                        <button className="sidebarItem" onClick={handleSettingsClick}>
+                            <FiSettings size={18} />
+                            <span>Settings</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("profileVisibility")}>
+                            <FiEye size={18} />
+                            <span>Profile Visibility</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("feedPreferences")}>
+                            <FiSliders size={18} />
+                            <span>Feed Preferences</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("subscription")}>
+                            <FiCreditCard size={18} />
+                            <span>Subscription</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("switchAccount")}>
+                            <FiUsers size={18} />
+                            <span>Switch to Group Account</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("referralEarnings")}>
+                            <FiGift size={18} />
+                            <span>Referral Earnings</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("support")}>
+                            <FiHelpCircle size={18} />
+                            <span>Support</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     );
