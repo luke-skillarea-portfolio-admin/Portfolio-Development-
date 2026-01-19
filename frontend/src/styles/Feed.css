@@ -48,6 +48,7 @@
     overflow-y: scroll;
     scroll-snap-type: y mandatory;
     overscroll-behavior: contain;
+    scrollbar-width: none;
 }
 
 

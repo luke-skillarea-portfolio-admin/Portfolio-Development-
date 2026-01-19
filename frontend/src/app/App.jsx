@@ -11,6 +11,7 @@ import Subscription from "../pages/Subscription";
 import SwitchAccount from "../pages/SwitchAccount";
 import ReferralEarnings from "../pages/ReferralEarnings";
 import Support from "../pages/Support";
+import FeedItem from "../features/posts/FeedItem";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
@@ -39,21 +40,33 @@ function AppContent() {
         );
     }
 
-    // Show auth page if not logged in
-    if (!user) {
-        return <Auth />;
-    }
-
     // Navigation handler for bottom nav
     const handleNavigation = (key) => {
         if (key === "messages") {
-            setCurrentPage("messages");
+            if (!user) {
+                setCurrentPage("auth");
+            } else {
+                setCurrentPage("messages");
+            }
         } else if (key === "profile") {
-            setCurrentPage("feed");
+            if (!user) {
+                setCurrentPage("auth");
+            } else {
+                setCurrentPage("feed");
+            }
         } else if (key === "post") {
-            setCurrentPage("feed");
+            if (!user) {
+                setCurrentPage("auth");
+            } else {
+                setCurrentPage("feed");
+            }
         }
     };
+
+    // Show auth page if not logged in
+    if (currentPage === "auth") {
+        return <Auth />;
+    }
 
     // Menu navigation handler
     const handleMenuNavigation = (page) => {
@@ -66,6 +79,9 @@ function AppContent() {
     }
 
     if (currentPage === "settings") {
+        if (!user) {
+                setCurrentPage("auth");
+            }
         return (
             <Settings 
                 onNavigateToFeed={() => setCurrentPage("feed")} 
