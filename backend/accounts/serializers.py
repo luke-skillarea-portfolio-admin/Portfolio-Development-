@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .models import User
+from .models import User, Conversation, Message
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -141,3 +141,79 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError('Must include "username_or_email" and "password".')
         
         return attrs
+
+
+class MessageSerializer(serializers.ModelSerializer):
+    """Serializer for messages"""
+    sender_username = serializers.CharField(source='sender.username', read_only=True)
+    sender_id = serializers.IntegerField(source='sender.id', read_only=True)
+    
+    class Meta:
+        model = Message
+        fields = ['id', 'conversation', 'sender', 'sender_id', 'sender_username', 'content', 'created_at', 'read_at']
+        read_only_fields = ['id', 'sender', 'created_at', 'read_at']
+
+
+class ConversationSerializer(serializers.ModelSerializer):
+    """Serializer for conversations"""
+    participant1_data = UserSerializer(source='participant1', read_only=True)
+    participant2_data = UserSerializer(source='participant2', read_only=True)
+    last_message = serializers.SerializerMethodField()
+    unread_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Conversation
+        fields = ['id', 'participant1', 'participant2', 'participant1_data', 'participant2_data', 
+                  'created_at', 'updated_at', 'last_message', 'unread_count']
+        read_only_fields = ['id', 'created_at', 'updated_at']
+    
+    def get_last_message(self, obj):
+        """Get the last message in the conversation"""
+        last_msg = obj.messages.last()
+        if last_msg:
+            return MessageSerializer(last_msg).data
+        return None
+    
+    def get_unread_count(self, obj):
+        """Get count of unread messages for the current user"""
+        request = self.context.get('request')
+        if request and request.user:
+            from django.db.models import Q
+            return obj.messages.filter(
+                ~Q(sender=request.user),
+                read_at__isnull=True
+            ).count()
+        return 0
+
+
+class CreateConversationSerializer(serializers.Serializer):
+    """Serializer for creating a new conversation"""
+    participant_id = serializers.IntegerField()
+    
+    def validate_participant_id(self, value):
+        """Validate that participant exists and is not the current user"""
+        request = self.context.get('request')
+        if request and request.user:
+            if value == request.user.id:
+                raise serializers.ValidationError("Cannot create conversation with yourself.")
+            try:
+                User.objects.get(id=value)
+            except User.DoesNotExist:
+                raise serializers.ValidationError("User does not exist.")
+        return value
+
+
+class CreateMessageSerializer(serializers.ModelSerializer):
+    """Serializer for creating a new message"""
+    
+    class Meta:
+        model = Message
+        fields = ['content']
+    
+    def validate_content(self, value):
+        """Validate message content"""
+        if not value or not value.strip():
+            raise serializers.ValidationError("Message content cannot be empty.")
+        if len(value) > Message.MAX_CONTENT_LENGTH:
+            raise serializers.ValidationError(f"Message cannot exceed {Message.MAX_CONTENT_LENGTH} characters.")
+        return value.strip()

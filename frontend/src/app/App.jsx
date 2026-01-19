@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "../hooks/useAuth";
 import Feed from "../pages/Feed";
 import AdminAnalytics from "../pages/AdminAnalytics";
 import Settings from "../pages/Settings";
+import Messages from "../pages/Messages";
 import Auth from "../pages/Auth";
 
 function AppContent() {
@@ -37,6 +38,19 @@ function AppContent() {
         return <Auth />;
     }
 
+    // Navigation handler
+    const handleNavigation = (key) => {
+        if (key === "messages") {
+            setCurrentPage("messages");
+        } else if (key === "profile") {
+            // Profile page - can be implemented later
+            setCurrentPage("feed");
+        } else if (key === "post") {
+            // Post page - can be implemented later
+            setCurrentPage("feed");
+        }
+    };
+
     // Show main app if logged in
     if (currentPage === "admin") {
         return <AdminAnalytics onNavigateToSettings={() => setCurrentPage("settings")} />;
@@ -51,7 +65,11 @@ function AppContent() {
         );
     }
 
-    return <Feed onNavigateToSettings={() => setCurrentPage("settings")} />;
+    if (currentPage === "messages") {
+        return <Messages onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+    }
+
+    return <Feed onNavigateToSettings={() => setCurrentPage("settings")} onNavigate={handleNavigation} />;
 }
 
 export default function App() {

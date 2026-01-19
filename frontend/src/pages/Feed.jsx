@@ -45,7 +45,7 @@ const feedData = [
 ];
 
 
-export default function Feed({ onNavigateToSettings }) {
+export default function Feed({ onNavigateToSettings, onNavigate }) {
     const feedRef = useRef(null);
     const [activeIndex, setActiveIndex] = useState(0);
     return (
@@ -85,7 +85,7 @@ export default function Feed({ onNavigateToSettings }) {
                 </div>
 
                 {/* Bottom nav (in layout, pushes content) */}
-                <BottomNav />
+                <BottomNav onNavigate={onNavigate} />
             </div>
         </div>
     );

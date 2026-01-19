@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.core.exceptions import ValidationError
 
 
 class User(AbstractUser):
@@ -32,3 +33,60 @@ class User(AbstractUser):
     
     def __str__(self):
         return self.username
+
+
+class Conversation(models.Model):
+    """Represents a conversation between two users"""
+    participant1 = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='conversations_as_p1'
+    )
+    participant2 = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='conversations_as_p2'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'conversations'
+        unique_together = ['participant1', 'participant2']
+        ordering = ['-updated_at']
+    
+    def get_other_participant(self, user):
+        """Helper to get the other participant"""
+        return self.participant2 if self.participant1 == user else self.participant1
+    
+    def __str__(self):
+        return f"Conversation between {self.participant1.username} and {self.participant2.username}"
+
+
+class Message(models.Model):
+    """Individual message within a conversation"""
+    MAX_CONTENT_LENGTH = 2000  # Character limit
+    
+    conversation = models.ForeignKey(
+        Conversation,
+        on_delete=models.CASCADE,
+        related_name='messages'
+    )
+    sender = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='sent_messages'
+    )
+    content = models.TextField(max_length=MAX_CONTENT_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    
+    class Meta:
+        db_table = 'messages'
+        ordering = ['created_at']
+        indexes = [
+            models.Index(fields=['conversation', 'created_at']),
+        ]
+    
+    def __str__(self):
+        return f"Message from {self.sender.username} at {self.created_at}"

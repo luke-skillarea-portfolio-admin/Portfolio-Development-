@@ -6,7 +6,14 @@ urlpatterns = [
     path('register/agency/', views.register_agency_view, name='register_agency'),
     path('register/agency-talent/', views.register_agency_talent_view, name='register_agency_talent'),
     path('agencies/', views.agencies_list_view, name='agencies_list'),
+    path('users/', views.users_list_view, name='users_list'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     path('me/', views.current_user_view, name='current_user'),
+    # Messaging endpoints
+    path('messages/conversations/', views.conversations_list_view, name='conversations_list'),
+    path('messages/conversations/create/', views.create_or_get_conversation_view, name='create_conversation'),
+    path('messages/conversations/<int:conversation_id>/messages/', views.conversation_messages_view, name='conversation_messages'),
+    path('messages/conversations/<int:conversation_id>/send/', views.send_message_view, name='send_message'),
+    path('messages/messages/<int:message_id>/read/', views.mark_message_read_view, name='mark_message_read'),
 ]

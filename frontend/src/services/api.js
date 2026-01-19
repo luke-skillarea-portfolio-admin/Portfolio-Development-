@@ -115,3 +115,42 @@ export const authAPI = {
     return apiRequest('/auth/me/');
   },
 };
+
+// Messages API functions
+export const messagesAPI = {
+  getConversations: async () => {
+    return apiRequest('/auth/messages/conversations/');
+  },
+
+  createOrGetConversation: async (participantId) => {
+    return apiRequest('/auth/messages/conversations/create/', {
+      method: 'POST',
+      body: JSON.stringify({
+        participant_id: participantId,
+      }),
+    });
+  },
+
+  getConversationMessages: async (conversationId) => {
+    return apiRequest(`/auth/messages/conversations/${conversationId}/messages/`);
+  },
+
+  sendMessage: async (conversationId, content) => {
+    return apiRequest(`/auth/messages/conversations/${conversationId}/send/`, {
+      method: 'POST',
+      body: JSON.stringify({
+        content: content,
+      }),
+    });
+  },
+
+  markMessageRead: async (messageId) => {
+    return apiRequest(`/auth/messages/messages/${messageId}/read/`, {
+      method: 'PATCH',
+    });
+  },
+
+  getUsers: async () => {
+    return apiRequest('/auth/users/');
+  },
+};
