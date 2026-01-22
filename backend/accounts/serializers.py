@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .models import User, Conversation, Message
+from .models import User, Conversation, Message, ProfileReport
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -217,3 +217,65 @@ class CreateMessageSerializer(serializers.ModelSerializer):
         if len(value) > Message.MAX_CONTENT_LENGTH:
             raise serializers.ValidationError(f"Message cannot exceed {Message.MAX_CONTENT_LENGTH} characters.")
         return value.strip()
+
+
+class ProfileReportSerializer(serializers.ModelSerializer):
+    """Serializer for profile reports"""
+    reporter_username = serializers.CharField(source='reporter.username', read_only=True)
+    reported_username = serializers.CharField(source='reported_user.username', read_only=True)
+    reason_display = serializers.CharField(source='get_reason_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    
+    class Meta:
+        model = ProfileReport
+        fields = [
+            'id', 'reporter', 'reporter_username', 'reported_user', 'reported_username',
+            'reason', 'reason_display', 'note', 'status', 'status_display', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'reporter', 'created_at', 'updated_at']
+
+
+class CreateProfileReportSerializer(serializers.ModelSerializer):
+    """Serializer for creating a profile report"""
+    reported_username = serializers.CharField(write_only=True)
+    
+    class Meta:
+        model = ProfileReport
+        fields = ['reported_username', 'reason', 'note']
+    
+    def validate_reported_username(self, value):
+        """Validate that the reported user exists"""
+        try:
+            User.objects.get(username=value)
+        except User.DoesNotExist:
+            raise serializers.ValidationError("User does not exist.")
+        return value
+    
+    def validate_reason(self, value):
+        """Validate reason is one of the allowed choices"""
+        valid_reasons = [choice[0] for choice in ProfileReport.REASON_CHOICES]
+        if value not in valid_reasons:
+            raise serializers.ValidationError(f"Invalid reason. Must be one of: {valid_reasons}")
+        return value
+    
+    def create(self, validated_data):
+        reported_username = validated_data.pop('reported_username')
+        reported_user = User.objects.get(username=reported_username)
+        validated_data['reported_user'] = reported_user
+        validated_data['reporter'] = self.context['request'].user
+        return super().create(validated_data)
+
+
+class UpdateReportStatusSerializer(serializers.ModelSerializer):
+    """Serializer for updating report status (admin only)"""
+    
+    class Meta:
+        model = ProfileReport
+        fields = ['status']
+    
+    def validate_status(self, value):
+        """Validate status is one of the allowed choices"""
+        valid_statuses = [choice[0] for choice in ProfileReport.STATUS_CHOICES]
+        if value not in valid_statuses:
+            raise serializers.ValidationError(f"Invalid status. Must be one of: {valid_statuses}")
+        return value

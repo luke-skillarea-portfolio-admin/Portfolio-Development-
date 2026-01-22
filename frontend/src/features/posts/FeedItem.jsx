@@ -4,7 +4,7 @@ import { FiShare } from "react-icons/fi";
 
 import "../../styles/FeedItem.css";
 
-export default function FeedItem({ post, isActive }) {
+export default function FeedItem({ post, isActive, onProfileClick }) {
     const videoRef = useRef(null);
     const [ready, setReady] = useState(false);
     const [paused, setPaused] = useState(true);
@@ -78,7 +78,15 @@ export default function FeedItem({ post, isActive }) {
                 {/* Media info */}
                 <div className="description">
                     <div className="mediaTitle">{post.mediaTitle}</div>
-                    <div className="mediaHandle">
+                    <div 
+                        className="mediaHandle"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            if (onProfileClick) {
+                                onProfileClick(post.creatorName.toLowerCase());
+                            }
+                        }}
+                    >
                         @{post.creatorName.toLowerCase()}
                     </div>
                     {post.mediaDesc && (
