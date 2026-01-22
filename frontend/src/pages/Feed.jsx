@@ -45,7 +45,7 @@ const feedData = [
 ];
 
 
-export default function Feed({ onNavigateToSettings, onNavigate, onMenuNavigate }) {
+export default function Feed({ onNavigateToSettings, onNavigate, onMenuNavigate, onProfileClick }) {
     const feedRef = useRef(null);
     const [activeIndex, setActiveIndex] = useState(0);
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -96,6 +96,7 @@ export default function Feed({ onNavigateToSettings, onNavigate, onMenuNavigate 
                             <FeedItem
                                 post={post}
                                 isActive={index === activeIndex}
+                                onProfileClick={onProfileClick}
                             />
                         </div>
                     ))}

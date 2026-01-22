@@ -90,3 +90,49 @@ class Message(models.Model):
     
     def __str__(self):
         return f"Message from {self.sender.username} at {self.created_at}"
+
+
+class ProfileReport(models.Model):
+    """Report submitted by a user against another user's profile"""
+    STATUS_CHOICES = [
+        ('pending', 'Pending Review'),
+        ('reviewed', 'Reviewed'),
+        ('resolved', 'Resolved'),
+        ('dismissed', 'Dismissed'),
+    ]
+    
+    REASON_CHOICES = [
+        ('spam', 'Spam or misleading'),
+        ('harassment', 'Harassment or bullying'),
+        ('inappropriate', 'Inappropriate content'),
+        ('impersonation', 'Impersonation'),
+        ('copyright', 'Copyright violation'),
+        ('other', 'Other'),
+    ]
+    
+    reporter = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='reports_submitted'
+    )
+    reported_user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='reports_received'
+    )
+    reason = models.CharField(max_length=50, choices=REASON_CHOICES)
+    note = models.TextField(blank=True, null=True)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'profile_reports'
+        ordering = ['-created_at']
+    
+    def __str__(self):
+        return f"Report by {self.reporter.username} against {self.reported_user.username}"

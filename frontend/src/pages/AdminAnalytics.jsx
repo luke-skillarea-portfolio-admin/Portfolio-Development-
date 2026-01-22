@@ -10,8 +10,6 @@ import ReferralsStats from "../components/analytics/ReferralsStats";
 import {
     analyticsStats,
     notificationsData,
-    reportsData,
-    profileReportCount,
     usersList,
     talentsList,
     agenciesList,
@@ -22,7 +20,6 @@ import "../styles/AdminAnalytics.css";
 export default function AdminAnalytics({ onNavigateToSettings }) {
     const [stats] = useState(analyticsStats);
     const [notifications] = useState(notificationsData);
-    const [reports] = useState(reportsData);
     const [currentView, setCurrentView] = useState("dashboard"); // dashboard, users, talents, agencies, referrals
 
     // Handle navigation
@@ -102,7 +99,7 @@ export default function AdminAnalytics({ onNavigateToSettings }) {
                 <NotificationsList notifications={notifications} />
 
                 {/* Customer Support Panel */}
-                <CustomerSupportPanel reports={reports} profileReportCount={profileReportCount} />
+                <CustomerSupportPanel />
             </main>
 
             <BottomNav />

@@ -5,7 +5,9 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.contrib.auth import login, logout
 from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q
-from .models import User, Conversation, Message
+from django.core.mail import send_mail
+from django.conf import settings
+from .models import User, Conversation, Message, ProfileReport
 from .serializers import (
     TalentRegisterSerializer,
     AgencyRegisterSerializer,
@@ -15,7 +17,10 @@ from .serializers import (
     ConversationSerializer,
     MessageSerializer,
     CreateConversationSerializer,
-    CreateMessageSerializer
+    CreateMessageSerializer,
+    ProfileReportSerializer,
+    CreateProfileReportSerializer,
+    UpdateReportStatusSerializer
 )
 
 
@@ -270,3 +275,106 @@ def mark_message_read_view(request, message_id):
             {'error': 'Message not found'},
             status=status.HTTP_404_NOT_FOUND
         )
+
+
+# Profile Report views
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def submit_report_view(request):
+    """Submit a profile report and send email notification to admin"""
+    from django.utils import timezone
+    import pytz
+    
+    serializer = CreateProfileReportSerializer(data=request.data, context={'request': request})
+    
+    if serializer.is_valid():
+        report = serializer.save()
+        
+        try:
+            mountain_tz = pytz.timezone('America/Edmonton')
+            local_time = report.created_at.astimezone(mountain_tz)
+            formatted_date = local_time.strftime('%B %d, %Y at %I:%M %p %Z')
+            
+            subject = f"Profile Report: @{report.reported_user.username} - {report.get_reason_display()}"
+            message = f"""Profile Report Details
+
+Reporter: @{report.reporter.username} (ID: {report.reporter.id})
+Reported User: @{report.reported_user.username} (ID: {report.reported_user.id})
+Reason: {report.get_reason_display()}
+Additional Details: {report.note or 'None provided'}
+Date: {formatted_date}
+Report ID: {report.id}
+
+---
+SkillArea Admin Panel
+"""
+            send_mail(
+                subject=subject,
+                message=message,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[settings.ADMIN_EMAIL],
+                fail_silently=True, 
+            )
+        except Exception as e:
+            print(f"Failed to send report email: {e}")
+        
+        response_serializer = ProfileReportSerializer(report)
+        return Response({
+            'report': response_serializer.data,
+            'message': 'Report submitted successfully'
+        }, status=status.HTTP_201_CREATED)
+    
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_reports_view(request):
+    """Get all reports submitted by the current user"""
+    reports = ProfileReport.objects.filter(reporter=request.user)
+    serializer = ProfileReportSerializer(reports, many=True)
+    return Response({
+        'reports': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_reports_view(request):
+    """Get all reports for admin panel (admin only)"""
+    # need to check if user is admin
+    reports = ProfileReport.objects.all().select_related('reporter', 'reported_user')
+    serializer = ProfileReportSerializer(reports, many=True)
+    return Response({
+        'reports': serializer.data,
+        'total_count': reports.count(),
+        'pending_count': reports.filter(status='pending').count(),
+        'resolved_count': reports.filter(status='resolved').count()
+    }, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_report_status_view(request, report_id):
+    """Update a report's status (admin only)"""
+    # need to check if user is admin
+    try:
+        report = ProfileReport.objects.get(id=report_id)
+    except ProfileReport.DoesNotExist:
+        return Response(
+            {'error': 'Report not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    serializer = UpdateReportStatusSerializer(report, data=request.data, partial=True)
+    if serializer.is_valid():
+        serializer.save()
+        response_serializer = ProfileReportSerializer(report)
+        return Response({
+            'report': response_serializer.data,
+            'message': 'Report status updated successfully'
+        }, status=status.HTTP_200_OK)
+    
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

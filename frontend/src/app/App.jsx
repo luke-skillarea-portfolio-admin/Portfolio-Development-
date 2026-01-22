@@ -11,10 +11,12 @@ import Subscription from "../pages/Subscription";
 import SwitchAccount from "../pages/SwitchAccount";
 import ReferralEarnings from "../pages/ReferralEarnings";
 import Support from "../pages/Support";
-import FeedItem from "../features/posts/FeedItem";
+import UserProfile from "../pages/UserProfile";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
+    const [selectedProfile, setSelectedProfile] = useState(null);
+    const [userReports, setUserReports] = useState([]); 
     const { user, loading } = useAuth();
 
     // Reset to feed page when user logs in
@@ -63,6 +65,22 @@ function AppContent() {
         }
     };
 
+    // Handle profile click from feed
+    const handleProfileClick = (username) => {
+        setSelectedProfile(username);
+        setCurrentPage("userProfile");
+    };
+
+    // Handle report submission
+    const handleReportSubmit = (report) => {
+        setUserReports(prev => [report, ...prev]);
+    };
+
+    // Handle message from profile
+    const handleMessageFromProfile = (username, displayName) => {
+        setCurrentPage("messages");
+    };
+
     // Show auth page if not logged in
     if (currentPage === "auth") {
         return <Auth />;
@@ -72,6 +90,19 @@ function AppContent() {
     const handleMenuNavigation = (page) => {
         setCurrentPage(page);
     };
+
+    // Show user profile
+    if (currentPage === "userProfile") {
+        return (
+            <UserProfile
+                username={selectedProfile}
+                onBack={() => setCurrentPage("feed")}
+                onNavigate={handleNavigation}
+                onReportSubmit={handleReportSubmit}
+                onMessage={handleMessageFromProfile}
+            />
+        );
+    }
 
     // Show main app if logged in
     if (currentPage === "admin") {
@@ -115,7 +146,12 @@ function AppContent() {
     }
 
     if (currentPage === "support") {
-        return <Support onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+        return (
+            <Support 
+                onNavigateToFeed={() => setCurrentPage("feed")} 
+                onNavigate={handleNavigation}
+            />
+        );
     }
 
     return (
@@ -123,6 +159,7 @@ function AppContent() {
             onNavigateToSettings={() => setCurrentPage("settings")} 
             onNavigate={handleNavigation}
             onMenuNavigate={handleMenuNavigation}
+            onProfileClick={handleProfileClick}
         />
     );
 }

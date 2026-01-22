@@ -116,6 +116,39 @@ export const authAPI = {
   },
 };
 
+// Profile Reports API functions
+export const reportsAPI = {
+  // Submit a profile report
+  submitReport: async (reportedUsername, reason, note = null) => {
+    return apiRequest('/auth/reports/', {
+      method: 'POST',
+      body: JSON.stringify({
+        reported_username: reportedUsername,
+        reason,
+        note,
+      }),
+    });
+  },
+
+  // Get reports submitted by the current user
+  getMyReports: async () => {
+    return apiRequest('/auth/reports/my/');
+  },
+
+  // Get all reports (admin only)
+  getAdminReports: async () => {
+    return apiRequest('/auth/reports/admin/');
+  },
+
+  // Update report status (admin only)
+  updateReportStatus: async (reportId, status) => {
+    return apiRequest(`/auth/reports/${reportId}/status/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+};
+
 // Messages API functions
 export const messagesAPI = {
   getConversations: async () => {
