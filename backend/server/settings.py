@@ -119,6 +119,7 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
+    "https://portfolio-frontend-1047767699866.us-central1.run.app",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -129,7 +130,14 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
+    "https://portfolio-frontend-1047767699866.us-central1.run.app",
 ]
+
+# Session cookie settings (for cross-origin cookies)
+SESSION_COOKIE_SAMESITE = 'None'
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SAMESITE = 'None'
+CSRF_COOKIE_SECURE = True
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
