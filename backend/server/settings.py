@@ -120,6 +120,8 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
     "https://portfolio-frontend-1047767699866.us-central1.run.app",
+    "https://portf4olio.com",
+    "https://www.portf4olio.com",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -131,6 +133,8 @@ CSRF_TRUSTED_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
     "https://portfolio-frontend-1047767699866.us-central1.run.app",
+    "https://portf4olio.com",
+    "https://www.portf4olio.com",
 ]
 
 # Session cookie settings (for cross-origin cookies)
