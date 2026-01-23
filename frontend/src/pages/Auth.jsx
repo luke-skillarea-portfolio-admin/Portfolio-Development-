@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { authAPI } from '../services/api';
 import "../styles/Auth.css";
+import { FiArrowLeft } from "react-icons/fi";
 
-export default function Auth() {
+export default function Auth({onNavigate}) {
   const [isLogin, setIsLogin] = useState(true);
   const [accountType, setAccountType] = useState('talent'); // talent, agency, agency_talent
   const [username, setUsername] = useState('');
@@ -162,6 +163,11 @@ export default function Auth() {
             maxWidth: '400px',
           }}
         >
+
+          <button className="back-button" onClick={() => onNavigate()}>
+              <FiArrowLeft size={20} />
+          </button>
+
           {/* Welcome Header */}
           <h1
             style={{
@@ -210,6 +216,7 @@ export default function Auth() {
                   color: '#e0e0e0',
                 }}
               >
+                <option value="">User</option>
                 <option value="talent">Talent</option>
                 <option value="agency">Agency</option>
                 <option value="agency_talent">Agency Talent</option>
@@ -463,7 +470,7 @@ export default function Auth() {
                   onClick={() => {
                     setIsLogin(false);
                     resetForm();
-                    setAccountType('talent');
+                    setAccountType('user');
                   }}
                   style={{
                     background: 'none',
@@ -486,6 +493,7 @@ export default function Auth() {
                   onClick={() => {
                     setIsLogin(true);
                     resetForm();
+                    setAccountType('user');
                   }}
                   style={{
                     background: 'none',

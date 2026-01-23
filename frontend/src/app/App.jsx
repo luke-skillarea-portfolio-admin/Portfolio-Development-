@@ -62,6 +62,8 @@ function AppContent() {
             } else {
                 setCurrentPage("feed");
             }
+        } else if (key === "feed") {
+            setCurrentPage("feed");
         }
     };
 
@@ -83,7 +85,7 @@ function AppContent() {
 
     // Show auth page if not logged in
     if (currentPage === "auth") {
-        return <Auth />;
+        return <Auth onNavigate={() => setCurrentPage("feed")} />;
     }
 
     // Menu navigation handler
