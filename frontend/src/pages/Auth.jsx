@@ -216,7 +216,7 @@ export default function Auth({onNavigate}) {
                   color: '#e0e0e0',
                 }}
               >
-                <option value="">User</option>
+                <option value="user">User</option>
                 <option value="talent">Talent</option>
                 <option value="agency">Agency</option>
                 <option value="agency_talent">Agency Talent</option>
