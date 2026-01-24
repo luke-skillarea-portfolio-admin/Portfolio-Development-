@@ -3,7 +3,7 @@ import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { FiArrowLeft } from "react-icons/fi";
 
-export default function Settings({ onNavigateToFeed, onNavigateToAdmin }) {
+export default function Settings({ onNavigateToMainProfile, onNavigateToAdmin }) {
     const { user, logout } = useAuth();
 
     const handleLogout = async () => {
@@ -31,7 +31,7 @@ export default function Settings({ onNavigateToFeed, onNavigateToAdmin }) {
         <div className="appShell">
             <div className="settings-page">
                 <div className="settings-top-bar">
-                    <button className="back-button" onClick={onNavigateToFeed}>
+                    <button className="back-button" onClick={onNavigateToMainProfile}>
                         <FiArrowLeft size={20} />
                     </button>
                 </div>

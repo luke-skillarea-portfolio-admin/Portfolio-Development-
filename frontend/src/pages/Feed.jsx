@@ -45,24 +45,9 @@ const feedData = [
 ];
 
 
-export default function Feed({ onNavigateToSettings, onNavigate, onMenuNavigate, onProfileClick }) {
+export default function Feed({ onNavigate, onProfileClick }) {
     const feedRef = useRef(null);
     const [activeIndex, setActiveIndex] = useState(0);
-    const [sidebarOpen, setSidebarOpen] = useState(false);
-
-    const handleMenuItemClick = (page) => {
-        setSidebarOpen(false);
-        if (onMenuNavigate) {
-            onMenuNavigate(page);
-        }
-    };
-
-    const handleSettingsClick = () => {
-        setSidebarOpen(false);
-        if (onNavigateToSettings) {
-            onNavigateToSettings();
-        }
-    };
 
     return (
         <div className="appShell">
@@ -70,10 +55,7 @@ export default function Feed({ onNavigateToSettings, onNavigate, onMenuNavigate,
             <div className="feedViewport">
                 {/* Top overlay */}
                 <div className="topBarOverlay">
-                    <TopBar 
-                        showAdminButton={true} 
-                        onMenuClick={() => setSidebarOpen(true)} 
-                    />
+                    <TopBar/>
                 </div>
 
                 {/* Scrolling feed */}
@@ -107,57 +89,7 @@ export default function Feed({ onNavigateToSettings, onNavigate, onMenuNavigate,
                 {/* Bottom nav (in layout, pushes content) */}
                 <BottomNav onNavigate={onNavigate} />
 
-                {/* Sidebar Overlay */}
-                {sidebarOpen && (
-                    <div 
-                        className="sidebarOverlay" 
-                        onClick={() => setSidebarOpen(false)} 
-                    />
-                )}
-
-                {/* Sidebar */}
-                <div className={`sidebar ${sidebarOpen ? "sidebar--open" : ""}`}>
-                    <div className="sidebarHeader">
-                        <span className="sidebarTitle">Menu</span>
-                        <button 
-                            className="sidebarClose" 
-                            onClick={() => setSidebarOpen(false)}
-                        >
-                            <FiX size={20} />
-                        </button>
-                    </div>
-                    <div className="sidebarContent">
-                        <button className="sidebarItem" onClick={handleSettingsClick}>
-                            <FiSettings size={18} />
-                            <span>Settings</span>
-                        </button>
-                        <button className="sidebarItem" onClick={() => handleMenuItemClick("profileVisibility")}>
-                            <FiEye size={18} />
-                            <span>Profile Visibility</span>
-                        </button>
-                        <button className="sidebarItem" onClick={() => handleMenuItemClick("feedPreferences")}>
-                            <FiSliders size={18} />
-                            <span>Feed Preferences</span>
-                        </button>
-                        <button className="sidebarItem" onClick={() => handleMenuItemClick("subscription")}>
-                            <FiCreditCard size={18} />
-                            <span>Subscription</span>
-                        </button>
-                        <button className="sidebarItem" onClick={() => handleMenuItemClick("switchAccount")}>
-                            <FiUsers size={18} />
-                            <span>Switch to Group Account</span>
-                        </button>
-                        <button className="sidebarItem" onClick={() => handleMenuItemClick("referralEarnings")}>
-                            <FiGift size={18} />
-                            <span>Referral Earnings</span>
-                        </button>
-                        <button className="sidebarItem" onClick={() => handleMenuItemClick("support")}>
-                            <FiHelpCircle size={18} />
-                            <span>Support</span>
-                        </button>
-                    </div>
                 </div>
             </div>
-        </div>
     );
 }

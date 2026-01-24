@@ -1,0 +1,152 @@
+import { useState, } from "react";
+import { useAuth } from "../hooks/useAuth";
+import BottomNav from "../components/layout/BottomNav";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle} from "react-icons/fi";
+import "../styles/UserProfile.css";
+import "../styles/Sidebar.css";
+
+export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNavigateToSettings }) {
+    //main profile shows the logged in user's profile
+    const { user, logout } = useAuth();
+
+    // Sidebar state
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+        const handleMenuItemClick = (page) => {
+            setSidebarOpen(false);
+            if (onMenuNavigate) {
+                onMenuNavigate(page);
+            }
+        };
+        const handleSettingsClick = () => {
+            setSidebarOpen(false);
+            if (onNavigateToSettings) {
+                onNavigateToSettings();
+            }
+        };
+        
+    const formatNumber = (num) => {
+        if (num >= 1000) {
+            return (num / 1000).toFixed(1) + "K";
+        }
+        return num;
+    };
+
+    return (
+        <div className="appShell">
+            <div className="user-profile-page">
+                {/* Top Bar */}
+                <div className="profile-top-bar">
+                    <button className="back-button" onClick={onBack}>
+                        <FiArrowLeft size={20} />
+                    </button>
+                    <span className="profile-title">@{user.username}</span>
+                    <button 
+                    className="menuButton" 
+                    onClick={() => setSidebarOpen(true)} 
+                    title="Menu"
+                >
+                    <FiMenu size={20} />
+                    </button>
+                </div>
+
+                {/* Profile Content */}
+                <div className="profile-content">
+                    {/* Avatar & Info */}
+                    <div className="profile-header">
+                        <div className="profile-avatar">
+                            {user.username.charAt(0).toUpperCase()}
+                        </div>
+                        <h1 className="profile-display-name">{user.username}</h1>
+                        <span className="profile-genre">{user.genre}</span>
+                        <p className="profile-bio">{user.bio}</p>
+                    </div>
+
+                    {/* Stats */}
+                    <div className="profile-stats">
+                        <div className="stat-item">
+                            <span className="stat-value">{formatNumber(0)}</span>
+                            <span className="stat-label">Posts</span>
+                        </div>
+                        <div className="stat-item">
+                            <span className="stat-value">{formatNumber(1000)}</span>
+                            <span className="stat-label">Followers</span>
+                        </div>
+                        <div className="stat-item">
+                            <span className="stat-value">{formatNumber(1000)}</span>
+                            <span className="stat-label">Following</span>
+                        </div>
+                    </div>
+
+                    {/* Content Grid */}
+                    <div className="content-section">
+                        <div className="content-tabs">
+                            <button className="content-tab active">
+                                <FiGrid size={18} />
+                                <span>Posts</span>
+                            </button>
+                        </div>
+
+                        <div className="content-grid">
+                            {/* Placeholder for posts */}
+                            <div className="content-item">Post 1</div>
+                            <div className="content-item">Post 2</div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Sidebar Overlay */}
+                {sidebarOpen && (
+                    <div 
+                        className="sidebarOverlay" 
+                        onClick={() => setSidebarOpen(false)} 
+                    />
+                )}
+
+                {/* Sidebar */}
+                <div className={`sidebar ${sidebarOpen ? "sidebar--open" : ""}`}>
+                    <div className="sidebarHeader">
+                        <span className="sidebarTitle">Menu</span>
+                        <button 
+                            className="sidebarClose" 
+                            onClick={() => setSidebarOpen(false)}
+                        >
+                            <FiX size={20} />
+                        </button>
+                    </div>
+                    <div className="sidebarContent">
+                        <button className="sidebarItem" onClick={handleSettingsClick}>
+                            <FiSettings size={18} />
+                            <span>Settings</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("profileVisibility")}>
+                            <FiEye size={18} />
+                            <span>Profile Visibility</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("feedPreferences")}>
+                            <FiSliders size={18} />
+                            <span>Feed Preferences</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("subscription")}>
+                            <FiCreditCard size={18} />
+                            <span>Subscription</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("switchAccount")}>
+                            <FiUsers size={18} />
+                            <span>Switch to Group Account</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("referralEarnings")}>
+                            <FiGift size={18} />
+                            <span>Referral Earnings</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("support")}>
+                            <FiHelpCircle size={18} />
+                            <span>Support</span>
+                        </button>
+                    </div>
+                </div>
+
+                <BottomNav onNavigate={onNavigate} />
+            </div>
+        </div>
+    );
+}

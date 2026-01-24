@@ -3,7 +3,8 @@ import BottomNav from "../components/layout/BottomNav";
 import { reportsAPI } from "../services/api";
 import "../styles/Settings.css";
 import "../styles/Support.css";
-import { FiFlag, FiMail, FiX, FiChevronRight, FiLoader } from "react-icons/fi";
+import { FiArrowLeft, FiFlag, FiMail, FiX, FiChevronRight, FiLoader } from "react-icons/fi";
+
 
 const SUPPORT_EMAIL = "rimsha.memon21@gmail.com";
 
@@ -67,7 +68,7 @@ const EMAIL_CATEGORIES = {
     },
 };
 
-export default function Support({ onNavigateToFeed, onNavigate }) {
+export default function Support({ onNavigateToMainProfile, onNavigate }) {
     const [showEmailModal, setShowEmailModal] = useState(false);
     const [showReportsView, setShowReportsView] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState("");
@@ -178,7 +179,7 @@ export default function Support({ onNavigateToFeed, onNavigate }) {
                 <div className="settings-page">
                     <div className="settings-top-bar">
                         <button className="back-button" onClick={() => setShowReportsView(false)}>
-                            ← Back to Support
+                            <FiArrowLeft size={20} />
                         </button>
                     </div>
 
@@ -264,8 +265,8 @@ export default function Support({ onNavigateToFeed, onNavigate }) {
         <div className="appShell">
             <div className="settings-page">
                 <div className="settings-top-bar">
-                    <button className="back-button" onClick={onNavigateToFeed}>
-                        ← Back to Feed
+                    <button className="back-button" onClick={onNavigateToMainProfile}>
+                        <FiArrowLeft size={20} />
                     </button>
                 </div>
 

@@ -1,13 +1,14 @@
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
+import { FiArrowLeft } from "react-icons/fi";
 
-export default function FeedPreferences({ onNavigateToFeed, onNavigate }) {
+export default function FeedPreferences({ onNavigateToMainProfile, onNavigate }) {
     return (
         <div className="appShell">
             <div className="settings-page">
                 <div className="settings-top-bar">
-                    <button className="back-button" onClick={onNavigateToFeed}>
-                        ← Back to Feed
+                    <button className="back-button" onClick={onNavigateToMainProfile}>
+                        <FiArrowLeft size={20} />
                     </button>
                 </div>
 
