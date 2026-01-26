@@ -13,6 +13,7 @@ import ReferralEarnings from "../pages/ReferralEarnings";
 import Support from "../pages/Support";
 import UserProfile from "../pages/UserProfile";
 import MainProfile from "../pages/MainProfile";
+import Notifications from "../pages/Notifications";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
@@ -63,6 +64,12 @@ function AppContent() {
             } else {
                 setCurrentPage("feed");
             }
+        } else if (key === "notifications") {
+            if (!user) {
+                setCurrentPage("auth");
+            } else {
+                setCurrentPage("notifications");
+            }
         } else if (key === "feed") {
             setCurrentPage("feed");
         }
@@ -93,6 +100,16 @@ function AppContent() {
     const handleMenuNavigation = (page) => {
         setCurrentPage(page);
     };
+
+    // Show notifications page
+    if (currentPage === "notifications") {
+        return (
+            <Notifications
+                onNavigate={handleNavigation}
+                onBack={() => setCurrentPage("feed")}
+            />
+        );
+    }
 
     // Show user profile
     if (currentPage === "userProfile") {

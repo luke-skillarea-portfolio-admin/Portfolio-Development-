@@ -1,10 +1,15 @@
-import { User, PlusSquare, MessageCircle, House } from "lucide-react";
+import { User, PlusSquare, MessageCircle, House, Bell } from "lucide-react";
 
 export const BOTTOM_NAV_ITEMS = [
     {
         key: "feed",
         label: "Feed",
         icon: House,
+    },
+    {
+        key: "notifications",
+        label: "Notifications",
+        icon: Bell,
     },
     {
         key: "post",

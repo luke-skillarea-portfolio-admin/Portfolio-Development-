@@ -28,7 +28,7 @@
 
 @media (min-width: 768px) {
     .feedViewport {
-        height: 92vh;
+        height: 100vh;
         border-radius: 12px;
     }
 }
