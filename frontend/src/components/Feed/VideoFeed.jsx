@@ -1,0 +1,540 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { videosAPI, postReportsAPI, favoritesAPI } from '../../services/api';
+import { Volume2, VolumeX, Flag, X, Share, Heart, Download, Check, Link } from 'lucide-react';
+import '../../styles/Feed.css';
+
+const REPORT_REASONS = [
+  { id: "spam", label: "Spam or misleading" },
+  { id: "harassment", label: "Harassment or bullying" },
+  { id: "inappropriate", label: "Inappropriate content" },
+  { id: "violence", label: "Violence or dangerous acts" },
+  { id: "copyright", label: "Copyright violation" },
+  { id: "other", label: "Other" },
+];
+
+const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete }) => {
+  const [videos, setVideos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [muted, setMuted] = useState(true);
+  const [pausedByUser, setPausedByUser] = useState(false);
+  const [tapIndicator, setTapIndicator] = useState(null);
+
+  // Long press & modal state
+  const [showOptionsModal, setShowOptionsModal] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState(null);
+  const [selectedReason, setSelectedReason] = useState('');
+  const [reportNote, setReportNote] = useState('');
+  const [reportSubmitted, setReportSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Action feedback state
+  const [actionFeedback, setActionFeedback] = useState(null); // { type: 'favorite' | 'share' | 'download', message: string }
+
+  const pageRefs = useRef([]);
+  const videoRefs = useRef([]);
+  const activeIndexRef = useRef(0);
+  const indicatorTimerRef = useRef(null);
+  const pausedStateRef = useRef(false);
+  const longPressTimerRef = useRef(null);
+  const longPressTriggeredRef = useRef(false);
+
+  const hasVideos = useMemo(() => Array.isArray(videos) && videos.length > 0, [videos]);
+
+  useEffect(() => {
+    const fetchVideos = async () => {
+      setLoading(true);
+      try {
+        const data = await videosAPI.getFeedVideos();
+        setVideos(data.videos || []);
+        setError('');
+        setActiveIndex(0);
+        activeIndexRef.current = 0;
+        pausedStateRef.current = false;
+        setPausedByUser(false);
+      } catch (e) {
+        setError(e?.message || 'Failed to load videos');
+      }
+      setLoading(false);
+    };
+    fetchVideos();
+  }, [refreshKey]);
+
+  // Scroll to specific video when scrollToVideoId is provided
+  useEffect(() => {
+    if (!scrollToVideoId || !hasVideos || loading) return;
+
+    const videoIndex = videos.findIndex(v => v.id === scrollToVideoId);
+    if (videoIndex !== -1 && pageRefs.current[videoIndex]) {
+      // Scroll to the video
+      pageRefs.current[videoIndex].scrollIntoView({ behavior: 'instant' });
+      
+      // Update active index
+      setActiveIndex(videoIndex);
+      activeIndexRef.current = videoIndex;
+      
+      // Clear the scrollToVideoId
+      if (onScrollToVideoComplete) {
+        onScrollToVideoComplete();
+      }
+    }
+  }, [scrollToVideoId, hasVideos, loading, videos, onScrollToVideoComplete]);
+
+  useEffect(() => {
+    pageRefs.current = pageRefs.current.slice(0, videos.length);
+    videoRefs.current = videoRefs.current.slice(0, videos.length);
+  }, [videos.length]);
+
+  useEffect(() => {
+    if (!hasVideos) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => (b.intersectionRatio || 0) - (a.intersectionRatio || 0));
+        if (!visible.length) return;
+
+        const idx = Number(visible[0].target.getAttribute('data-index'));
+        if (!Number.isNaN(idx) && idx !== activeIndexRef.current) {
+          activeIndexRef.current = idx;
+          pausedStateRef.current = false;
+          setPausedByUser(false);
+          setActiveIndex(idx);
+        }
+      },
+      { threshold: [0.55, 0.65, 0.75] }
+    );
+
+    pageRefs.current.forEach((el) => el && observer.observe(el));
+    return () => observer.disconnect();
+  }, [hasVideos, videos]);
+
+  useEffect(() => {
+    if (!hasVideos) return;
+
+    videoRefs.current.forEach((vid, idx) => {
+      if (!vid) return;
+      if (idx !== activeIndex) {
+        try { vid.pause(); } catch {}
+      }
+    });
+
+    const active = videoRefs.current[activeIndex];
+    if (!active) return;
+    if (pausedByUser) return;
+
+    const playPromise = active.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+  }, [activeIndex, hasVideos, pausedByUser]);
+
+  useEffect(() => {
+    videoRefs.current.forEach((vid) => {
+      if (vid) vid.muted = muted;
+    });
+  }, [muted]);
+
+  // Long press handlers
+  const handlePressStart = (video, e) => {
+    longPressTriggeredRef.current = false;
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      setSelectedVideo(video);
+      setShowOptionsModal(true);
+      // Pause video when modal opens
+      const active = videoRefs.current[activeIndex];
+      if (active) {
+        try { active.pause(); } catch {}
+      }
+    }, 500); // 500ms for long press
+  };
+
+  const handlePressEnd = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleClick = (e) => {
+    // If long press was triggered, don't toggle pause
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    togglePause();
+  };
+
+  const togglePause = () => {
+    const active = videoRefs.current[activeIndex];
+    if (!active) return;
+
+    if (indicatorTimerRef.current) {
+      window.clearTimeout(indicatorTimerRef.current);
+      indicatorTimerRef.current = null;
+    }
+
+    const currentlyPaused = pausedStateRef.current;
+
+    if (currentlyPaused) {
+      setPausedByUser(false);
+      setTapIndicator('play');
+      pausedStateRef.current = false;
+      const p = active.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } else {
+      setPausedByUser(true);
+      setTapIndicator('pause');
+      pausedStateRef.current = true;
+      try { active.pause(); } catch {}
+    }
+
+    indicatorTimerRef.current = window.setTimeout(() => {
+      setTapIndicator(null);
+      indicatorTimerRef.current = null;
+    }, 900);
+  };
+
+  // Modal handlers
+  const closeOptionsModal = () => {
+    setShowOptionsModal(false);
+    setSelectedVideo(null);
+    // Resume video
+    const active = videoRefs.current[activeIndex];
+    if (active && !pausedByUser) {
+      const p = active.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  };
+
+  const openReportModal = () => {
+    setShowOptionsModal(false);
+    setShowReportModal(true);
+    setSelectedReason('');
+    setReportNote('');
+    setReportSubmitted(false);
+  };
+
+  const closeReportModal = () => {
+    setShowReportModal(false);
+    setSelectedVideo(null);
+    setSelectedReason('');
+    setReportNote('');
+    setReportSubmitted(false);
+    // Resume video
+    const active = videoRefs.current[activeIndex];
+    if (active && !pausedByUser) {
+      const p = active.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  };
+
+  const handleSubmitReport = async () => {
+    if (!selectedReason || !selectedVideo || isSubmitting) return;
+
+    setIsSubmitting(true);
+    try {
+      await postReportsAPI.submitReport(
+        selectedVideo.id,
+        selectedReason,
+        reportNote || null
+      );
+      setReportSubmitted(true);
+      setTimeout(() => {
+        closeReportModal();
+      }, 2000);
+    } catch (error) {
+      console.error('Failed to submit report:', error.message);
+      alert('Failed to submit report. Please try again.');
+    }
+    setIsSubmitting(false);
+  };
+
+  // Action handlers
+  const showFeedback = (type, message) => {
+    setActionFeedback({ type, message });
+    setTimeout(() => setActionFeedback(null), 2000);
+  };
+
+  const handleFavorite = async () => {
+    if (!selectedVideo) return;
+    closeOptionsModal();
+    
+    try {
+      const result = await favoritesAPI.toggleFavorite(selectedVideo.id);
+      showFeedback('favorite', result.favorited ? 'Added to favorites' : 'Removed from favorites');
+    } catch (error) {
+      console.error('Failed to toggle favorite:', error.message);
+      showFeedback('favorite', 'Failed to update favorites');
+    }
+  };
+
+  const handleShare = () => {
+    if (!selectedVideo) return;
+    closeOptionsModal();
+    
+    // Create shareable link
+    const shareUrl = `${window.location.origin}/video/${selectedVideo.id}`;
+    
+    // Copy to clipboard
+    navigator.clipboard.writeText(shareUrl).then(() => {
+      showFeedback('share', 'Link copied to clipboard!');
+    }).catch(() => {
+      showFeedback('share', 'Failed to copy link');
+    });
+  };
+
+  const handleDownload = async () => {
+    if (!selectedVideo) return;
+    closeOptionsModal();
+    
+    showFeedback('download', 'Preparing download...');
+    
+    try {
+      // Get the download URL from backend (includes watermark processing)
+      const downloadUrl = videosAPI.getDownloadUrl(selectedVideo.id);
+      
+      const response = await fetch(downloadUrl, {
+        method: 'GET',
+        credentials: 'include', // Use session cookies for auth
+      });
+      
+      if (!response.ok) {
+        let errorMsg = 'Download failed';
+        try {
+          const error = await response.json();
+          errorMsg = error.error || errorMsg;
+        } catch (e) {}
+        throw new Error(errorMsg);
+      }
+      
+      // Get the blob and download
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `skillarea_${selectedVideo.id}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      showFeedback('download', 'Download complete!');
+    } catch (error) {
+      console.error('Failed to download:', error);
+      showFeedback('download', error.message || 'Failed to download video');
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (indicatorTimerRef.current) {
+        window.clearTimeout(indicatorTimerRef.current);
+      }
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (loading) return <div style={{ color: 'white', padding: 16 }}>Loading videos...</div>;
+  if (error) return <div style={{ color: 'red', padding: 16 }}>{error}</div>;
+  if (!videos.length) return <div style={{ color: 'white', padding: 16 }}>No videos found.</div>;
+
+  return (
+    <>
+      <div className="feedScroll">
+        {videos.map((video, idx) => (
+          <div
+            key={video.id}
+            className="feedPage"
+            ref={(el) => (pageRefs.current[idx] = el)}
+            data-index={idx}
+            onMouseDown={(e) => handlePressStart(video, e)}
+            onMouseUp={handlePressEnd}
+            onMouseLeave={handlePressEnd}
+            onTouchStart={(e) => handlePressStart(video, e)}
+            onTouchEnd={handlePressEnd}
+            onClick={handleClick}
+            role="button"
+            tabIndex={0}
+          >
+            <video
+              className="feedVideo"
+              src={video.stream_url || video.video_url}
+              ref={(el) => (videoRefs.current[idx] = el)}
+              autoPlay={idx === 0}
+              muted={muted}
+              playsInline
+              loop
+              preload="metadata"
+              onPlay={() => {
+                if (idx !== activeIndexRef.current) return;
+                pausedStateRef.current = false;
+              }}
+              onPause={() => {
+                if (idx !== activeIndexRef.current) return;
+                pausedStateRef.current = true;
+              }}
+            />
+
+            {idx === activeIndex && tapIndicator ? (
+              <div className="feedTapIndicator" aria-hidden="true">
+                <div className="feedTapIndicatorInner">
+                  {tapIndicator === 'pause' ? (
+                    <span className="feedTapIcon">❚❚</span>
+                  ) : (
+                    <span className="feedTapIcon">▶</span>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {idx === activeIndex ? (
+              <div className="feedControls" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className="feedIconButton"
+                  aria-label={muted ? 'Unmute' : 'Mute'}
+                  onClick={() => setMuted((m) => !m)}
+                >
+                  {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                </button>
+              </div>
+            ) : null}
+
+            <div className="feedMeta">
+              {video.title ? <div className="feedTitle">{video.title}</div> : null}
+              {video.description ? <div className="feedDesc">{video.description}</div> : null}
+              <div className="feedSub">@{video.user_username || video.username || video.user}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Action Feedback Toast */}
+      {actionFeedback && (
+        <div className="action-feedback-toast">
+          {actionFeedback.type === 'favorite' && <Heart size={18} />}
+          {actionFeedback.type === 'share' && <Link size={18} />}
+          {actionFeedback.type === 'download' && <Download size={18} />}
+          <span>{actionFeedback.message}</span>
+        </div>
+      )}
+
+      {/* Options Modal */}
+      {showOptionsModal && selectedVideo && (
+        <div className="video-modal-overlay" onClick={closeOptionsModal}>
+          <div className="video-options-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="video-options-header">
+              <span>@{selectedVideo.user_username || selectedVideo.username}</span>
+              <button className="modal-close-x" onClick={closeOptionsModal}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="video-options-list">
+              <button className="video-option-btn" onClick={handleFavorite}>
+                <Heart size={20} />
+                <span>Favorite</span>
+              </button>
+              <button className="video-option-btn" onClick={handleShare}>
+                <Share size={20} />
+                <span>Share</span>
+              </button>
+              <button className="video-option-btn" onClick={handleDownload}>
+                <Download size={20} />
+                <span>Download</span>
+              </button>
+              <button className="video-option-btn report-option" onClick={openReportModal}>
+                <Flag size={20} />
+                <span>Report Post</span>
+              </button>
+            </div>
+            <button className="video-options-cancel" onClick={closeOptionsModal}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Report Modal */}
+      {showReportModal && selectedVideo && (
+        <div className="video-modal-overlay" onClick={closeReportModal}>
+          <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
+            {reportSubmitted ? (
+              <div className="report-success">
+                <div className="success-icon">✓</div>
+                <h3>Report Submitted</h3>
+                <p>Thank you for helping keep SkillArea safe.</p>
+              </div>
+            ) : (
+              <>
+                <div className="report-modal-header">
+                  <h2>Report Post</h2>
+                  <button className="modal-close-x" onClick={closeReportModal}>
+                    <X size={20} />
+                  </button>
+                </div>
+
+                <div className="report-modal-body">
+                  <p className="report-modal-desc">
+                    Why are you reporting this post?
+                  </p>
+                  <div className="report-video-info">
+                    <span>Post by @{selectedVideo.user_username || selectedVideo.username}</span>
+                    {selectedVideo.title && <span> · {selectedVideo.title}</span>}
+                  </div>
+
+                  <div className="report-reasons">
+                    {REPORT_REASONS.map((reason) => (
+                      <label key={reason.id} className="report-reason-item">
+                        <input
+                          type="radio"
+                          name="reportReason"
+                          value={reason.id}
+                          checked={selectedReason === reason.id}
+                          onChange={(e) => setSelectedReason(e.target.value)}
+                        />
+                        <span className="reason-label">{reason.label}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="report-note-section">
+                    <label htmlFor="reportNote">Additional details (optional)</label>
+                    <textarea
+                      id="reportNote"
+                      value={reportNote}
+                      onChange={(e) => setReportNote(e.target.value)}
+                      placeholder="Provide more context..."
+                      rows={3}
+                    />
+                  </div>
+                </div>
+
+                <div className="report-modal-footer">
+                  <button className="report-cancel-btn" onClick={closeReportModal} disabled={isSubmitting}>
+                    Cancel
+                  </button>
+                  <button
+                    className="report-submit-btn"
+                    onClick={handleSubmitReport}
+                    disabled={!selectedReason || isSubmitting}
+                  >
+                    {isSubmitting ? 'Submitting...' : 'Submit Report'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default VideoFeed;

@@ -32,9 +32,11 @@ export default function NewMessageView({ currentUser, onSelectUser }) {
 
     const formatAccountType = (type) => {
         const typeMap = {
+            "user": "User",
             "talent": "Talent",
             "agency": "Agency",
-            "agency_talent": "Agency Talent"
+            "agency_talent": "Agency Talent",
+            "admin": "Admin"
         };
         return typeMap[type] || type;
     };

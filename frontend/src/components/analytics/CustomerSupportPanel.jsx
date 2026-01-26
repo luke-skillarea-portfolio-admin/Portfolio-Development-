@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { reportsAPI } from "../../services/api";
+import { postReportsAPI } from "../../services/api";
 import { FiLoader } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
 
@@ -26,7 +26,7 @@ export default function CustomerSupportPanel() {
         setLoading(true);
         setError(null);
         try {
-            const data = await reportsAPI.getAdminReports();
+            const data = await postReportsAPI.getAdminReports();
             setReports(data.reports || []);
             setTotalCount(data.total_count || 0);
             setPendingCount(data.pending_count || 0);
@@ -41,7 +41,7 @@ export default function CustomerSupportPanel() {
     const handleStatusChange = async (reportId, newStatus) => {
         setUpdatingId(reportId);
         try {
-            await reportsAPI.updateReportStatus(reportId, newStatus);
+            await postReportsAPI.updateReportStatus(reportId, newStatus);
             // Update local state
             setReports(prev => prev.map(report => 
                 report.id === reportId 
@@ -82,10 +82,10 @@ export default function CustomerSupportPanel() {
                 <h2>Admin Customer Support Panel</h2>
             </div>
 
-            {/* Profile Report Count */}
+            {/* Post Report Count */}
             <div className="report-count-section">
                 <div className="report-count-card">
-                    <div className="report-count-label">Profile Report Count</div>
+                    <div className="report-count-label">Post Report Count</div>
                     <div className="report-count-value">
                         {loading ? "..." : totalCount}
                     </div>
@@ -123,14 +123,19 @@ export default function CustomerSupportPanel() {
                         </button>
                     </div>
                 ) : reports.length === 0 ? (
-                    <div className="no-reports">No reports found</div>
+                    <div className="no-reports">No post reports found</div>
                 ) : (
                     reports.map((report) => (
                         <div key={report.id} className="report-item">
                             <div className="report-reporter">
                                 <span className="reporter-name">{report.reporter_username}</span>
                                 <span className="reported-separator">→</span>
-                                <span className="reported-name">{report.reported_username}</span>
+                                <span className="reported-name">
+                                    {report.video_title || `Video #${report.video}`}
+                                </span>
+                            </div>
+                            <div className="report-video-owner">
+                                by @{report.video_owner_username}
                             </div>
                             <div className="report-note">
                                 {report.reason_display}{report.note ? `: ${report.note}` : ''}

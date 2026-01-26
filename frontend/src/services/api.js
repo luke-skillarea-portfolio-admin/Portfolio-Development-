@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:8000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 
 // Helper function to make API requests
 async function apiRequest(endpoint, options = {}) {
@@ -53,8 +53,42 @@ async function apiRequest(endpoint, options = {}) {
   return data;
 }
 
+// Helper for multipart/form-data requests (do NOT set Content-Type manually)
+async function apiRequestMultipart(endpoint, formData, options = {}) {
+  const url = `${API_BASE_URL}${endpoint}`;
+  const config = {
+    method: 'POST',
+    ...options,
+    body: formData,
+    credentials: 'include',
+  };
+
+  const response = await fetch(url, config);
+  const data = await response.json();
+
+  if (!response.ok) {
+    const error = new Error(data?.error || data?.message || 'Something went wrong');
+    error.data = data;
+    throw error;
+  }
+
+  return data;
+}
+
 // Auth API functions
 export const authAPI = {
+  registerUser: async (username, email, password, passwordConfirm) => {
+    return apiRequest('/auth/register/user/', {
+      method: 'POST',
+      body: JSON.stringify({
+        username,
+        email,
+        password,
+        password_confirm: passwordConfirm,
+      }),
+    });
+  },
+
   registerTalent: async (username, email, password, passwordConfirm) => {
     return apiRequest('/auth/register/talent/', {
       method: 'POST',
@@ -116,39 +150,6 @@ export const authAPI = {
   },
 };
 
-// Profile Reports API functions
-export const reportsAPI = {
-  // Submit a profile report
-  submitReport: async (reportedUsername, reason, note = null) => {
-    return apiRequest('/auth/reports/', {
-      method: 'POST',
-      body: JSON.stringify({
-        reported_username: reportedUsername,
-        reason,
-        note,
-      }),
-    });
-  },
-
-  // Get reports submitted by the current user
-  getMyReports: async () => {
-    return apiRequest('/auth/reports/my/');
-  },
-
-  // Get all reports (admin only)
-  getAdminReports: async () => {
-    return apiRequest('/auth/reports/admin/');
-  },
-
-  // Update report status (admin only)
-  updateReportStatus: async (reportId, status) => {
-    return apiRequest(`/auth/reports/${reportId}/status/`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-  },
-};
-
 // Messages API functions
 export const messagesAPI = {
   getConversations: async () => {
@@ -185,5 +186,166 @@ export const messagesAPI = {
 
   getUsers: async () => {
     return apiRequest('/auth/users/');
+  },
+};
+
+// Videos API functions
+export const videosAPI = {
+  uploadVideo: async (file, title = '', description = '') => {
+    const formData = new FormData();
+    formData.append('video', file);
+    formData.append('title', title);
+    formData.append('description', description);
+    return apiRequestMultipart('/auth/videos/upload/', formData);
+  },
+
+  getFeedVideos: async () => {
+    return apiRequest('/auth/videos/feed/');
+  },
+
+  getMyVideos: async () => {
+    return apiRequest('/auth/videos/my/');
+  },
+
+  // Get download URL with watermark
+  getDownloadUrl: (videoId) => {
+    return `${API_BASE_URL}/auth/videos/${videoId}/download/`;
+  },
+};
+
+// Post Reports API functions
+export const postReportsAPI = {
+  // Submit a post report
+  submitReport: async (videoId, reason, note = null) => {
+    return apiRequest('/auth/post-reports/', {
+      method: 'POST',
+      body: JSON.stringify({
+        video_id: videoId,
+        reason,
+        note,
+      }),
+    });
+  },
+
+  // Get all post reports (admin only)
+  getAdminReports: async () => {
+    return apiRequest('/auth/post-reports/admin/');
+  },
+
+  // Update post report status (admin only)
+  updateReportStatus: async (reportId, status) => {
+    return apiRequest(`/auth/post-reports/${reportId}/status/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+};
+
+// Favorites API functions
+export const favoritesAPI = {
+  // Toggle favorite (add or remove)
+  toggleFavorite: async (videoId) => {
+    return apiRequest('/auth/favorites/toggle/', {
+      method: 'POST',
+      body: JSON.stringify({ video_id: videoId }),
+    });
+  },
+
+  // Get user's favorites
+  getMyFavorites: async () => {
+    return apiRequest('/auth/favorites/my/');
+  },
+
+  // Check if video is favorited
+  checkFavorite: async (videoId) => {
+    return apiRequest(`/auth/favorites/check/${videoId}/`);
+  },
+};
+
+// Groups API functions
+export const groupsAPI = {
+  // Get all groups user is a member of
+  getMyGroups: async () => {
+    return apiRequest('/auth/groups/');
+  },
+
+  // Create a new group
+  createGroup: async (name, description = '') => {
+    return apiRequest('/auth/groups/create/', {
+      method: 'POST',
+      body: JSON.stringify({ name, description }),
+    });
+  },
+
+  // Get group details
+  getGroupDetail: async (groupId) => {
+    return apiRequest(`/auth/groups/${groupId}/`);
+  },
+
+  // Get group messages
+  getGroupMessages: async (groupId) => {
+    return apiRequest(`/auth/groups/${groupId}/messages/`);
+  },
+
+  // Send message to group
+  sendGroupMessage: async (groupId, content) => {
+    return apiRequest(`/auth/groups/${groupId}/send/`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    });
+  },
+
+  // Get invite link (admin only)
+  getInviteLink: async (groupId) => {
+    return apiRequest(`/auth/groups/${groupId}/invite-link/`);
+  },
+
+  // Join group by invite code
+  joinByInvite: async (inviteCode) => {
+    return apiRequest('/auth/groups/join/', {
+      method: 'POST',
+      body: JSON.stringify({ invite_code: inviteCode }),
+    });
+  },
+
+  // Get pending members (admin only)
+  getPendingMembers: async (groupId) => {
+    return apiRequest(`/auth/groups/${groupId}/pending/`);
+  },
+
+  // Admit pending member (admin only)
+  admitMember: async (groupId, userId) => {
+    return apiRequest(`/auth/groups/${groupId}/admit/${userId}/`, {
+      method: 'POST',
+    });
+  },
+
+  // Remove member (admin only)
+  removeMember: async (groupId, userId) => {
+    return apiRequest(`/auth/groups/${groupId}/remove/${userId}/`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Make member admin (admin only)
+  makeAdmin: async (groupId, userId) => {
+    return apiRequest(`/auth/groups/${groupId}/make-admin/${userId}/`, {
+      method: 'POST',
+    });
+  },
+
+  // Leave group
+  leaveGroup: async (groupId) => {
+    return apiRequest(`/auth/groups/${groupId}/leave/`, {
+      method: 'POST',
+    });
+  },
+
+  // Add members directly (admin only)
+  addMembers: async (groupId, userIds) => {
+    return apiRequest(`/auth/groups/${groupId}/add-members/`, {
+      method: 'POST',
+      body: JSON.stringify({ user_ids: userIds }),
+    });
   },
 };

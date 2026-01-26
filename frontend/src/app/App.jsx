@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import Feed from "../pages/Feed";
+import Post from "../pages/Post";
 import AdminAnalytics from "../pages/AdminAnalytics";
 import Settings from "../pages/Settings";
 import Messages from "../pages/Messages";
@@ -11,6 +12,7 @@ import Subscription from "../pages/Subscription";
 import SwitchAccount from "../pages/SwitchAccount";
 import ReferralEarnings from "../pages/ReferralEarnings";
 import Support from "../pages/Support";
+import Favorites from "../pages/Favorites";
 import UserProfile from "../pages/UserProfile";
 import MainProfile from "../pages/MainProfile";
 import Notifications from "../pages/Notifications";
@@ -19,14 +21,58 @@ function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
     const [selectedProfile, setSelectedProfile] = useState(null);
     const [userReports, setUserReports] = useState([]); 
+    const [scrollToVideoId, setScrollToVideoId] = useState(null);
+    const [groupInviteCode, setGroupInviteCode] = useState(null);
     const { user, loading } = useAuth();
+
+    // Check URL for group invite links on mount
+    useEffect(() => {
+        const checkInviteLink = () => {
+            const path = window.location.pathname;
+            // Match /group/join/INVITE_CODE
+            const match = path.match(/^\/group\/join\/([^/]+)$/);
+            if (match) {
+                const inviteCode = match[1];
+                setGroupInviteCode(inviteCode);
+                // Store in localStorage so it persists through login
+                localStorage.setItem('pendingGroupInvite', inviteCode);
+                setCurrentPage("messages");
+                // Clean URL without reloading
+                window.history.replaceState({}, '', '/');
+            } else {
+                // Check if there's a pending invite from before login
+                const pendingInvite = localStorage.getItem('pendingGroupInvite');
+                if (pendingInvite && user) {
+                    setGroupInviteCode(pendingInvite);
+                    localStorage.removeItem('pendingGroupInvite');
+                    setCurrentPage("messages");
+                }
+            }
+        };
+        checkInviteLink();
+    }, [user]);
 
     // Reset to feed page when user logs in
     useEffect(() => {
-        if (user && !loading) {
+        if (user && !loading && !groupInviteCode) {
             setCurrentPage("feed");
         }
-    }, [user, loading]);
+    }, [user, loading, groupInviteCode]);
+
+    // Guard admin-only page
+    useEffect(() => {
+        if (loading) return;
+        if (currentPage !== 'admin') return;
+
+        if (!user) {
+            setCurrentPage('auth');
+            return;
+        }
+
+        if (user.account_type !== 'admin') {
+            setCurrentPage('feed');
+        }
+    }, [currentPage, user, loading]);
 
     // Show loading state while checking authentication
     if (loading) {
@@ -62,7 +108,7 @@ function AppContent() {
             if (!user) {
                 setCurrentPage("auth");
             } else {
-                setCurrentPage("feed");
+                setCurrentPage("post");
             }
         } else if (key === "notifications") {
             if (!user) {
@@ -77,6 +123,11 @@ function AppContent() {
 
     // Handle profile click from feed
     const handleProfileClick = (username) => {
+        if (!user) {
+            setCurrentPage('auth');
+            return;
+        }
+
         setSelectedProfile(username);
         setCurrentPage("userProfile");
     };
@@ -138,6 +189,14 @@ function AppContent() {
 
     // Show main app if logged in
     if (currentPage === "admin") {
+        if (!user || user.account_type !== 'admin') {
+            return <Feed 
+                onNavigateToSettings={() => setCurrentPage("settings")} 
+                onNavigate={handleNavigation}
+                onMenuNavigate={handleMenuNavigation}
+                onProfileClick={handleProfileClick}
+            />;
+        }
         return <AdminAnalytics onNavigateToSettings={() => setCurrentPage("settings")} />;
     }
 
@@ -154,7 +213,17 @@ function AppContent() {
     }
 
     if (currentPage === "messages") {
-        return <Messages onNavigateToFeed={() => setCurrentPage("feed")} onNavigate={handleNavigation} />;
+        return (
+            <Messages 
+                onNavigateToFeed={() => setCurrentPage("feed")} 
+                onNavigate={handleNavigation}
+                inviteCode={groupInviteCode}
+                onClearInviteCode={() => {
+                    setGroupInviteCode(null);
+                    localStorage.removeItem('pendingGroupInvite');
+                }}
+            />
+        );
     }
 
     if (currentPage === "profileVisibility") {
@@ -186,12 +255,31 @@ function AppContent() {
         );
     }
 
+    if (currentPage === "favorites") {
+        return (
+            <Favorites 
+                onNavigateBack={() => setCurrentPage("mainProfile")} 
+                onNavigate={handleNavigation}
+                onVideoSelect={(videoId) => {
+                    setScrollToVideoId(videoId);
+                    setCurrentPage("feed");
+                }}
+            />
+        );
+    }
+
+    if (currentPage === "post") {
+        return <Post onNavigate={handleNavigation} />;
+    }
+
     return (
         <Feed 
             onNavigateToSettings={() => setCurrentPage("settings")} 
             onNavigate={handleNavigation}
             onMenuNavigate={handleMenuNavigation}
             onProfileClick={handleProfileClick}
+            scrollToVideoId={scrollToVideoId}
+            onScrollToVideoComplete={() => setScrollToVideoId(null)}
         />
     );
 }

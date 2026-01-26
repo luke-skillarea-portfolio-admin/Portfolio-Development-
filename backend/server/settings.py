@@ -177,3 +177,6 @@ EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')  # use App Passw
 
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@skillarea.com')
 ADMIN_EMAIL = config('ADMIN_EMAIL', default='')  # set in .env
+
+# Google Cloud Storage
+GCS_BUCKET = config('GCS_BUCKET', default='')
