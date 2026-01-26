@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .models import User, Conversation, Message, ProfileReport, Video
+from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, GroupConversation, GroupMember, GroupMessage
 
 class VideoSerializer(serializers.ModelSerializer):
     stream_url = serializers.SerializerMethodField()
@@ -241,6 +241,119 @@ class CreateConversationSerializer(serializers.Serializer):
         return value
 
 
+# Group Messaging Serializers
+class GroupMemberSerializer(serializers.ModelSerializer):
+    """Serializer for group members"""
+    user_data = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = GroupMember
+        fields = ['id', 'user', 'user_data', 'role', 'joined_at']
+        read_only_fields = ['id', 'joined_at']
+    
+    def get_user_data(self, obj):
+        return {
+            'id': obj.user.id,
+            'username': obj.user.username,
+            'email': obj.user.email,
+            'account_type': obj.user.account_type,
+        }
+
+
+class GroupMessageSerializer(serializers.ModelSerializer):
+    """Serializer for group messages"""
+    sender_data = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = GroupMessage
+        fields = ['id', 'group', 'sender', 'sender_data', 'content', 'created_at']
+        read_only_fields = ['id', 'sender', 'created_at']
+    
+    def get_sender_data(self, obj):
+        return {
+            'id': obj.sender.id,
+            'username': obj.sender.username,
+        }
+
+
+class GroupConversationSerializer(serializers.ModelSerializer):
+    """Serializer for group conversations"""
+    members_data = serializers.SerializerMethodField()
+    member_count = serializers.SerializerMethodField()
+    last_message = serializers.SerializerMethodField()
+    created_by_data = serializers.SerializerMethodField()
+    my_role = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = GroupConversation
+        fields = ['id', 'name', 'description', 'invite_code', 'created_by', 'created_by_data', 
+                  'members_data', 'member_count', 'last_message', 'my_role', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'invite_code', 'created_by', 'created_at', 'updated_at']
+    
+    def get_members_data(self, obj):
+        members = obj.members.select_related('user').all()
+        return GroupMemberSerializer(members, many=True).data
+    
+    def get_member_count(self, obj):
+        return obj.members.count()
+    
+    def get_last_message(self, obj):
+        last_msg = obj.messages.order_by('-created_at').first()
+        if last_msg:
+            return {
+                'content': last_msg.content,
+                'sender_username': last_msg.sender.username,
+                'created_at': last_msg.created_at,
+            }
+        return None
+    
+    def get_created_by_data(self, obj):
+        if obj.created_by:
+            return {
+                'id': obj.created_by.id,
+                'username': obj.created_by.username,
+            }
+        return None
+    
+    def get_my_role(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            membership = obj.members.filter(user=request.user).first()
+            if membership:
+                return membership.role
+        return None
+
+
+class CreateGroupSerializer(serializers.ModelSerializer):
+    """Serializer for creating a new group"""
+    
+    class Meta:
+        model = GroupConversation
+        fields = ['name', 'description']
+    
+    def create(self, validated_data):
+        user = self.context['request'].user
+        group = GroupConversation.objects.create(
+            **validated_data,
+            created_by=user
+        )
+        # Generate invite code
+        group.generate_invite_code()
+        # Add creator as admin
+        GroupMember.objects.create(group=group, user=user, role='admin')
+        return group
+
+
+class FavoriteVideoSerializer(serializers.ModelSerializer):
+    """Serializer for favorite videos"""
+    video_data = VideoSerializer(source='video', read_only=True)
+    
+    class Meta:
+        model = FavoriteVideo
+        fields = ['id', 'user', 'video', 'video_data', 'created_at']
+        read_only_fields = ['id', 'user', 'created_at']
+
+
 class CreateMessageSerializer(serializers.ModelSerializer):
     """Serializer for creating a new message"""
     
@@ -257,63 +370,65 @@ class CreateMessageSerializer(serializers.ModelSerializer):
         return value.strip()
 
 
-class ProfileReportSerializer(serializers.ModelSerializer):
-    """Serializer for profile reports"""
+class PostReportSerializer(serializers.ModelSerializer):
+    """Serializer for post reports"""
     reporter_username = serializers.CharField(source='reporter.username', read_only=True)
-    reported_username = serializers.CharField(source='reported_user.username', read_only=True)
+    video_title = serializers.CharField(source='video.title', read_only=True)
+    video_owner_username = serializers.CharField(source='video.user.username', read_only=True)
     reason_display = serializers.CharField(source='get_reason_display', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     
     class Meta:
-        model = ProfileReport
+        model = PostReport
         fields = [
-            'id', 'reporter', 'reporter_username', 'reported_user', 'reported_username',
+            'id', 'reporter', 'reporter_username', 'video', 'video_title', 'video_owner_username',
             'reason', 'reason_display', 'note', 'status', 'status_display', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'reporter', 'created_at', 'updated_at']
 
 
-class CreateProfileReportSerializer(serializers.ModelSerializer):
-    """Serializer for creating a profile report"""
-    reported_username = serializers.CharField(write_only=True)
+class CreatePostReportSerializer(serializers.ModelSerializer):
+    """Serializer for creating a post report"""
+    video_id = serializers.IntegerField(write_only=True)
     
     class Meta:
-        model = ProfileReport
-        fields = ['reported_username', 'reason', 'note']
+        model = PostReport
+        fields = ['video_id', 'reason', 'note']
     
-    def validate_reported_username(self, value):
-        """Validate that the reported user exists"""
+    def validate_video_id(self, value):
+        """Validate that the video exists"""
         try:
-            User.objects.get(username=value)
-        except User.DoesNotExist:
-            raise serializers.ValidationError("User does not exist.")
+            Video.objects.get(id=value)
+        except Video.DoesNotExist:
+            raise serializers.ValidationError("Video does not exist.")
         return value
     
     def validate_reason(self, value):
         """Validate reason is one of the allowed choices"""
-        valid_reasons = [choice[0] for choice in ProfileReport.REASON_CHOICES]
+        valid_reasons = [choice[0] for choice in PostReport.REASON_CHOICES]
         if value not in valid_reasons:
             raise serializers.ValidationError(f"Invalid reason. Must be one of: {valid_reasons}")
         return value
     
     def create(self, validated_data):
-        reported_username = validated_data.pop('reported_username')
-        reported_user = User.objects.get(username=reported_username)
-        validated_data['reported_user'] = reported_user
+        video_id = validated_data.pop('video_id')
+        video = Video.objects.get(id=video_id)
+        validated_data['video'] = video
         validated_data['reporter'] = self.context['request'].user
         return super().create(validated_data)
 
 
-class UpdateReportStatusSerializer(serializers.ModelSerializer):
-    """Serializer for updating report status (admin only)"""
+class UpdatePostReportStatusSerializer(serializers.ModelSerializer):
+    """Serializer for updating post report status (admin only)"""
     
     class Meta:
-        model = ProfileReport
+        model = PostReport
         fields = ['status']
     
     def validate_status(self, value):
         """Validate status is one of the allowed choices"""
-        valid_statuses = [choice[0] for choice in ProfileReport.STATUS_CHOICES]
+        valid_statuses = [choice[0] for choice in PostReport.STATUS_CHOICES]
         if value not in valid_statuses:
             raise serializers.ValidationError(f"Invalid status. Must be one of: {valid_statuses}")
         return value
+

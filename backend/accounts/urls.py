@@ -2,6 +2,15 @@ from django.urls import path
 from . import views
 
 from .views import VideoUploadView, user_videos_view, feed_videos_view, video_stream_view
+from .views import submit_post_report_view, admin_post_reports_view, update_post_report_status_view
+from .views import toggle_favorite_view, my_favorites_view, check_favorite_view
+from .views import download_video_with_watermark
+from .views import (
+    my_groups_view, create_group_view, group_detail_view, group_messages_view,
+    send_group_message_view, get_group_invite_link_view, join_group_by_invite_view,
+    pending_members_view, admit_member_view, remove_member_view, make_admin_view, leave_group_view,
+    add_members_to_group_view
+)
 
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
@@ -19,14 +28,34 @@ urlpatterns = [
     path('messages/conversations/<int:conversation_id>/messages/', views.conversation_messages_view, name='conversation_messages'),
     path('messages/conversations/<int:conversation_id>/send/', views.send_message_view, name='send_message'),
     path('messages/messages/<int:message_id>/read/', views.mark_message_read_view, name='mark_message_read'),
-    # Profile Report endpoints
-    path('reports/', views.submit_report_view, name='submit_report'),
-    path('reports/my/', views.my_reports_view, name='my_reports'),
-    path('reports/admin/', views.admin_reports_view, name='admin_reports'),
-    path('reports/<int:report_id>/status/', views.update_report_status_view, name='update_report_status'),
+
     # Video endpoints
     path('videos/upload/', VideoUploadView.as_view(), name='video_upload'),
     path('videos/my/', user_videos_view, name='user_videos'),
     path('videos/feed/', feed_videos_view, name='feed_videos'),
     path('videos/<int:video_id>/stream/', video_stream_view, name='video_stream'),
+    # Post Report endpoints
+    path('post-reports/', submit_post_report_view, name='submit_post_report'),
+    path('post-reports/admin/', admin_post_reports_view, name='admin_post_reports'),
+    path('post-reports/<int:report_id>/status/', update_post_report_status_view, name='update_post_report_status'),
+    # Favorite endpoints
+    path('favorites/toggle/', toggle_favorite_view, name='toggle_favorite'),
+    path('favorites/my/', my_favorites_view, name='my_favorites'),
+    path('favorites/check/<int:video_id>/', check_favorite_view, name='check_favorite'),
+    # Video download with watermark
+    path('videos/<int:video_id>/download/', download_video_with_watermark, name='download_video_watermark'),
+    # Group messaging endpoints
+    path('groups/', my_groups_view, name='my_groups'),
+    path('groups/create/', create_group_view, name='create_group'),
+    path('groups/join/', join_group_by_invite_view, name='join_group'),
+    path('groups/<int:group_id>/', group_detail_view, name='group_detail'),
+    path('groups/<int:group_id>/messages/', group_messages_view, name='group_messages'),
+    path('groups/<int:group_id>/send/', send_group_message_view, name='send_group_message'),
+    path('groups/<int:group_id>/invite-link/', get_group_invite_link_view, name='group_invite_link'),
+    path('groups/<int:group_id>/pending/', pending_members_view, name='pending_members'),
+    path('groups/<int:group_id>/admit/<int:user_id>/', admit_member_view, name='admit_member'),
+    path('groups/<int:group_id>/remove/<int:user_id>/', remove_member_view, name='remove_member'),
+    path('groups/<int:group_id>/make-admin/<int:user_id>/', make_admin_view, name='make_admin'),
+    path('groups/<int:group_id>/leave/', leave_group_view, name='leave_group'),
+    path('groups/<int:group_id>/add-members/', add_members_to_group_view, name='add_members_to_group'),
 ]

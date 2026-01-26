@@ -1,7 +1,6 @@
 import { useState } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiFlag, FiX, FiGrid, FiPlay } from "react-icons/fi";
-import { reportsAPI } from "../services/api";
+import { FiArrowLeft, FiGrid, FiPlay } from "react-icons/fi";
 import "../styles/UserProfile.css";
 
 // Mock user profiles data
@@ -81,21 +80,7 @@ const MOCK_PROFILES = {
     },
 };
 
-const REPORT_REASONS = [
-    { id: "spam", label: "Spam or misleading" },
-    { id: "harassment", label: "Harassment or bullying" },
-    { id: "inappropriate", label: "Inappropriate content" },
-    { id: "impersonation", label: "Impersonation" },
-    { id: "copyright", label: "Copyright violation" },
-    { id: "other", label: "Other" },
-];
-
-export default function UserProfile({ username, onBack, onNavigate, onReportSubmit, onMessage }) {
-    const [showReportModal, setShowReportModal] = useState(false);
-    const [selectedReason, setSelectedReason] = useState("");
-    const [reportNote, setReportNote] = useState("");
-    const [reportSubmitted, setReportSubmitted] = useState(false);
-
+export default function UserProfile({ username, onBack, onNavigate, onMessage }) {
     const profile = MOCK_PROFILES[username?.toLowerCase()] || null;
 
     const formatNumber = (num) => {
@@ -103,55 +88,6 @@ export default function UserProfile({ username, onBack, onNavigate, onReportSubm
             return (num / 1000).toFixed(1) + "K";
         }
         return num;
-    };
-
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const handleSubmitReport = async () => {
-        if (!selectedReason || isSubmitting) return;
-
-        setIsSubmitting(true);
-        const reasonLabel = REPORT_REASONS.find(r => r.id === selectedReason)?.label;
-        
-        try {
-            const data = await reportsAPI.submitReport(
-                profile.username,
-                selectedReason,
-                reportNote || null
-            );
-            
-            if (onReportSubmit) {
-                onReportSubmit({
-                    id: data.report.id,
-                    reportedUser: profile.username,
-                    reportedDisplayName: profile.displayName,
-                    reason: reasonLabel,
-                    note: reportNote,
-                    date: data.report.created_at,
-                });
-            }
-        } catch (error) {
-            console.log('API not available, saving locally:', error.message);
-            if (onReportSubmit) {
-                onReportSubmit({
-                    id: Date.now(),
-                    reportedUser: profile.username,
-                    reportedDisplayName: profile.displayName,
-                    reason: reasonLabel,
-                    note: reportNote,
-                    date: new Date().toISOString(),
-                });
-            }
-        }
-
-        setIsSubmitting(false);
-        setReportSubmitted(true);
-        setTimeout(() => {
-            setShowReportModal(false);
-            setReportSubmitted(false);
-            setSelectedReason("");
-            setReportNote("");
-        }, 2000);
     };
 
     if (!profile) {
@@ -183,12 +119,7 @@ export default function UserProfile({ username, onBack, onNavigate, onReportSubm
                         <FiArrowLeft size={20} />
                     </button>
                     <span className="profile-title">@{profile.username}</span>
-                    <button 
-                        className="report-button"
-                        onClick={() => setShowReportModal(true)}
-                    >
-                        <FiFlag size={18} />
-                    </button>
+                    <div style={{ width: 40 }} />
                 </div>
 
                 {/* Profile Content */}
@@ -263,82 +194,6 @@ export default function UserProfile({ username, onBack, onNavigate, onReportSubm
 
                 <BottomNav onNavigate={onNavigate} />
             </div>
-
-            {/* Report Modal */}
-            {showReportModal && (
-                <div className="modal-overlay" onClick={() => setShowReportModal(false)}>
-                    <div className="modal-content report-modal" onClick={(e) => e.stopPropagation()}>
-                        {reportSubmitted ? (
-                            <div className="report-success">
-                                <div className="success-icon">✓</div>
-                                <h3>Report Submitted</h3>
-                                <p>Thank you for helping keep SkillArea safe.</p>
-                            </div>
-                        ) : (
-                            <>
-                                <div className="modal-header">
-                                    <h2>Report @{profile.username}</h2>
-                                    <button 
-                                        className="modal-close-btn"
-                                        onClick={() => setShowReportModal(false)}
-                                    >
-                                        <FiX size={20} />
-                                    </button>
-                                </div>
-
-                                <div className="modal-body">
-                                    <p className="modal-description">
-                                        Why are you reporting this profile?
-                                    </p>
-
-                                    <div className="report-reasons">
-                                        {REPORT_REASONS.map((reason) => (
-                                            <label key={reason.id} className="report-reason-item">
-                                                <input
-                                                    type="radio"
-                                                    name="reportReason"
-                                                    value={reason.id}
-                                                    checked={selectedReason === reason.id}
-                                                    onChange={(e) => setSelectedReason(e.target.value)}
-                                                />
-                                                <span className="reason-label">{reason.label}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-
-                                    <div className="report-note-section">
-                                        <label htmlFor="reportNote">Additional details (optional)</label>
-                                        <textarea
-                                            id="reportNote"
-                                            value={reportNote}
-                                            onChange={(e) => setReportNote(e.target.value)}
-                                            placeholder="Provide more context..."
-                                            rows={3}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="modal-footer">
-                                    <button 
-                                        className="modal-cancel-btn"
-                                        onClick={() => setShowReportModal(false)}
-                                        disabled={isSubmitting}
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button 
-                                        className="modal-submit-btn report-submit-btn"
-                                        onClick={handleSubmitReport}
-                                        disabled={!selectedReason || isSubmitting}
-                                    >
-                                        {isSubmitting ? 'Submitting...' : 'Submit Report'}
-                                    </button>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                </div>
-            )}
         </div>
     );
 }
