@@ -16,6 +16,13 @@ const VideoUpload = ({ onUpload }) => {
       setError('Only video files are allowed.');
       return;
     }
+    // Cloud Run has a ~32 MB request body limit; enforce a safe cap
+    const MAX_UPLOAD_MB = 30;
+    const sizeMB = file.size / (1024 * 1024);
+    if (sizeMB > MAX_UPLOAD_MB) {
+      setError(`Video is ${sizeMB.toFixed(1)} MB. Max allowed is ${MAX_UPLOAD_MB} MB.`);
+      return;
+    }
     setVideo(file);
     setError('');
   };
