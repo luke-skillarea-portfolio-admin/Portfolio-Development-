@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import Feed from "../pages/Feed";
+import Post from "../pages/Post";
 import AdminAnalytics from "../pages/AdminAnalytics";
 import Settings from "../pages/Settings";
 import Messages from "../pages/Messages";
@@ -61,7 +62,7 @@ function AppContent() {
             if (!user) {
                 setCurrentPage("auth");
             } else {
-                setCurrentPage("feed");
+                setCurrentPage("post");
             }
         } else if (key === "feed") {
             setCurrentPage("feed");
@@ -167,6 +168,10 @@ function AppContent() {
                 onNavigate={handleNavigation}
             />
         );
+    }
+
+    if (currentPage === "post") {
+        return <Post onNavigate={handleNavigation} />;
     }
 
     return (

@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:8000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 
 // Helper function to make API requests
 async function apiRequest(endpoint, options = {}) {
@@ -46,6 +46,28 @@ async function apiRequest(endpoint, options = {}) {
     }
     
     const error = new Error(errorMessage);
+    error.data = data;
+    throw error;
+  }
+
+  return data;
+}
+
+// Helper for multipart/form-data requests (do NOT set Content-Type manually)
+async function apiRequestMultipart(endpoint, formData, options = {}) {
+  const url = `${API_BASE_URL}${endpoint}`;
+  const config = {
+    method: 'POST',
+    ...options,
+    body: formData,
+    credentials: 'include',
+  };
+
+  const response = await fetch(url, config);
+  const data = await response.json();
+
+  if (!response.ok) {
+    const error = new Error(data?.error || data?.message || 'Something went wrong');
     error.data = data;
     throw error;
   }
@@ -185,5 +207,24 @@ export const messagesAPI = {
 
   getUsers: async () => {
     return apiRequest('/auth/users/');
+  },
+};
+
+// Videos API functions
+export const videosAPI = {
+  uploadVideo: async (file, title = '', description = '') => {
+    const formData = new FormData();
+    formData.append('video', file);
+    formData.append('title', title);
+    formData.append('description', description);
+    return apiRequestMultipart('/auth/videos/upload/', formData);
+  },
+
+  getFeedVideos: async () => {
+    return apiRequest('/auth/videos/feed/');
+  },
+
+  getMyVideos: async () => {
+    return apiRequest('/auth/videos/my/');
   },
 };

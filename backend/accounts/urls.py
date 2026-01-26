@@ -1,6 +1,8 @@
 from django.urls import path
 from . import views
 
+from .views import VideoUploadView, user_videos_view, feed_videos_view, video_stream_view
+
 urlpatterns = [
     path('register/talent/', views.register_talent_view, name='register_talent'),
     path('register/agency/', views.register_agency_view, name='register_agency'),
@@ -21,4 +23,9 @@ urlpatterns = [
     path('reports/my/', views.my_reports_view, name='my_reports'),
     path('reports/admin/', views.admin_reports_view, name='admin_reports'),
     path('reports/<int:report_id>/status/', views.update_report_status_view, name='update_report_status'),
+    # Video endpoints
+    path('videos/upload/', VideoUploadView.as_view(), name='video_upload'),
+    path('videos/my/', user_videos_view, name='user_videos'),
+    path('videos/feed/', feed_videos_view, name='feed_videos'),
+    path('videos/<int:video_id>/stream/', video_stream_view, name='video_stream'),
 ]

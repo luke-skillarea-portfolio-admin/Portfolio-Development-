@@ -1,7 +1,21 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .models import User, Conversation, Message, ProfileReport
+from .models import User, Conversation, Message, ProfileReport, Video
 
+class VideoSerializer(serializers.ModelSerializer):
+    stream_url = serializers.SerializerMethodField()
+    user_username = serializers.CharField(source='user.username', read_only=True)
+
+    class Meta:
+        model = Video
+        fields = ['id', 'user', 'user_username', 'video_url', 'stream_url', 'title', 'description', 'created_at', 'duration', 'width', 'height']
+        read_only_fields = ['id', 'user', 'created_at', 'duration', 'width', 'height']
+
+    def get_stream_url(self, obj):
+        request = self.context.get('request')
+        if not request:
+            return None
+        return request.build_absolute_uri(f"/api/auth/videos/{obj.id}/stream/")
 
 class UserSerializer(serializers.ModelSerializer):
     """Serializer for user data"""

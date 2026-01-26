@@ -2,7 +2,7 @@
 .appShell {
     height: 100vh;
     width: 100vw;
-    background: black;
+    background: #141414;
 
     display: flex;
     justify-content: center;
@@ -17,7 +17,7 @@
     width: 390px;
     max-width: 100%;
 
-    background: black;
+    background: #141414;
 
     display: flex;
     flex-direction: column;
@@ -49,11 +49,232 @@
     scroll-snap-type: y mandatory;
     overscroll-behavior: contain;
     scrollbar-width: none;
+
+    /* Leave space for the fixed BottomNav */
+    padding-bottom: 88px;
 }
 
 
 .feedPage {
+    position: relative;
     height: 100%;
     scroll-snap-align: start;
     overflow: hidden;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.feedVideo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #141414;
+}
+
+.feedControls {
+    position: absolute;
+    right: 12px;
+    bottom: 110px;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+}
+
+.feedIconButton {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.92);
+    border-radius: 999px;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    cursor: pointer;
+}
+
+.feedIconButton:active {
+    opacity: 0.7;
+}
+
+.feedTapIndicator {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 7;
+    pointer-events: none;
+}
+
+.feedTapIndicatorInner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.92);
+    animation: tapIndicatorFade 900ms ease-out forwards;
+}
+
+.feedTapIcon {
+    font-size: 44px;
+    line-height: 1;
+    transform: translateY(-1px);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+}
+
+@keyframes tapIndicatorFade {
+    0% {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+    15% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.04);
+    }
+}
+
+.feedMeta {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 88px;
+    z-index: 5;
+    color: rgba(255, 255, 255, 0.95);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+
+.feedTitle {
+    font-weight: 700;
+    font-size: 16px;
+    margin-bottom: 4px;
+}
+
+.feedDesc {
+    font-size: 14px;
+    opacity: 0.95;
+    margin-bottom: 6px;
+}
+
+.feedSub {
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+/* --- Upload (Post) --- */
+.uploadCard {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 16px;
+    padding: 16px;
+    color: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.uploadHeader {
+    margin-bottom: 14px;
+}
+
+.uploadTitle {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 2px;
+}
+
+.uploadSubtitle {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.uploadRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.uploadFileName {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.70);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.uploadInput,
+.uploadTextarea {
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    padding: 10px 12px;
+    outline: none;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.uploadInput::placeholder,
+.uploadTextarea::placeholder {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.uploadTextarea {
+    resize: none;
+    margin-top: 10px;
+}
+
+.uploadInput {
+    margin-top: 6px;
+}
+
+.uploadButtonPrimary {
+    width: 100%;
+    margin-top: 14px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.95);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.uploadButtonPrimary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.uploadButtonSecondary {
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.92);
+    border-radius: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+}
+
+.uploadButtonSecondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.uploadError {
+    margin-top: 12px;
+    color: #ff6b6b;
+    font-size: 13px;
 }

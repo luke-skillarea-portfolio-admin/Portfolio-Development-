@@ -7,7 +7,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q
 from django.core.mail import send_mail
 from django.conf import settings
-from .models import User, Conversation, Message, ProfileReport
+from .models import User, Conversation, Message, ProfileReport, Video
 from .serializers import (
     TalentRegisterSerializer,
     AgencyRegisterSerializer,
@@ -20,8 +20,177 @@ from .serializers import (
     CreateMessageSerializer,
     ProfileReportSerializer,
     CreateProfileReportSerializer,
-    UpdateReportStatusSerializer
+    UpdateReportStatusSerializer,
+    VideoSerializer
 )
+import os
+import uuid
+from rest_framework.parsers import MultiPartParser, FormParser
+from google.cloud import storage
+from google.api_core.exceptions import Forbidden
+from google.api_core.exceptions import BadRequest
+from google.api_core.exceptions import NotFound
+from google.auth.exceptions import DefaultCredentialsError
+from django.http import FileResponse
+from urllib.parse import urlparse, unquote
+
+# --- Video Upload & Listing ---
+from rest_framework.views import APIView
+
+class VideoUploadView(APIView):
+    parser_classes = (MultiPartParser, FormParser)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        file_obj = request.FILES.get('video')
+        title = request.data.get('title', '')
+        description = request.data.get('description', '')
+        if not file_obj:
+            return Response({'error': 'No video file provided.'}, status=400)
+
+        content_type = getattr(file_obj, 'content_type', '') or ''
+        if not content_type.startswith('video/'):
+            return Response({'error': 'Only video files are allowed.'}, status=400)
+
+        # Upload to Google Cloud Storage
+        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
+        if not bucket_name:
+            return Response({'error': 'GCS_BUCKET is not set in your environment/.env'}, status=500)
+
+        try:
+            storage_client = storage.Client()
+        except DefaultCredentialsError as e:
+            return Response(
+                {
+                    'error': 'Google Cloud credentials not found for GCS upload.',
+                    'details': str(e),
+                    'hint': 'Local dev: run `gcloud auth application-default login` OR set GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON. Cloud Run: use a service account with Storage permissions (no key file).',
+                },
+                status=500,
+            )
+        bucket = storage_client.bucket(bucket_name)
+
+        ext = os.path.splitext(getattr(file_obj, 'name', '') or '')[1] or '.mp4'
+        safe_name = f"{uuid.uuid4().hex}{ext}"
+        blob_name = f'user_videos/{request.user.id}/{safe_name}'
+        blob = bucket.blob(blob_name)
+
+        # Ensure we're at the beginning of the uploaded stream
+        try:
+            file_obj.seek(0)
+        except Exception:
+            pass
+
+        try:
+            blob.upload_from_file(file_obj, content_type=content_type)
+
+            is_public = False
+            public_warning = None
+            try:
+                blob.make_public()
+                is_public = True
+            except BadRequest as e:
+                # Common case: uniform bucket-level access enabled (ACLs disabled)
+                public_warning = (
+                    'Bucket has uniform bucket-level access enabled, so legacy ACLs are disabled and make_public() cannot be used. '
+                    'If you need a publicly viewable URL, make the bucket public via IAM (allUsers:objectViewer) or switch to signed/proxied URLs.'
+                )
+            except Forbidden:
+                public_warning = (
+                    'Uploaded but could not set public ACL (forbidden). If you need public access, adjust bucket permissions or switch to signed/proxied URLs.'
+                )
+
+            video_url = blob.public_url
+        except Forbidden as e:
+            return Response(
+                {
+                    'error': 'GCS upload forbidden. This is usually bucket IAM permissions or billing is disabled for the bucket project.',
+                    'details': str(e),
+                    'bucket': bucket_name,
+                },
+                status=403,
+            )
+
+        # Save Video model
+        video = Video.objects.create(
+            user=request.user,
+            video_url=video_url,
+            title=title,
+            description=description,
+            duration=None,
+            width=None,
+            height=None
+        )
+        serializer = VideoSerializer(video)
+        payload = serializer.data
+        payload['is_public'] = is_public
+        if not is_public:
+            payload['warning'] = public_warning or 'Video uploaded but is not public.'
+
+        return Response(payload, status=201)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def user_videos_view(request):
+    """List videos uploaded by the current user"""
+    videos = Video.objects.filter(user=request.user).order_by('-created_at')
+    serializer = VideoSerializer(videos, many=True, context={'request': request})
+    return Response({'videos': serializer.data})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def feed_videos_view(request):
+    """List all videos for the main feed (most recent first)"""
+    videos = Video.objects.all().order_by('-created_at')[:100]
+    serializer = VideoSerializer(videos, many=True, context={'request': request})
+    return Response({'videos': serializer.data})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def video_stream_view(request, video_id):
+    """Stream a video through the backend (works even if GCS object is not public)."""
+    try:
+        video = Video.objects.get(id=video_id)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found'}, status=404)
+
+    video_url = getattr(video, 'video_url', '') or ''
+    parsed = urlparse(video_url)
+    # Expected: https://storage.googleapis.com/<bucket>/<object>
+    # Path: /<bucket>/<object>
+    path = unquote(parsed.path or '')
+    path = path.lstrip('/')
+    parts = path.split('/', 1)
+    if len(parts) != 2:
+        return Response({'error': 'Invalid stored video URL'}, status=500)
+
+    bucket_name, object_name = parts[0], parts[1]
+
+    try:
+        storage_client = storage.Client()
+        bucket = storage_client.bucket(bucket_name)
+        blob = bucket.blob(object_name)
+        # Open a streaming reader
+        file_like = blob.open('rb')
+    except DefaultCredentialsError as e:
+        return Response(
+            {
+                'error': 'Google Cloud credentials not found for GCS streaming.',
+                'details': str(e),
+            },
+            status=500,
+        )
+    except NotFound:
+        return Response({'error': 'Video file not found in storage'}, status=404)
+
+    # Best-effort content type based on extension
+    content_type = 'video/mp4' if object_name.lower().endswith('.mp4') else 'application/octet-stream'
+    response = FileResponse(file_like, content_type=content_type)
+    response['Content-Disposition'] = 'inline'
+    return response
 
 
 @csrf_exempt

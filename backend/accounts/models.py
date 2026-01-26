@@ -92,6 +92,25 @@ class Message(models.Model):
         return f"Message from {self.sender.username} at {self.created_at}"
 
 
+class Video(models.Model):
+    """Video uploaded by a user"""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='videos')
+    video_url = models.URLField()
+    title = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    duration = models.FloatField(null=True, blank=True)  # seconds
+    width = models.IntegerField(null=True, blank=True)
+    height = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'videos'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Video by {self.user.username} at {self.created_at}"
+
+
 class ProfileReport(models.Model):
     """Report submitted by a user against another user's profile"""
     STATUS_CHOICES = [
