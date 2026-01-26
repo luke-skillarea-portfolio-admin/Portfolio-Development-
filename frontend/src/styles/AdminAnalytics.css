@@ -616,6 +616,12 @@
     font-weight: 500;
 }
 
+.report-video-owner {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.75rem;
+    margin-bottom: 8px;
+}
+
 .report-note {
     color: rgba(255, 255, 255, 0.7);
     font-size: 0.85rem;

@@ -1,20 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { reportsAPI } from "../services/api";
 import "../styles/Settings.css";
 import "../styles/Support.css";
-import { FiArrowLeft, FiFlag, FiMail, FiX, FiChevronRight, FiLoader } from "react-icons/fi";
+import { FiArrowLeft, FiMail, FiX, FiChevronRight } from "react-icons/fi";
 
 
-const SUPPORT_EMAIL = "rimsha.memon21@gmail.com";
+const SUPPORT_EMAIL = "Contact@portf4olio.com";
 
 const SUPPORT_OPTIONS = [
-    {
-        id: "report",
-        label: "Profile Reports",
-        icon: FiFlag,
-        description: "View your submitted profile reports",
-    },
     {
         id: "email",
         label: "Email Us Directly",
@@ -70,54 +63,14 @@ const EMAIL_CATEGORIES = {
 
 export default function Support({ onNavigateToMainProfile, onNavigate }) {
     const [showEmailModal, setShowEmailModal] = useState(false);
-    const [showReportsView, setShowReportsView] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedSubcategory, setSelectedSubcategory] = useState("");
-    
-    // Reports state
-    const [reports, setReports] = useState([]);
-    const [reportsLoading, setReportsLoading] = useState(false);
-    const [reportsError, setReportsError] = useState(null);
-    const [reportCount, setReportCount] = useState(0);
-
-    // Fetch report count on mount
-    useEffect(() => {
-        fetchReportCount();
-    }, []);
-
-    const fetchReportCount = async () => {
-        try {
-            const data = await reportsAPI.getMyReports();
-            setReportCount(data.reports?.length || 0);
-        } catch (error) {
-            console.log('Could not fetch report count:', error.message);
-        }
-    };
-
-    // Fetch reports when opening reports view
-    const fetchReports = async () => {
-        setReportsLoading(true);
-        setReportsError(null);
-        try {
-            const data = await reportsAPI.getMyReports();
-            setReports(data.reports || []);
-            setReportCount(data.reports?.length || 0);
-        } catch (error) {
-            console.log('Could not fetch reports:', error.message);
-            setReportsError('Could not load reports. Please try again.');
-        } finally {
-            setReportsLoading(false);
-        }
-    };
 
     const handleOptionClick = (optionId) => {
         if (optionId === "email") {
             setShowEmailModal(true);
             setSelectedCategory("");
             setSelectedSubcategory("");
-        } else if (optionId === "report") {
-            setShowReportsView(true);
-            fetchReports();
         }
     };
 
@@ -151,116 +104,6 @@ export default function Support({ onNavigateToMainProfile, onNavigate }) {
         ? EMAIL_CATEGORIES[selectedCategory]?.subcategories || []
         : [];
 
-    const formatDate = (dateString) => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString("en-US", { 
-            month: "short", 
-            day: "numeric", 
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit"
-        });
-    };
-
-    const getStatusClass = (status) => {
-        switch (status) {
-            case 'pending': return 'pending';
-            case 'reviewed': return 'pending';
-            case 'resolved': return 'resolved';
-            case 'dismissed': return 'resolved';
-            default: return 'pending';
-        }
-    };
-
-    // Reports View
-    if (showReportsView) {
-        return (
-            <div className="appShell">
-                <div className="settings-page">
-                    <div className="settings-top-bar">
-                        <button className="back-button" onClick={() => setShowReportsView(false)}>
-                            <FiArrowLeft size={20} />
-                        </button>
-                    </div>
-
-                    <main className="settings-content">
-                        <div className="settings-header">
-                            <h1>My Profile Reports</h1>
-                            <p className="reports-subtitle">Track the status of profiles you have reported</p>
-                        </div>
-
-                        <div className="reports-section">
-                            {reportsLoading ? (
-                                <div className="no-reports-message">
-                                    <FiLoader size={48} className="spin" />
-                                    <p>Loading reports...</p>
-                                </div>
-                            ) : reportsError ? (
-                                <div className="no-reports-message">
-                                    <FiFlag size={48} />
-                                    <p>{reportsError}</p>
-                                    <button 
-                                        onClick={fetchReports}
-                                        style={{ 
-                                            marginTop: '12px', 
-                                            padding: '8px 16px', 
-                                            background: '#22c55e', 
-                                            border: 'none', 
-                                            borderRadius: '6px',
-                                            color: 'black',
-                                            cursor: 'pointer'
-                                        }}
-                                    >
-                                        Retry
-                                    </button>
-                                </div>
-                            ) : reports.length === 0 ? (
-                                <div className="no-reports-message">
-                                    <FiFlag size={48} />
-                                    <p>No reports submitted yet</p>
-                                    <span>When you report a profile, it will appear here</span>
-                                </div>
-                            ) : (
-                                <div className="user-reports-list">
-                                    {reports.map((report) => (
-                                        <div key={report.id} className="user-report-item">
-                                            <div className="report-user-info">
-                                                <div className="report-avatar">
-                                                    {report.reported_username?.charAt(0)?.toUpperCase() || "?"}
-                                                </div>
-                                                <div className="report-details">
-                                                    <span className="reported-username">
-                                                        @{report.reported_username}
-                                                    </span>
-                                                    <span className="report-reason">
-                                                        {report.reason_display}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            {report.note && (
-                                                <p className="report-note">"{report.note}"</p>
-                                            )}
-                                            <div className="report-meta">
-                                                <span className="report-date">
-                                                    {formatDate(report.created_at)}
-                                                </span>
-                                                <span className={`report-status ${getStatusClass(report.status)}`}>
-                                                    {report.status_display}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </main>
-
-                    <BottomNav onNavigate={onNavigate} />
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="appShell">
             <div className="settings-page">
@@ -292,9 +135,6 @@ export default function Support({ onNavigateToMainProfile, onNavigate }) {
                                             <span className="support-option-label">{option.label}</span>
                                             <span className="support-option-desc">{option.description}</span>
                                         </div>
-                                        {option.id === "report" && reportCount > 0 && (
-                                            <span className="report-badge">{reportCount}</span>
-                                        )}
                                         <FiChevronRight size={18} className="option-arrow" />
                                     </button>
                                 );

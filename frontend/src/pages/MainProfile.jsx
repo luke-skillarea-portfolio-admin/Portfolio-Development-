@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle} from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiHeart } from "react-icons/fi";
 import { videosAPI } from "../services/api";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
@@ -185,6 +185,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                         <button className="sidebarItem" onClick={handleSettingsClick}>
                             <FiSettings size={18} />
                             <span>Settings</span>
+                        </button>
+                        <button className="sidebarItem" onClick={() => handleMenuItemClick("favorites")}>
+                            <FiHeart size={18} />
+                            <span>Favorites</span>
                         </button>
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("profileVisibility")}>
                             <FiEye size={18} />

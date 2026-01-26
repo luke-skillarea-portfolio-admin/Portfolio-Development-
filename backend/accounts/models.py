@@ -121,8 +121,8 @@ class Video(models.Model):
         return f"Video by {self.user.username} at {self.created_at}"
 
 
-class ProfileReport(models.Model):
-    """Report submitted by a user against another user's profile"""
+class PostReport(models.Model):
+    """Report submitted by a user against a video post"""
     STATUS_CHOICES = [
         ('pending', 'Pending Review'),
         ('reviewed', 'Reviewed'),
@@ -134,7 +134,7 @@ class ProfileReport(models.Model):
         ('spam', 'Spam or misleading'),
         ('harassment', 'Harassment or bullying'),
         ('inappropriate', 'Inappropriate content'),
-        ('impersonation', 'Impersonation'),
+        ('violence', 'Violence or dangerous acts'),
         ('copyright', 'Copyright violation'),
         ('other', 'Other'),
     ]
@@ -142,12 +142,12 @@ class ProfileReport(models.Model):
     reporter = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
-        related_name='reports_submitted'
+        related_name='post_reports_submitted'
     )
-    reported_user = models.ForeignKey(
-        User,
+    video = models.ForeignKey(
+        Video,
         on_delete=models.CASCADE,
-        related_name='reports_received'
+        related_name='reports'
     )
     reason = models.CharField(max_length=50, choices=REASON_CHOICES)
     note = models.TextField(blank=True, null=True)
@@ -160,8 +160,118 @@ class ProfileReport(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'profile_reports'
+        db_table = 'post_reports'
         ordering = ['-created_at']
     
     def __str__(self):
-        return f"Report by {self.reporter.username} against {self.reported_user.username}"
+        return f"Report by {self.reporter.username} on video {self.video.id}"
+
+
+class FavoriteVideo(models.Model):
+    """User's favorited/saved videos"""
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='favorite_videos'
+    )
+    video = models.ForeignKey(
+        Video,
+        on_delete=models.CASCADE,
+        related_name='favorited_by'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'favorite_videos'
+        ordering = ['-created_at']
+        unique_together = ['user', 'video']
+    
+    def __str__(self):
+        return f"{self.user.username} favorited video {self.video.id}"
+
+
+class GroupConversation(models.Model):
+    """Group chat conversation"""
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True, null=True)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='created_groups'
+    )
+    invite_code = models.CharField(max_length=32, unique=True, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'group_conversations'
+        ordering = ['-updated_at']
+    
+    def generate_invite_code(self):
+        import secrets
+        self.invite_code = secrets.token_urlsafe(16)
+        self.save()
+        return self.invite_code
+    
+    def __str__(self):
+        return f"Group: {self.name}"
+
+
+class GroupMember(models.Model):
+    """Membership in a group conversation"""
+    ROLE_CHOICES = [
+        ('admin', 'Admin'),
+        ('member', 'Member'),
+        ('pending', 'Pending Approval'),
+    ]
+    
+    group = models.ForeignKey(
+        GroupConversation,
+        on_delete=models.CASCADE,
+        related_name='members'
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='group_memberships'
+    )
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='member')
+    joined_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'group_members'
+        unique_together = ['group', 'user']
+        ordering = ['joined_at']
+    
+    def __str__(self):
+        return f"{self.user.username} in {self.group.name} ({self.role})"
+
+
+class GroupMessage(models.Model):
+    """Message within a group conversation"""
+    MAX_CONTENT_LENGTH = 2000
+    
+    group = models.ForeignKey(
+        GroupConversation,
+        on_delete=models.CASCADE,
+        related_name='messages'
+    )
+    sender = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='group_messages_sent'
+    )
+    content = models.TextField(max_length=MAX_CONTENT_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'group_messages'
+        ordering = ['created_at']
+        indexes = [
+            models.Index(fields=['group', 'created_at']),
+        ]
+    
+    def __str__(self):
+        return f"Group message from {self.sender.username} in {self.group.name}"
+
