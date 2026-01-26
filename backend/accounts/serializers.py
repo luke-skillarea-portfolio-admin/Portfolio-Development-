@@ -27,6 +27,30 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'date_joined', 'created_at']
 
 
+class UserRegisterSerializer(serializers.ModelSerializer):
+    """Serializer for regular user account registration"""
+    password = serializers.CharField(write_only=True)
+    password_confirm = serializers.CharField(write_only=True)
+
+    class Meta:
+        model = User
+        fields = ['username', 'email', 'password', 'password_confirm']
+
+    def validate(self, attrs):
+        if attrs['password'] != attrs['password_confirm']:
+            raise serializers.ValidationError({"password": "Password fields didn't match."})
+        return attrs
+
+    def create(self, validated_data):
+        validated_data.pop('password_confirm')
+        password = validated_data.pop('password')
+        validated_data['account_type'] = 'user'
+        user = User.objects.create_user(**validated_data)
+        user.set_password(password)
+        user.save()
+        return user
+
+
 class TalentRegisterSerializer(serializers.ModelSerializer):
     """Serializer for talent account registration"""
     password = serializers.CharField(write_only=True)

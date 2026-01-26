@@ -6,7 +6,7 @@ import { FiArrowLeft } from "react-icons/fi";
 
 export default function Auth({onNavigate}) {
   const [isLogin, setIsLogin] = useState(true);
-  const [accountType, setAccountType] = useState('talent'); // talent, agency, agency_talent
+  const [accountType, setAccountType] = useState('user'); // user, talent, agency, agency_talent
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,7 +57,9 @@ export default function Auth({onNavigate}) {
           return;
         }
 
-        if (accountType === 'talent') {
+        if (accountType === 'user') {
+          result = await registerUser(username, email, password, passwordConfirm);
+        } else if (accountType === 'talent') {
           result = await registerTalent(username, email, password, passwordConfirm);
         } else if (accountType === 'agency') {
           result = await registerAgency(username, email, password, passwordConfirm);
@@ -84,6 +86,17 @@ export default function Auth({onNavigate}) {
   const registerTalent = async (username, email, password, passwordConfirm) => {
     try {
       const data = await authAPI.registerTalent(username, email, password, passwordConfirm);
+      // Auto-login after registration
+      const loginResult = await login(email, password);
+      return loginResult;
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const registerUser = async (username, email, password, passwordConfirm) => {
+    try {
+      await authAPI.registerUser(username, email, password, passwordConfirm);
       // Auto-login after registration
       const loginResult = await login(email, password);
       return loginResult;

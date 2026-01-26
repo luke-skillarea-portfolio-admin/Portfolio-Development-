@@ -9,6 +9,7 @@ from django.core.mail import send_mail
 from django.conf import settings
 from .models import User, Conversation, Message, ProfileReport, Video
 from .serializers import (
+    UserRegisterSerializer,
     TalentRegisterSerializer,
     AgencyRegisterSerializer,
     AgencyTalentRegisterSerializer,
@@ -37,11 +38,22 @@ from urllib.parse import urlparse, unquote
 # --- Video Upload & Listing ---
 from rest_framework.views import APIView
 
+
+def _is_admin(user):
+    return getattr(user, 'account_type', None) == 'admin'
+
+
+def _is_agency(user):
+    return getattr(user, 'account_type', None) == 'agency'
+
 class VideoUploadView(APIView):
     parser_classes = (MultiPartParser, FormParser)
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
+        if _is_agency(request.user) and not _is_admin(request.user):
+            return Response({'error': 'Agency accounts cannot post videos.'}, status=403)
+
         file_obj = request.FILES.get('video')
         title = request.data.get('title', '')
         description = request.data.get('description', '')
@@ -199,6 +211,21 @@ def video_stream_view(request, video_id):
 def register_talent_view(request):
     """Register a new talent account"""
     serializer = TalentRegisterSerializer(data=request.data)
+    if serializer.is_valid():
+        user = serializer.save()
+        return Response({
+            'user': UserSerializer(user).data,
+            'message': 'Registration successful'
+        }, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def register_user_view(request):
+    """Register a new regular user account"""
+    serializer = UserRegisterSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.save()
         return Response({
@@ -512,7 +539,8 @@ def my_reports_view(request):
 @permission_classes([IsAuthenticated])
 def admin_reports_view(request):
     """Get all reports for admin panel (admin only)"""
-    # need to check if user is admin
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
     reports = ProfileReport.objects.all().select_related('reporter', 'reported_user')
     serializer = ProfileReportSerializer(reports, many=True)
     return Response({
@@ -528,7 +556,8 @@ def admin_reports_view(request):
 @permission_classes([IsAuthenticated])
 def update_report_status_view(request, report_id):
     """Update a report's status (admin only)"""
-    # need to check if user is admin
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
     try:
         report = ProfileReport.objects.get(id=report_id)
     except ProfileReport.DoesNotExist:

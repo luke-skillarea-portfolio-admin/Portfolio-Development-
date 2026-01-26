@@ -28,6 +28,21 @@ function AppContent() {
         }
     }, [user, loading]);
 
+    // Guard admin-only page
+    useEffect(() => {
+        if (loading) return;
+        if (currentPage !== 'admin') return;
+
+        if (!user) {
+            setCurrentPage('auth');
+            return;
+        }
+
+        if (user.account_type !== 'admin') {
+            setCurrentPage('feed');
+        }
+    }, [currentPage, user, loading]);
+
     // Show loading state while checking authentication
     if (loading) {
         return (
@@ -71,6 +86,11 @@ function AppContent() {
 
     // Handle profile click from feed
     const handleProfileClick = (username) => {
+        if (!user) {
+            setCurrentPage('auth');
+            return;
+        }
+
         setSelectedProfile(username);
         setCurrentPage("userProfile");
     };
@@ -122,6 +142,14 @@ function AppContent() {
 
     // Show main app if logged in
     if (currentPage === "admin") {
+        if (!user || user.account_type !== 'admin') {
+            return <Feed 
+                onNavigateToSettings={() => setCurrentPage("settings")} 
+                onNavigate={handleNavigation}
+                onMenuNavigate={handleMenuNavigation}
+                onProfileClick={handleProfileClick}
+            />;
+        }
         return <AdminAnalytics onNavigateToSettings={() => setCurrentPage("settings")} />;
     }
 

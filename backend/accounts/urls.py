@@ -4,6 +4,7 @@ from . import views
 from .views import VideoUploadView, user_videos_view, feed_videos_view, video_stream_view
 
 urlpatterns = [
+    path('register/user/', views.register_user_view, name='register_user'),
     path('register/talent/', views.register_talent_view, name='register_talent'),
     path('register/agency/', views.register_agency_view, name='register_agency'),
     path('register/agency-talent/', views.register_agency_talent_view, name='register_agency_talent'),

@@ -1,14 +1,17 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models import Q
 from django.core.exceptions import ValidationError
 
 
 class User(AbstractUser):
-    """User model with account types: talent, agency, agency_talent"""
+    """User model with account types: user, talent, agency, agency_talent, admin"""
     ACCOUNT_TYPE_CHOICES = [
+        ('user', 'User'),
         ('talent', 'Talent'),
         ('agency', 'Agency'),
         ('agency_talent', 'Agency Talent'),
+        ('admin', 'Admin'),
     ]
     
     email = models.EmailField(unique=True)
@@ -30,6 +33,13 @@ class User(AbstractUser):
     
     class Meta:
         db_table = 'users'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['account_type'],
+                condition=Q(account_type='admin'),
+                name='unique_admin_account_type',
+            )
+        ]
     
     def __str__(self):
         return self.username

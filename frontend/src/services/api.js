@@ -77,6 +77,18 @@ async function apiRequestMultipart(endpoint, formData, options = {}) {
 
 // Auth API functions
 export const authAPI = {
+  registerUser: async (username, email, password, passwordConfirm) => {
+    return apiRequest('/auth/register/user/', {
+      method: 'POST',
+      body: JSON.stringify({
+        username,
+        email,
+        password,
+        password_confirm: passwordConfirm,
+      }),
+    });
+  },
+
   registerTalent: async (username, email, password, passwordConfirm) => {
     return apiRequest('/auth/register/talent/', {
       method: 'POST',

@@ -18,14 +18,18 @@ export default function Settings({ onNavigateToMainProfile, onNavigateToAdmin })
         }
         if (user?.account_type) {
             const typeMap = {
+                "user": "User",
                 "talent": "Talent",
                 "agency": "Agency",
-                "agency_talent": "Agency Talent"
+                "agency_talent": "Agency Talent",
+                "admin": "Admin"
             };
             return typeMap[user.account_type] || user.account_type;
         }
         return "N/A";
     };
+
+    const isAdmin = user?.account_type === 'admin';
 
     return (
         <div className="appShell">
@@ -64,12 +68,14 @@ export default function Settings({ onNavigateToMainProfile, onNavigateToAdmin })
                     <div className="settings-section">
                         <h2 className="settings-section-title">Actions</h2>
                         <div className="settings-actions">
-                            <button 
-                                className="settings-button admin-button"
-                                onClick={onNavigateToAdmin}
-                            >
-                                Admin Analytics
-                            </button>
+                            {isAdmin && (
+                                <button 
+                                    className="settings-button admin-button"
+                                    onClick={onNavigateToAdmin}
+                                >
+                                    Admin Analytics
+                                </button>
+                            )}
                             <button 
                                 className="settings-button logout-button"
                                 onClick={handleLogout}
