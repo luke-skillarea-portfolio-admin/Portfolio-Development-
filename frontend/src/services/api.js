@@ -139,6 +139,16 @@ export const authAPI = {
     });
   },
 
+  loginAdmin: async (usernameOrEmail, password) => {
+    return apiRequest('/auth/login/admin/', {
+      method: 'POST',
+      body: JSON.stringify({
+        username_or_email: usernameOrEmail,
+        password,
+      }),
+    });
+  },
+
   logout: async () => {
     return apiRequest('/auth/logout/', {
       method: 'POST',

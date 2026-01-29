@@ -33,6 +33,16 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const adminLogin = async (usernameOrEmail, password) => {
+    try {
+      const data = await authAPI.loginAdmin(usernameOrEmail, password);
+      setUser(data.user);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
   const register = async (username, email, password, passwordConfirm) => {
     try {
       const data = await authAPI.register(username, email, password, passwordConfirm);
@@ -55,7 +65,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, checkAuth }}>
+    <AuthContext.Provider value={{ user, loading, login, adminLogin, register, logout, checkAuth }}>
       {children}
     </AuthContext.Provider>
   );

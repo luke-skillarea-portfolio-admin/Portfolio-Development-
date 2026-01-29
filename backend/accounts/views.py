@@ -955,10 +955,35 @@ def login_view(request):
     serializer = LoginSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.validated_data['user']
+        # Disallow admin accounts via regular login endpoint
+        if getattr(user, 'account_type', None) == 'admin':
+            return Response({
+                'error': 'Admin accounts must use the admin login endpoint.'
+            }, status=status.HTTP_403_FORBIDDEN)
         login(request, user)
         return Response({
             'user': UserSerializer(user).data,
             'message': 'Login successful'
+        }, status=status.HTTP_200_OK)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def login_admin_view(request):
+    """Login for admin accounts only."""
+    serializer = LoginSerializer(data=request.data)
+    if serializer.is_valid():
+        user = serializer.validated_data['user']
+        if getattr(user, 'account_type', None) != 'admin':
+            return Response({
+                'error': 'Only admin accounts can log in here.'
+            }, status=status.HTTP_403_FORBIDDEN)
+        login(request, user)
+        return Response({
+            'user': UserSerializer(user).data,
+            'message': 'Admin login successful'
         }, status=status.HTTP_200_OK)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

@@ -6,6 +6,7 @@ import AdminAnalytics from "../pages/AdminAnalytics";
 import Settings from "../pages/Settings";
 import Messages from "../pages/Messages";
 import Auth from "../pages/Auth";
+import AdminAuth from "../pages/AdminAuth";
 import ProfileVisibility from "../pages/ProfileVisibility";
 import FeedPreferences from "../pages/FeedPreferences";
 import Subscription from "../pages/Subscription";
@@ -39,6 +40,13 @@ function AppContent() {
                 setCurrentPage("messages");
                 // Clean URL without reloading
                 window.history.replaceState({}, '', '/');
+            } else if (path === '/admin') {
+                // Show admin login page or admin analytics depending on auth
+                if (user && user.account_type === 'admin') {
+                    setCurrentPage('admin');
+                } else {
+                    setCurrentPage('adminLogin');
+                }
             } else {
                 // Check if there's a pending invite from before login
                 const pendingInvite = localStorage.getItem('pendingGroupInvite');
@@ -145,6 +153,15 @@ function AppContent() {
     // Show auth page if not logged in
     if (currentPage === "auth") {
         return <Auth onNavigate={() => setCurrentPage("feed")} />;
+    }
+
+    if (currentPage === 'adminLogin') {
+        return (
+            <AdminAuth 
+                onBack={() => { setCurrentPage('feed'); window.history.replaceState({}, '', '/'); }}
+                onLoggedIn={() => { setCurrentPage('admin'); }}
+            />
+        );
     }
 
     // Menu navigation handler

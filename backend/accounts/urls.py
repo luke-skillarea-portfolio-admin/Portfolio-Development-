@@ -21,6 +21,7 @@ urlpatterns = [
     path('agencies/', views.agencies_list_view, name='agencies_list'),
     path('users/', views.users_list_view, name='users_list'),
     path('login/', views.login_view, name='login'),
+    path('login/admin/', views.login_admin_view, name='login_admin'),
     path('logout/', views.logout_view, name='logout'),
     path('me/', views.current_user_view, name='current_user'),
     # Messaging endpoints
