@@ -7,7 +7,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q
 from django.core.mail import send_mail
 from django.conf import settings
-from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, GroupConversation, GroupMember, GroupMessage
+from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo
 from .serializers import (
     UserRegisterSerializer,
     TalentRegisterSerializer,
@@ -20,6 +20,7 @@ from .serializers import (
     CreateConversationSerializer,
     CreateMessageSerializer,
     VideoSerializer,
+    PhotoPostSerializer,
     PostReportSerializer,
     CreatePostReportSerializer,
     UpdatePostReportStatusSerializer,
@@ -150,6 +151,66 @@ class VideoUploadView(APIView):
         return Response(payload, status=201)
 
 
+class PhotoUploadView(APIView):
+    parser_classes = (MultiPartParser, FormParser)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        if _is_agency(request.user) and not _is_admin(request.user):
+            return Response({'error': 'Agency accounts cannot post photos.'}, status=403)
+
+        files = request.FILES.getlist('images')
+        title = request.data.get('title', '')
+        description = request.data.get('description', '')
+        if not files:
+            return Response({'error': 'No images provided.'}, status=400)
+        if len(files) > 5:
+            return Response({'error': 'You can upload at most 5 images.'}, status=400)
+
+        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
+        if not bucket_name:
+            return Response({'error': 'GCS_BUCKET is not set in your environment/.env'}, status=500)
+
+        try:
+            storage_client = storage.Client()
+        except DefaultCredentialsError as e:
+            return Response({
+                'error': 'Google Cloud credentials not found for GCS upload.',
+                'details': str(e),
+            }, status=500)
+
+        bucket = storage_client.bucket(bucket_name)
+
+        urls = []
+        for idx, f in enumerate(files):
+            content_type = getattr(f, 'content_type', '') or ''
+            if not content_type.startswith('image/'):
+                return Response({'error': 'Only image files are allowed.'}, status=400)
+
+            ext = os.path.splitext(getattr(f, 'name', '') or '')[1] or '.jpg'
+            safe_name = f"{uuid.uuid4().hex}{ext}"
+            blob_name = f'user_photos/{request.user.id}/{safe_name}'
+            blob = bucket.blob(blob_name)
+            try:
+                f.seek(0)
+            except Exception:
+                pass
+            blob.upload_from_file(f, content_type=content_type)
+            # Use public URL for simplicity; may be non-public depending on bucket settings
+            urls.append(blob.public_url)
+
+        post = PhotoPost.objects.create(
+            user=request.user,
+            title=title,
+            description=description,
+        )
+        for order, url in enumerate(urls):
+            Photo.objects.create(post=post, image_url=url, order=order)
+
+        serializer = PhotoPostSerializer(post, context={'request': request})
+        return Response(serializer.data, status=201)
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def user_videos_view(request):
@@ -166,6 +227,33 @@ def feed_videos_view(request):
     videos = Video.objects.all().order_by('-created_at')[:100]
     serializer = VideoSerializer(videos, many=True, context={'request': request})
     return Response({'videos': serializer.data})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def posts_feed_view(request):
+    """Unified feed: recent videos and photo posts ordered by created_at desc."""
+    videos = Video.objects.all().order_by('-created_at')[:100]
+    photos = PhotoPost.objects.all().order_by('-created_at')[:100]
+
+    v_items = []
+    for v in videos:
+        v_items.append({
+            'type': 'video',
+            **VideoSerializer(v, context={'request': request}).data,
+        })
+
+    p_items = []
+    for p in photos:
+        p_items.append({
+            'type': 'photo',
+            **PhotoPostSerializer(p, context={'request': request}).data,
+        })
+
+    # Merge and sort by created_at desc
+    items = v_items + p_items
+    items.sort(key=lambda x: x.get('created_at'), reverse=True)
+    return Response({'posts': items})
 
 
 @api_view(['GET'])

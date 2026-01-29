@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, GroupConversation, GroupMember, GroupMessage
+from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo
 
 class VideoSerializer(serializers.ModelSerializer):
     stream_url = serializers.SerializerMethodField()
@@ -16,6 +16,27 @@ class VideoSerializer(serializers.ModelSerializer):
         if not request:
             return None
         return request.build_absolute_uri(f"/api/auth/videos/{obj.id}/stream/")
+
+
+class PhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Photo
+        fields = ['id', 'image_url', 'order']
+        read_only_fields = ['id']
+
+
+class PhotoPostSerializer(serializers.ModelSerializer):
+    user_username = serializers.CharField(source='user.username', read_only=True)
+    images = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PhotoPost
+        fields = ['id', 'user', 'user_username', 'title', 'description', 'created_at', 'images']
+        read_only_fields = ['id', 'user', 'created_at']
+
+    def get_images(self, obj):
+        photos = obj.photos.all().order_by('order', 'id')
+        return PhotoSerializer(photos, many=True).data
 
 class UserSerializer(serializers.ModelSerializer):
     """Serializer for user data"""

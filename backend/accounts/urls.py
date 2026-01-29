@@ -11,6 +11,7 @@ from .views import (
     pending_members_view, admit_member_view, remove_member_view, make_admin_view, leave_group_view,
     add_members_to_group_view
 )
+from .views import PhotoUploadView, posts_feed_view
 
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
@@ -34,6 +35,10 @@ urlpatterns = [
     path('videos/my/', user_videos_view, name='user_videos'),
     path('videos/feed/', feed_videos_view, name='feed_videos'),
     path('videos/<int:video_id>/stream/', video_stream_view, name='video_stream'),
+    # Photo endpoints
+    path('photos/upload/', PhotoUploadView.as_view(), name='photo_upload'),
+    # Unified feed
+    path('posts/feed/', posts_feed_view, name='posts_feed'),
     # Post Report endpoints
     path('post-reports/', submit_post_report_view, name='submit_post_report'),
     path('post-reports/admin/', admin_post_reports_view, name='admin_post_reports'),

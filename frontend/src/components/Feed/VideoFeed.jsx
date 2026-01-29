@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { videosAPI, postReportsAPI, favoritesAPI } from '../../services/api';
+import { postsAPI, postReportsAPI, favoritesAPI } from '../../services/api';
 import { Volume2, VolumeX, Flag, X, Share, Heart, Download, Check, Link } from 'lucide-react';
 import '../../styles/Feed.css';
+import PhotoSlideshow from './PhotoSlideshow';
 
 const REPORT_REASONS = [
   { id: "spam", label: "Spam or misleading" },
@@ -13,7 +14,7 @@ const REPORT_REASONS = [
 ];
 
 const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete }) => {
-  const [videos, setVideos] = useState([]);
+  const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -41,32 +42,32 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   const longPressTimerRef = useRef(null);
   const longPressTriggeredRef = useRef(false);
 
-  const hasVideos = useMemo(() => Array.isArray(videos) && videos.length > 0, [videos]);
+  const hasPosts = useMemo(() => Array.isArray(posts) && posts.length > 0, [posts]);
 
   useEffect(() => {
-    const fetchVideos = async () => {
+    const fetchPosts = async () => {
       setLoading(true);
       try {
-        const data = await videosAPI.getFeedVideos();
-        setVideos(data.videos || []);
+        const data = await postsAPI.getFeed();
+        setPosts(data.posts || []);
         setError('');
         setActiveIndex(0);
         activeIndexRef.current = 0;
         pausedStateRef.current = false;
         setPausedByUser(false);
       } catch (e) {
-        setError(e?.message || 'Failed to load videos');
+        setError(e?.message || 'Failed to load feed');
       }
       setLoading(false);
     };
-    fetchVideos();
+    fetchPosts();
   }, [refreshKey]);
 
   // Scroll to specific video when scrollToVideoId is provided
   useEffect(() => {
-    if (!scrollToVideoId || !hasVideos || loading) return;
+    if (!scrollToVideoId || !hasPosts || loading) return;
 
-    const videoIndex = videos.findIndex(v => v.id === scrollToVideoId);
+    const videoIndex = posts.findIndex(v => v.id === scrollToVideoId);
     if (videoIndex !== -1 && pageRefs.current[videoIndex]) {
       // Scroll to the video
       pageRefs.current[videoIndex].scrollIntoView({ behavior: 'instant' });
@@ -80,15 +81,15 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
         onScrollToVideoComplete();
       }
     }
-  }, [scrollToVideoId, hasVideos, loading, videos, onScrollToVideoComplete]);
+  }, [scrollToVideoId, hasPosts, loading, posts, onScrollToVideoComplete]);
 
   useEffect(() => {
-    pageRefs.current = pageRefs.current.slice(0, videos.length);
-    videoRefs.current = videoRefs.current.slice(0, videos.length);
-  }, [videos.length]);
+    pageRefs.current = pageRefs.current.slice(0, posts.length);
+    videoRefs.current = videoRefs.current.slice(0, posts.length);
+  }, [posts.length]);
 
   useEffect(() => {
-    if (!hasVideos) return;
+    if (!hasPosts) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -110,10 +111,10 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
 
     pageRefs.current.forEach((el) => el && observer.observe(el));
     return () => observer.disconnect();
-  }, [hasVideos, videos]);
+  }, [hasPosts, posts]);
 
   useEffect(() => {
-    if (!hasVideos) return;
+    if (!hasPosts) return;
 
     videoRefs.current.forEach((vid, idx) => {
       if (!vid) return;
@@ -130,7 +131,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {});
     }
-  }, [activeIndex, hasVideos, pausedByUser]);
+  }, [activeIndex, hasPosts, pausedByUser]);
 
   useEffect(() => {
     videoRefs.current.forEach((vid) => {
@@ -341,48 +342,52 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
     };
   }, []);
 
-  if (loading) return <div style={{ color: 'white', padding: 16 }}>Loading videos...</div>;
+  if (loading) return <div style={{ color: 'white', padding: 16 }}>Loading feed...</div>;
   if (error) return <div style={{ color: 'red', padding: 16 }}>{error}</div>;
-  if (!videos.length) return <div style={{ color: 'white', padding: 16 }}>No videos found.</div>;
+  if (!posts.length) return <div style={{ color: 'white', padding: 16 }}>No posts found.</div>;
 
   return (
     <>
       <div className="feedScroll">
-        {videos.map((video, idx) => (
+        {posts.map((post, idx) => (
           <div
-            key={video.id}
+            key={`${post.type}-${post.id}`}
             className="feedPage"
             ref={(el) => (pageRefs.current[idx] = el)}
             data-index={idx}
-            onMouseDown={(e) => handlePressStart(video, e)}
+            onMouseDown={(e) => post.type === 'video' ? handlePressStart(post, e) : null}
             onMouseUp={handlePressEnd}
             onMouseLeave={handlePressEnd}
-            onTouchStart={(e) => handlePressStart(video, e)}
+            onTouchStart={(e) => post.type === 'video' ? handlePressStart(post, e) : null}
             onTouchEnd={handlePressEnd}
             onClick={handleClick}
             role="button"
             tabIndex={0}
           >
-            <video
-              className="feedVideo"
-              src={video.stream_url || video.video_url}
-              ref={(el) => (videoRefs.current[idx] = el)}
-              autoPlay={idx === 0}
-              muted={muted}
-              playsInline
-              loop
-              preload="metadata"
-              onPlay={() => {
-                if (idx !== activeIndexRef.current) return;
-                pausedStateRef.current = false;
-              }}
-              onPause={() => {
-                if (idx !== activeIndexRef.current) return;
-                pausedStateRef.current = true;
-              }}
-            />
+            {post.type === 'video' ? (
+              <video
+                className="feedVideo"
+                src={post.stream_url || post.video_url}
+                ref={(el) => (videoRefs.current[idx] = el)}
+                autoPlay={idx === 0}
+                muted={muted}
+                playsInline
+                loop
+                preload="metadata"
+                onPlay={() => {
+                  if (idx !== activeIndexRef.current) return;
+                  pausedStateRef.current = false;
+                }}
+                onPause={() => {
+                  if (idx !== activeIndexRef.current) return;
+                  pausedStateRef.current = true;
+                }}
+              />
+            ) : (
+              <PhotoSlideshow images={post.images || []} isActive={idx === activeIndex} />
+            )}
 
-            {idx === activeIndex && tapIndicator ? (
+            {post.type === 'video' && idx === activeIndex && tapIndicator ? (
               <div className="feedTapIndicator" aria-hidden="true">
                 <div className="feedTapIndicatorInner">
                   {tapIndicator === 'pause' ? (
@@ -394,7 +399,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
               </div>
             ) : null}
 
-            {idx === activeIndex ? (
+            {post.type === 'video' && idx === activeIndex ? (
               <div className="feedControls" onClick={(e) => e.stopPropagation()}>
                 <button
                   type="button"
@@ -408,9 +413,9 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
             ) : null}
 
             <div className="feedMeta">
-              {video.title ? <div className="feedTitle">{video.title}</div> : null}
-              {video.description ? <div className="feedDesc">{video.description}</div> : null}
-              <div className="feedSub">@{video.user_username || video.username || video.user}</div>
+              {post.title ? <div className="feedTitle">{post.title}</div> : null}
+              {post.description ? <div className="feedDesc">{post.description}</div> : null}
+              <div className="feedSub">@{post.user_username || post.username || post.user}</div>
             </div>
           </div>
         ))}

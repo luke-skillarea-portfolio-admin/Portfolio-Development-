@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiHeart } from "react-icons/fi";
-import { videosAPI } from "../services/api";
+import { videosAPI, postsAPI } from "../services/api";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 
@@ -11,6 +11,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     const { user } = useAuth();
 
     const [myVideos, setMyVideos] = useState([]);
+    const [myPhotos, setMyPhotos] = useState([]);
     const [videosLoading, setVideosLoading] = useState(true);
     const [videosError, setVideosError] = useState("");
     const [selectedVideo, setSelectedVideo] = useState(null);
@@ -38,12 +39,16 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     };
 
     useEffect(() => {
-        const loadMyVideos = async () => {
+        const loadMyContent = async () => {
             setVideosLoading(true);
             setVideosError("");
             try {
-                const data = await videosAPI.getMyVideos();
-                setMyVideos(data?.videos || []);
+                const vids = await videosAPI.getMyVideos();
+                setMyVideos(vids?.videos || []);
+                // Also fetch unified posts and filter photos by current user
+                const posts = await postsAPI.getFeed();
+                const photos = (posts?.posts || []).filter(p => p.type === 'photo' && (p.user === user.id || p.user_username === user.username));
+                setMyPhotos(photos);
             } catch (e) {
                 setVideosError(e?.message || "Failed to load posts");
             } finally {
@@ -51,8 +56,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
             }
         };
 
-        loadMyVideos();
-    }, []);
+        loadMyContent();
+    }, [user?.id, user?.username]);
 
     return (
         <div className="appShell">
@@ -87,7 +92,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                     {/* Stats */}
                     <div className="profile-stats">
                         <div className="stat-item">
-                            <span className="stat-value">{formatNumber(myVideos.length)}</span>
+                            <span className="stat-value">{formatNumber(myVideos.length + myPhotos.length)}</span>
                             <span className="stat-label">Posts</span>
                         </div>
                         <div className="stat-item">
@@ -117,24 +122,35 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                             ) : myVideos.length === 0 ? (
                                 <div className="profileGridStatus">No posts yet</div>
                             ) : (
-                                myVideos.map((video) => (
-                                    <button
-                                        key={video.id}
-                                        type="button"
-                                        className="content-item content-item--button"
-                                        onClick={() => setSelectedVideo(video)}
-                                        aria-label="Open post"
-                                    >
-                                        <video
-                                            className="content-thumbnail"
-                                            src={video.stream_url || video.video_url}
-                                            muted
-                                            playsInline
-                                            preload="metadata"
-                                        />
-                                        <div className="content-overlay">▶</div>
-                                    </button>
-                                ))
+                                <>
+                                    {myVideos.map((video) => (
+                                        <button
+                                            key={`video-${video.id}`}
+                                            type="button"
+                                            className="content-item content-item--button"
+                                            onClick={() => setSelectedVideo(video)}
+                                            aria-label="Open post"
+                                        >
+                                            <video
+                                                className="content-thumbnail"
+                                                src={video.stream_url || video.video_url}
+                                                muted
+                                                playsInline
+                                                preload="metadata"
+                                            />
+                                            <div className="content-overlay">▶</div>
+                                        </button>
+                                    ))}
+                                    {myPhotos.map((post) => (
+                                        <div key={`photo-${post.id}`} className="content-item">
+                                            <img
+                                                className="content-thumbnail"
+                                                src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
+                                                alt="photo post"
+                                            />
+                                        </div>
+                                    ))}
+                                </>
                             )}
                         </div>
                     </div>

@@ -121,6 +121,40 @@ class Video(models.Model):
         return f"Video by {self.user.username} at {self.created_at}"
 
 
+class PhotoPost(models.Model):
+    """A photo-based post that can contain up to 5 images."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_posts')
+    title = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'photo_posts'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"PhotoPost by {self.user.username} at {self.created_at}"
+
+
+class Photo(models.Model):
+    """Individual photo belonging to a `PhotoPost`."""
+    post = models.ForeignKey(PhotoPost, on_delete=models.CASCADE, related_name='photos')
+    image_url = models.URLField()
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = 'photos'
+        ordering = ['order', 'id']
+
+    def clean(self):
+        # Enforce max 5 photos per post at validation time if used manually
+        if self.post and self.post.photos.count() >= 5 and not self.pk:
+            raise ValidationError('A post can contain at most 5 photos.')
+
+    def __str__(self):
+        return f"Photo {self.id} for post {self.post_id}"
+
+
 class PostReport(models.Model):
     """Report submitted by a user against a video post"""
     STATUS_CHOICES = [

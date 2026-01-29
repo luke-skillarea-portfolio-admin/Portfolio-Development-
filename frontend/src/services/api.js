@@ -213,6 +213,26 @@ export const videosAPI = {
   },
 };
 
+// Photos API functions
+export const photosAPI = {
+  // Upload multiple images (up to 5)
+  uploadPhotos: async (files, title = '', description = '') => {
+    const formData = new FormData();
+    files.slice(0, 5).forEach((file) => formData.append('images', file));
+    formData.append('title', title);
+    formData.append('description', description);
+    return apiRequestMultipart('/auth/photos/upload/', formData);
+  },
+};
+
+// Unified Posts API
+export const postsAPI = {
+  getFeed: async () => {
+    const data = await apiRequest('/auth/posts/feed/');
+    return data;
+  },
+};
+
 // Post Reports API functions
 export const postReportsAPI = {
   // Submit a post report
