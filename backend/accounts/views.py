@@ -55,13 +55,21 @@ def _is_admin(user):
 def _is_agency(user):
     return getattr(user, 'account_type', None) == 'agency'
 
+def _is_user(user):
+    return getattr(user, 'account_type', None) == 'user'
+
 class VideoUploadView(APIView):
     parser_classes = (MultiPartParser, FormParser)
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        if _is_agency(request.user) and not _is_admin(request.user):
-            return Response({'error': 'Agency accounts cannot post videos.'}, status=403)
+        # Only allow talent, agency_talent, and admin to post
+        if _is_admin(request.user):
+            pass
+        else:
+            acct = getattr(request.user, 'account_type', None)
+            if acct in ('agency', 'user'):
+                return Response({'error': 'Agency and user accounts cannot post videos.'}, status=403)
 
         file_obj = request.FILES.get('video')
         title = request.data.get('title', '')
@@ -156,8 +164,13 @@ class PhotoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        if _is_agency(request.user) and not _is_admin(request.user):
-            return Response({'error': 'Agency accounts cannot post photos.'}, status=403)
+        # Only allow talent, agency_talent, and admin to post
+        if _is_admin(request.user):
+            pass
+        else:
+            acct = getattr(request.user, 'account_type', None)
+            if acct in ('agency', 'user'):
+                return Response({'error': 'Agency and user accounts cannot post photos.'}, status=403)
 
         files = request.FILES.getlist('images')
         title = request.data.get('title', '')
@@ -945,6 +958,28 @@ def users_list_view(request):
     return Response({
         'users': list(users)
     }, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def switch_account_type_view(request):
+    """Switch between 'user' and 'talent' account types for the current user."""
+    target_type = (request.data.get('target_type') or '').strip()
+    if target_type not in ('user', 'talent'):
+        return Response({'error': "target_type must be 'user' or 'talent'"}, status=status.HTTP_400_BAD_REQUEST)
+
+    current_type = getattr(request.user, 'account_type', None)
+    if current_type not in ('user', 'talent'):
+        return Response({'error': 'Only user or talent accounts can switch between these types.'}, status=status.HTTP_403_FORBIDDEN)
+
+    # No-op if already the target type
+    if current_type == target_type:
+        return Response({'message': 'Account type unchanged', 'user': UserSerializer(request.user).data}, status=status.HTTP_200_OK)
+
+    request.user.account_type = target_type
+    request.user.save(update_fields=['account_type'])
+    return Response({'message': 'Account type updated', 'user': UserSerializer(request.user).data}, status=status.HTTP_200_OK)
 
 
 @csrf_exempt

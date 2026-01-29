@@ -6,18 +6,18 @@ import "../styles/Feed.css";
 
 export default function Post({ onNavigate }) {
   const { user } = useAuth();
-  const isAgency = user?.account_type === 'agency';
+  const canPost = ['talent', 'agency_talent', 'admin'].includes(user?.account_type);
 
   return (
     <div className="appShell">
       <div className="feedViewport">
         <div style={{ padding: 16 }}>
-          {isAgency ? (
+          {!canPost ? (
             <div className="uploadCard">
               <div className="uploadHeader">
                 <h2>Posting disabled</h2>
                 <p style={{ marginTop: 8 }}>
-                  Agency accounts can’t post videos.
+                  Only Talent, Agency Talent, and Admin accounts can post.
                 </p>
               </div>
             </div>

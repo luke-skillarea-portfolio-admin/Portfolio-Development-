@@ -220,7 +220,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                         </button>
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("switchAccount")}>
                             <FiUsers size={18} />
-                            <span>Switch to Group Account</span>
+                            <span>Switch Account</span>
                         </button>
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("referralEarnings")}>
                             <FiGift size={18} />

@@ -20,6 +20,7 @@ urlpatterns = [
     path('register/agency-talent/', views.register_agency_talent_view, name='register_agency_talent'),
     path('agencies/', views.agencies_list_view, name='agencies_list'),
     path('users/', views.users_list_view, name='users_list'),
+    path('account/switch/', views.switch_account_type_view, name='switch_account_type'),
     path('login/', views.login_view, name='login'),
     path('login/admin/', views.login_admin_view, name='login_admin'),
     path('logout/', views.logout_view, name='logout'),

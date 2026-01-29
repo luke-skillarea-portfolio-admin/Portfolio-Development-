@@ -158,6 +158,13 @@ export const authAPI = {
   getCurrentUser: async () => {
     return apiRequest('/auth/me/');
   },
+
+  switchAccountType: async (targetType) => {
+    return apiRequest('/auth/account/switch/', {
+      method: 'POST',
+      body: JSON.stringify({ target_type: targetType })
+    });
+  },
 };
 
 // Messages API functions
