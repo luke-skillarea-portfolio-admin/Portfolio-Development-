@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { postsAPI, postReportsAPI, favoritesAPI } from '../../services/api';
-import { Volume2, VolumeX, Flag, X, Share, Heart, Download, Check, Link } from 'lucide-react';
+import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI } from '../../services/api';
+import { Volume2, VolumeX, Flag, X, Share, Heart, Download, Check, Link, Trash2 } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
+import { useAuth } from '../../hooks/useAuth';
 
 const REPORT_REASONS = [
   { id: "spam", label: "Spam or misleading" },
@@ -25,7 +26,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   // Long press & modal state
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
-  const [selectedVideo, setSelectedVideo] = useState(null);
+  const [selectedPost, setSelectedPost] = useState(null); // can be video or photo post
   const [selectedReason, setSelectedReason] = useState('');
   const [reportNote, setReportNote] = useState('');
   const [reportSubmitted, setReportSubmitted] = useState(false);
@@ -41,6 +42,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   const pausedStateRef = useRef(false);
   const longPressTimerRef = useRef(null);
   const longPressTriggeredRef = useRef(false);
+  const { user } = useAuth();
 
   const hasPosts = useMemo(() => Array.isArray(posts) && posts.length > 0, [posts]);
 
@@ -140,11 +142,11 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   }, [muted]);
 
   // Long press handlers
-  const handlePressStart = (video, e) => {
+  const handlePressStart = (post, e) => {
     longPressTriggeredRef.current = false;
     longPressTimerRef.current = setTimeout(() => {
       longPressTriggeredRef.current = true;
-      setSelectedVideo(video);
+      setSelectedPost(post);
       setShowOptionsModal(true);
       // Pause video when modal opens
       const active = videoRefs.current[activeIndex];
@@ -203,7 +205,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   // Modal handlers
   const closeOptionsModal = () => {
     setShowOptionsModal(false);
-    setSelectedVideo(null);
+    setSelectedPost(null);
     // Resume video
     const active = videoRefs.current[activeIndex];
     if (active && !pausedByUser) {
@@ -222,7 +224,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
 
   const closeReportModal = () => {
     setShowReportModal(false);
-    setSelectedVideo(null);
+    setSelectedPost(null);
     setSelectedReason('');
     setReportNote('');
     setReportSubmitted(false);
@@ -235,12 +237,12 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   };
 
   const handleSubmitReport = async () => {
-    if (!selectedReason || !selectedVideo || isSubmitting) return;
+    if (!selectedReason || !selectedPost || isSubmitting) return;
 
     setIsSubmitting(true);
     try {
       await postReportsAPI.submitReport(
-        selectedVideo.id,
+        selectedPost.id,
         selectedReason,
         reportNote || null
       );
@@ -262,11 +264,11 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   };
 
   const handleFavorite = async () => {
-    if (!selectedVideo) return;
+    if (!selectedPost) return;
     closeOptionsModal();
     
     try {
-      const result = await favoritesAPI.toggleFavorite(selectedVideo.id);
+      const result = await favoritesAPI.toggleFavorite(selectedPost.id);
       showFeedback('favorite', result.favorited ? 'Added to favorites' : 'Removed from favorites');
     } catch (error) {
       console.error('Failed to toggle favorite:', error.message);
@@ -275,11 +277,11 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   };
 
   const handleShare = () => {
-    if (!selectedVideo) return;
+    if (!selectedPost) return;
     closeOptionsModal();
     
     // Create shareable link
-    const shareUrl = `${window.location.origin}/video/${selectedVideo.id}`;
+    const shareUrl = `${window.location.origin}/video/${selectedPost.id}`;
     
     // Copy to clipboard
     navigator.clipboard.writeText(shareUrl).then(() => {
@@ -290,14 +292,14 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
   };
 
   const handleDownload = async () => {
-    if (!selectedVideo) return;
+    if (!selectedPost) return;
     closeOptionsModal();
     
     showFeedback('download', 'Preparing download...');
     
     try {
       // Get the download URL from backend (includes watermark processing)
-      const downloadUrl = videosAPI.getDownloadUrl(selectedVideo.id);
+      const downloadUrl = videosAPI.getDownloadUrl(selectedPost.id);
       
       const response = await fetch(downloadUrl, {
         method: 'GET',
@@ -318,7 +320,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `skillarea_${selectedVideo.id}.mp4`;
+      a.download = `skillarea_${selectedPost.id}.mp4`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -328,6 +330,34 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
     } catch (error) {
       console.error('Failed to download:', error);
       showFeedback('download', error.message || 'Failed to download video');
+    }
+  };
+
+  const canDeleteSelectedPost = () => {
+    if (!selectedPost || !user) return false;
+    // Prefer user id if present
+    if (selectedPost.user && user.id) return selectedPost.user === user.id;
+    if (selectedPost.user_username && user.username) return selectedPost.user_username === user.username;
+    return false;
+  };
+
+  const handleDeletePost = async () => {
+    if (!selectedPost) return;
+    const confirmDelete = window.confirm('Delete this post? This cannot be undone.');
+    if (!confirmDelete) return;
+    try {
+      if (selectedPost.type === 'video') {
+        await videosAPI.deleteVideo(selectedPost.id);
+        setPosts((prev) => prev.filter((p) => !(p.type === 'video' && p.id === selectedPost.id)));
+      } else if (selectedPost.type === 'photo') {
+        await photosAPI.deletePost(selectedPost.id);
+        setPosts((prev) => prev.filter((p) => !(p.type === 'photo' && p.id === selectedPost.id)));
+      }
+      closeOptionsModal();
+      showFeedback('favorite', 'Post deleted');
+    } catch (err) {
+      console.error('Failed to delete post:', err);
+      alert(err.message || 'Failed to delete post');
     }
   };
 
@@ -355,10 +385,10 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
             className="feedPage"
             ref={(el) => (pageRefs.current[idx] = el)}
             data-index={idx}
-            onMouseDown={(e) => post.type === 'video' ? handlePressStart(post, e) : null}
+            onMouseDown={(e) => handlePressStart(post, e)}
             onMouseUp={handlePressEnd}
             onMouseLeave={handlePressEnd}
-            onTouchStart={(e) => post.type === 'video' ? handlePressStart(post, e) : null}
+            onTouchStart={(e) => handlePressStart(post, e)}
             onTouchEnd={handlePressEnd}
             onClick={handleClick}
             role="button"
@@ -432,17 +462,20 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
       )}
 
       {/* Options Modal */}
-      {showOptionsModal && selectedVideo && (
+      {showOptionsModal && selectedPost && (
         <div className="video-modal-overlay" onClick={closeOptionsModal}>
           <div className="video-options-modal" onClick={(e) => e.stopPropagation()}>
             <div className="video-options-header">
-              <span>@{selectedVideo.user_username || selectedVideo.username}</span>
+              <span>@{selectedPost.user_username || selectedPost.username}</span>
               <button className="modal-close-x" onClick={closeOptionsModal}>
                 <X size={20} />
               </button>
             </div>
             <div className="video-options-list">
-              <button className="video-option-btn" onClick={handleFavorite}>
+              <button className="video-option-btn" onClick={() => {
+                if (selectedPost?.type !== 'video') return showFeedback('favorite', 'Favorites available for videos');
+                handleFavorite();
+              }}>
                 <Heart size={20} />
                 <span>Favorite</span>
               </button>
@@ -450,14 +483,26 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
                 <Share size={20} />
                 <span>Share</span>
               </button>
-              <button className="video-option-btn" onClick={handleDownload}>
+              <button className="video-option-btn" onClick={() => {
+                if (selectedPost?.type !== 'video') return showFeedback('download', 'Download available for videos');
+                handleDownload();
+              }}>
                 <Download size={20} />
                 <span>Download</span>
               </button>
-              <button className="video-option-btn report-option" onClick={openReportModal}>
+              <button className="video-option-btn report-option" onClick={() => {
+                if (selectedPost?.type !== 'video') return alert('Reporting currently available for videos');
+                openReportModal();
+              }}>
                 <Flag size={20} />
                 <span>Report Post</span>
               </button>
+              {canDeleteSelectedPost() && (
+                <button className="video-option-btn report-option" onClick={handleDeletePost}>
+                  <Trash2 size={20} />
+                  <span>Delete Post</span>
+                </button>
+              )}
             </div>
             <button className="video-options-cancel" onClick={closeOptionsModal}>
               Cancel
@@ -467,7 +512,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
       )}
 
       {/* Report Modal */}
-      {showReportModal && selectedVideo && (
+      {showReportModal && selectedPost && (
         <div className="video-modal-overlay" onClick={closeReportModal}>
           <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
             {reportSubmitted ? (
@@ -490,8 +535,8 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
                     Why are you reporting this post?
                   </p>
                   <div className="report-video-info">
-                    <span>Post by @{selectedVideo.user_username || selectedVideo.username}</span>
-                    {selectedVideo.title && <span> · {selectedVideo.title}</span>}
+                    <span>Post by @{selectedPost.user_username || selectedPost.username}</span>
+                    {selectedPost.title && <span> · {selectedPost.title}</span>}
                   </div>
 
                   <div className="report-reasons">

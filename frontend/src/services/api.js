@@ -211,6 +211,24 @@ export const videosAPI = {
   getDownloadUrl: (videoId) => {
     return `${API_BASE_URL}/auth/videos/${videoId}/download/`;
   },
+  // Delete a video (owner only)
+  deleteVideo: async (videoId) => {
+    const url = `/auth/videos/${videoId}/`;
+    const response = await fetch(`${API_BASE_URL}${url}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      let msg = 'Failed to delete video';
+      try {
+        const data = await response.json();
+        msg = data?.error || data?.message || msg;
+      } catch { /* ignore */ }
+      const err = new Error(msg);
+      throw err;
+    }
+    return true;
+  },
 };
 
 // Photos API functions
@@ -222,6 +240,24 @@ export const photosAPI = {
     formData.append('title', title);
     formData.append('description', description);
     return apiRequestMultipart('/auth/photos/upload/', formData);
+  },
+  // Delete a photo post (owner only)
+  deletePost: async (postId) => {
+    const url = `/auth/photos/posts/${postId}/`;
+    const response = await fetch(`${API_BASE_URL}${url}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      let msg = 'Failed to delete post';
+      try {
+        const data = await response.json();
+        msg = data?.error || data?.message || msg;
+      } catch { void 0; }
+      const err = new Error(msg);
+      throw err;
+    }
+    return true;
   },
 };
 

@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 
-from .views import VideoUploadView, user_videos_view, feed_videos_view, video_stream_view
+from .views import VideoUploadView, user_videos_view, feed_videos_view, video_stream_view, delete_video_view
 from .views import submit_post_report_view, admin_post_reports_view, update_post_report_status_view
 from .views import toggle_favorite_view, my_favorites_view, check_favorite_view
 from .views import download_video_with_watermark
@@ -11,7 +11,7 @@ from .views import (
     pending_members_view, admit_member_view, remove_member_view, make_admin_view, leave_group_view,
     add_members_to_group_view
 )
-from .views import PhotoUploadView, posts_feed_view
+from .views import PhotoUploadView, posts_feed_view, delete_photo_post_view
 
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
@@ -35,8 +35,10 @@ urlpatterns = [
     path('videos/my/', user_videos_view, name='user_videos'),
     path('videos/feed/', feed_videos_view, name='feed_videos'),
     path('videos/<int:video_id>/stream/', video_stream_view, name='video_stream'),
+    path('videos/<int:video_id>/', delete_video_view, name='delete_video'),
     # Photo endpoints
     path('photos/upload/', PhotoUploadView.as_view(), name='photo_upload'),
+    path('photos/posts/<int:post_id>/', delete_photo_post_view, name='delete_photo_post'),
     # Unified feed
     path('posts/feed/', posts_feed_view, name='posts_feed'),
     # Post Report endpoints

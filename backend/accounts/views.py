@@ -256,6 +256,41 @@ def posts_feed_view(request):
     return Response({'posts': items})
 
 
+@csrf_exempt
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_photo_post_view(request, post_id):
+    """Delete a photo post (owner only)."""
+    try:
+        post = PhotoPost.objects.get(id=post_id)
+    except PhotoPost.DoesNotExist:
+        return Response({'error': 'Photo post not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if post.user_id != request.user.id:
+        return Response({'error': 'Not authorized to delete this post'}, status=status.HTTP_403_FORBIDDEN)
+
+    # Deleting the PhotoPost will cascade delete related Photo records
+    post.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@csrf_exempt
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_video_view(request, video_id):
+    """Delete a video (owner only)."""
+    try:
+        video = Video.objects.get(id=video_id)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if video.user_id != request.user.id:
+        return Response({'error': 'Not authorized to delete this video'}, status=status.HTTP_403_FORBIDDEN)
+
+    video.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def video_stream_view(request, video_id):
