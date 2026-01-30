@@ -4,7 +4,7 @@ import "../styles/Settings.css";
 import { FiArrowLeft } from "react-icons/fi";
 import FooterLogo from "../assets/FooterLogo.png";
 
-export default function Settings({ onNavigateToMainProfile, onNavigateToAdmin }) {
+export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin }) {
     const { user, logout } = useAuth();
 
     const handleLogout = async () => {
@@ -95,7 +95,7 @@ export default function Settings({ onNavigateToMainProfile, onNavigateToAdmin })
                     />
                 </div>
 
-                <BottomNav />
+                <BottomNav onNavigate={onNavigate} />
             </div>
         </div>
     );

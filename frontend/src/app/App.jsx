@@ -224,6 +224,7 @@ function AppContent() {
             }
         return (
             <Settings 
+                onNavigate={handleNavigation}
                 onNavigateToMainProfile={() => setCurrentPage("mainProfile")} 
                 onNavigateToAdmin={() => setCurrentPage("admin")}
             />
