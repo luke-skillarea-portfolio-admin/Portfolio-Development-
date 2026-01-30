@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI } from '../../services/api';
-import { Volume2, VolumeX, Flag, X, Share, Heart, Download, Check, Link, Trash2 } from 'lucide-react';
+import { Volume2, VolumeX, Flag, X, Share, Star, Download, Check, Link, Trash2 } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
 import { useAuth } from '../../hooks/useAuth';
@@ -14,7 +14,7 @@ const REPORT_REASONS = [
   { id: "other", label: "Other" },
 ];
 
-const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete }) => {
+const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, onProfileClick }) => {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -445,7 +445,17 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
             <div className="feedMeta">
               {post.title ? <div className="feedTitle">{post.title}</div> : null}
               {post.description ? <div className="feedDesc">{post.description}</div> : null}
-              <div className="feedSub">@{post.user_username || post.username || post.user}</div>
+              <div
+                className="feedSub feedSubClickable"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onProfileClick) {
+                    onProfileClick(post.user_username || post.username || post.user);
+                  }
+                }}
+              >
+                @{post.user_username || post.username || post.user}
+              </div>
             </div>
           </div>
         ))}
@@ -454,7 +464,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
       {/* Action Feedback Toast */}
       {actionFeedback && (
         <div className="action-feedback-toast">
-          {actionFeedback.type === 'favorite' && <Heart size={18} />}
+          {actionFeedback.type === 'favorite' && <Star size={18} />}
           {actionFeedback.type === 'share' && <Link size={18} />}
           {actionFeedback.type === 'download' && <Download size={18} />}
           <span>{actionFeedback.message}</span>
@@ -476,7 +486,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete })
                 if (selectedPost?.type !== 'video') return showFeedback('favorite', 'Favorites available for videos');
                 handleFavorite();
               }}>
-                <Heart size={20} />
+                <Star size={20} />
                 <span>Favorite</span>
               </button>
               <button className="video-option-btn" onClick={handleShare}>

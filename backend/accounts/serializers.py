@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo
+from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport
 
 class VideoSerializer(serializers.ModelSerializer):
     stream_url = serializers.SerializerMethodField()
@@ -8,7 +8,7 @@ class VideoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Video
-        fields = ['id', 'user', 'user_username', 'video_url', 'stream_url', 'title', 'description', 'created_at', 'duration', 'width', 'height']
+        fields = ['id', 'user', 'user_username', 'video_url', 'stream_url', 'title', 'description', 'privacy', 'created_at', 'duration', 'width', 'height']
         read_only_fields = ['id', 'user', 'created_at', 'duration', 'width', 'height']
 
     def get_stream_url(self, obj):
@@ -41,11 +41,31 @@ class PhotoPostSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     """Serializer for user data"""
     account_type_display = serializers.CharField(source='get_account_type_display', read_only=True)
-    
+
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'date_joined', 'created_at']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'date_joined', 'created_at']
         read_only_fields = ['id', 'date_joined', 'created_at']
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    """Serializer for user profile with videos and stats"""
+    account_type_display = serializers.CharField(source='get_account_type_display', read_only=True)
+    post_count = serializers.SerializerMethodField()
+    videos = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'post_count', 'videos', 'date_joined', 'created_at']
+        read_only_fields = ['id', 'date_joined', 'created_at']
+
+    def get_post_count(self, obj):
+        return obj.videos.count()
+
+    def get_videos(self, obj):
+        videos = obj.videos.all()[:20]  # Limit to 20 most recent
+        request = self.context.get('request')
+        return VideoSerializer(videos, many=True, context={'request': request}).data
 
 
 class UserRegisterSerializer(serializers.ModelSerializer):
@@ -206,10 +226,11 @@ class MessageSerializer(serializers.ModelSerializer):
     """Serializer for messages"""
     sender_username = serializers.CharField(source='sender.username', read_only=True)
     sender_id = serializers.IntegerField(source='sender.id', read_only=True)
-    
+
     class Meta:
         model = Message
-        fields = ['id', 'conversation', 'sender', 'sender_id', 'sender_username', 'content', 'created_at', 'read_at']
+        fields = ['id', 'conversation', 'sender', 'sender_id', 'sender_username', 'content',
+                  'attachment_type', 'attachment_url', 'created_at', 'read_at']
         read_only_fields = ['id', 'sender', 'created_at', 'read_at']
 
 
@@ -284,12 +305,13 @@ class GroupMemberSerializer(serializers.ModelSerializer):
 class GroupMessageSerializer(serializers.ModelSerializer):
     """Serializer for group messages"""
     sender_data = serializers.SerializerMethodField()
-    
+
     class Meta:
         model = GroupMessage
-        fields = ['id', 'group', 'sender', 'sender_data', 'content', 'created_at']
+        fields = ['id', 'group', 'sender', 'sender_data', 'content',
+                  'attachment_type', 'attachment_url', 'created_at']
         read_only_fields = ['id', 'sender', 'created_at']
-    
+
     def get_sender_data(self, obj):
         return {
             'id': obj.sender.id,
@@ -368,27 +390,61 @@ class CreateGroupSerializer(serializers.ModelSerializer):
 class FavoriteVideoSerializer(serializers.ModelSerializer):
     """Serializer for favorite videos"""
     video_data = VideoSerializer(source='video', read_only=True)
-    
+
     class Meta:
         model = FavoriteVideo
         fields = ['id', 'user', 'video', 'video_data', 'created_at']
         read_only_fields = ['id', 'user', 'created_at']
 
 
+class FavoriteTalentSerializer(serializers.ModelSerializer):
+    """Serializer for favorite talents/profiles"""
+    talent_data = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FavoriteTalent
+        fields = ['id', 'user', 'talent', 'talent_data', 'created_at']
+        read_only_fields = ['id', 'user', 'created_at']
+
+    def get_talent_data(self, obj):
+        return {
+            'id': obj.talent.id,
+            'username': obj.talent.username,
+            'bio': obj.talent.bio,
+            'genre': obj.talent.genre,
+            'account_type': obj.talent.account_type,
+            'post_count': obj.talent.videos.count(),
+        }
+
+
 class CreateMessageSerializer(serializers.ModelSerializer):
     """Serializer for creating a new message"""
-    
+
     class Meta:
         model = Message
-        fields = ['content']
-    
-    def validate_content(self, value):
-        """Validate message content"""
-        if not value or not value.strip():
-            raise serializers.ValidationError("Message content cannot be empty.")
-        if len(value) > Message.MAX_CONTENT_LENGTH:
-            raise serializers.ValidationError(f"Message cannot exceed {Message.MAX_CONTENT_LENGTH} characters.")
-        return value.strip()
+        fields = ['content', 'attachment_type', 'attachment_url']
+
+    def validate(self, attrs):
+        """Validate message - content is optional if there's an attachment"""
+        content = attrs.get('content', '').strip()
+        attachment_type = attrs.get('attachment_type', 'none')
+        attachment_url = attrs.get('attachment_url')
+
+        # If no attachment, content is required
+        if attachment_type == 'none' and not content:
+            raise serializers.ValidationError({"content": "Message content cannot be empty."})
+
+        # If there's an attachment type, URL is required
+        if attachment_type in ['photo', 'video'] and not attachment_url:
+            raise serializers.ValidationError({"attachment_url": "Attachment URL is required."})
+
+        if content and len(content) > Message.MAX_CONTENT_LENGTH:
+            raise serializers.ValidationError(
+                {"content": f"Message cannot exceed {Message.MAX_CONTENT_LENGTH} characters."}
+            )
+
+        attrs['content'] = content
+        return attrs
 
 
 class PostReportSerializer(serializers.ModelSerializer):
@@ -441,14 +497,81 @@ class CreatePostReportSerializer(serializers.ModelSerializer):
 
 class UpdatePostReportStatusSerializer(serializers.ModelSerializer):
     """Serializer for updating post report status (admin only)"""
-    
+
     class Meta:
         model = PostReport
         fields = ['status']
-    
+
     def validate_status(self, value):
         """Validate status is one of the allowed choices"""
         valid_statuses = [choice[0] for choice in PostReport.STATUS_CHOICES]
+        if value not in valid_statuses:
+            raise serializers.ValidationError(f"Invalid status. Must be one of: {valid_statuses}")
+        return value
+
+
+class MessageReportSerializer(serializers.ModelSerializer):
+    """Serializer for message reports"""
+    reporter_username = serializers.CharField(source='reporter.username', read_only=True)
+    reported_username = serializers.CharField(source='reported_user.username', read_only=True)
+    reason_display = serializers.CharField(source='get_reason_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    message_type = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MessageReport
+        fields = [
+            'id', 'reporter', 'reporter_username', 'reported_user', 'reported_username',
+            'message', 'group_message', 'message_type', 'message_content',
+            'reason', 'reason_display', 'note', 'status', 'status_display',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'reporter', 'reported_user', 'message_content', 'created_at', 'updated_at']
+
+    def get_message_type(self, obj):
+        if obj.message:
+            return 'dm'
+        elif obj.group_message:
+            return 'group'
+        return 'unknown'
+
+
+class CreateMessageReportSerializer(serializers.Serializer):
+    """Serializer for creating a message report"""
+    message_id = serializers.IntegerField(required=False)
+    group_message_id = serializers.IntegerField(required=False)
+    reason = serializers.CharField()
+    note = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        message_id = attrs.get('message_id')
+        group_message_id = attrs.get('group_message_id')
+
+        if not message_id and not group_message_id:
+            raise serializers.ValidationError("Either message_id or group_message_id is required.")
+        if message_id and group_message_id:
+            raise serializers.ValidationError("Only one of message_id or group_message_id should be provided.")
+
+        return attrs
+
+    def validate_reason(self, value):
+        """Validate reason is one of the allowed choices"""
+        valid_reasons = [choice[0] for choice in MessageReport.REASON_CHOICES]
+        if value not in valid_reasons:
+            raise serializers.ValidationError(f"Invalid reason. Must be one of: {valid_reasons}")
+        return value
+
+
+class UpdateMessageReportStatusSerializer(serializers.ModelSerializer):
+    """Serializer for updating message report status (admin only)"""
+
+    class Meta:
+        model = MessageReport
+        fields = ['status']
+
+    def validate_status(self, value):
+        """Validate status is one of the allowed choices"""
+        valid_statuses = [choice[0] for choice in MessageReport.STATUS_CHOICES]
         if value not in valid_statuses:
             raise serializers.ValidationError(f"Invalid status. Must be one of: {valid_statuses}")
         return value

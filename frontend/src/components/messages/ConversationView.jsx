@@ -88,9 +88,14 @@ export default function ConversationView({ conversation, currentUser, onBack, on
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
 
-    const handleSendMessage = async (content) => {
+    const handleSendMessage = async (content, attachmentType = 'none', attachmentUrl = null) => {
         try {
-            const data = await messagesAPI.sendMessage(conversation.id, content);
+            const data = await messagesAPI.sendMessage(
+                conversation.id,
+                content,
+                attachmentType,
+                attachmentUrl
+            );
             setMessages([...messages, data.message]);
             if (onMessageSent) {
                 onMessageSent();
@@ -100,6 +105,10 @@ export default function ConversationView({ conversation, currentUser, onBack, on
             console.error('Error sending message:', err);
             throw err;
         }
+    };
+
+    const handleUploadAttachment = async (file) => {
+        return messagesAPI.uploadAttachment(file);
     };
 
     const getOtherParticipant = () => {
@@ -142,7 +151,10 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                 )}
             </div>
 
-            <MessageInput onSendMessage={handleSendMessage} />
+            <MessageInput
+                onSendMessage={handleSendMessage}
+                onUploadAttachment={handleUploadAttachment}
+            />
         </div>
     );
 }

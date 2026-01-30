@@ -171,6 +171,15 @@
     opacity: 0.85;
 }
 
+.feedSubClickable {
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.feedSubClickable:hover {
+    text-decoration: underline;
+}
+
 /* Upload (Post) */
 .uploadCard {
     background: rgba(255, 255, 255, 0.08);

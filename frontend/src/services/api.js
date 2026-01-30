@@ -167,6 +167,27 @@ export const authAPI = {
   },
 };
 
+// Users API functions
+export const usersAPI = {
+  getUserProfile: async (username) => {
+    return apiRequest(`/auth/profile/${username}/`);
+  },
+};
+
+// Privacy Settings API functions
+export const privacyAPI = {
+  getPrivacySettings: async () => {
+    return apiRequest('/auth/privacy/');
+  },
+
+  updatePrivacySettings: async (privacySetting) => {
+    return apiRequest('/auth/privacy/update/', {
+      method: 'PATCH',
+      body: JSON.stringify({ privacy_setting: privacySetting }),
+    });
+  },
+};
+
 // Messages API functions
 export const messagesAPI = {
   getConversations: async () => {
@@ -186,13 +207,22 @@ export const messagesAPI = {
     return apiRequest(`/auth/messages/conversations/${conversationId}/messages/`);
   },
 
-  sendMessage: async (conversationId, content) => {
+  sendMessage: async (conversationId, content, attachmentType = 'none', attachmentUrl = null) => {
     return apiRequest(`/auth/messages/conversations/${conversationId}/send/`, {
       method: 'POST',
       body: JSON.stringify({
         content: content,
+        attachment_type: attachmentType,
+        attachment_url: attachmentUrl,
       }),
     });
+  },
+
+  // Upload attachment (photo/video) for messages
+  uploadAttachment: async (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequestMultipart('/auth/messages/upload-attachment/', formData);
   },
 
   markMessageRead: async (messageId) => {
@@ -228,6 +258,7 @@ export const videosAPI = {
   getDownloadUrl: (videoId) => {
     return `${API_BASE_URL}/auth/videos/${videoId}/download/`;
   },
+
   // Delete a video (owner only)
   deleteVideo: async (videoId) => {
     const url = `/auth/videos/${videoId}/`;
@@ -245,6 +276,75 @@ export const videosAPI = {
       throw err;
     }
     return true;
+  },
+
+  // Video privacy management
+  getMyVideosByPrivacy: async () => {
+    return apiRequest('/auth/videos/by-privacy/');
+  },
+
+  updateVideoPrivacy: async (videoId, privacy) => {
+    return apiRequest(`/auth/videos/${videoId}/privacy/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ privacy }),
+    });
+  },
+
+  // Update video details (title, description, privacy)
+  updateVideo: async (videoId, updates) => {
+    return apiRequest(`/auth/videos/${videoId}/privacy/`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+  },
+
+  bulkUpdatePrivacy: async (privacy, videoIds = null) => {
+    const body = { privacy };
+    if (videoIds) body.video_ids = videoIds;
+    return apiRequest('/auth/videos/bulk-privacy/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  // Video access management
+  getVideoAccessList: async (videoId) => {
+    return apiRequest(`/auth/videos/${videoId}/access/`);
+  },
+
+  grantAccess: async (videoId, userId) => {
+    return apiRequest('/auth/videos/access/grant/', {
+      method: 'POST',
+      body: JSON.stringify({ video_id: videoId, user_id: userId }),
+    });
+  },
+
+  revokeAccess: async (videoId, userId) => {
+    return apiRequest(`/auth/videos/${videoId}/access/${userId}/`, {
+      method: 'DELETE',
+    });
+  },
+
+  requestAccess: async (videoId, message = '') => {
+    return apiRequest('/auth/videos/access/request/', {
+      method: 'POST',
+      body: JSON.stringify({ video_id: videoId, message }),
+    });
+  },
+
+  getMyAccessRequests: async () => {
+    return apiRequest('/auth/videos/access/requests/');
+  },
+
+  respondToAccessRequest: async (requestId, action) => {
+    return apiRequest(`/auth/videos/access/requests/${requestId}/respond/`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+  },
+
+  checkVideoAccess: async (videoId) => {
+    return apiRequest(`/auth/videos/${videoId}/check-access/`);
   },
 };
 
@@ -314,7 +414,47 @@ export const postReportsAPI = {
   },
 };
 
-// Favorites API functions
+// Message Reports API functions
+export const messageReportsAPI = {
+  // Submit a message report (DM)
+  submitReport: async (messageId, reason, note = null) => {
+    return apiRequest('/auth/message-reports/', {
+      method: 'POST',
+      body: JSON.stringify({
+        message_id: messageId,
+        reason,
+        note,
+      }),
+    });
+  },
+
+  // Submit a group message report
+  submitGroupReport: async (groupMessageId, reason, note = null) => {
+    return apiRequest('/auth/message-reports/', {
+      method: 'POST',
+      body: JSON.stringify({
+        group_message_id: groupMessageId,
+        reason,
+        note,
+      }),
+    });
+  },
+
+  // Get all message reports (admin only)
+  getAdminReports: async () => {
+    return apiRequest('/auth/message-reports/admin/');
+  },
+
+  // Update message report status (admin only)
+  updateReportStatus: async (reportId, status) => {
+    return apiRequest(`/auth/message-reports/${reportId}/status/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+};
+
+// Favorites API functions (Videos)
 export const favoritesAPI = {
   // Toggle favorite (add or remove)
   toggleFavorite: async (videoId) => {
@@ -332,6 +472,27 @@ export const favoritesAPI = {
   // Check if video is favorited
   checkFavorite: async (videoId) => {
     return apiRequest(`/auth/favorites/check/${videoId}/`);
+  },
+};
+
+// Talent Favorites API functions
+export const talentFavoritesAPI = {
+  // Toggle talent favorite (add or remove)
+  toggleFavorite: async (talentId) => {
+    return apiRequest('/auth/favorites/talents/toggle/', {
+      method: 'POST',
+      body: JSON.stringify({ talent_id: talentId }),
+    });
+  },
+
+  // Get user's favorite talents
+  getMyFavorites: async () => {
+    return apiRequest('/auth/favorites/talents/my/');
+  },
+
+  // Check if talent is favorited
+  checkFavorite: async (talentId) => {
+    return apiRequest(`/auth/favorites/talents/check/${talentId}/`);
   },
 };
 
@@ -360,11 +521,15 @@ export const groupsAPI = {
     return apiRequest(`/auth/groups/${groupId}/messages/`);
   },
 
-  // Send message to group
-  sendGroupMessage: async (groupId, content) => {
+  // Send message to group (with optional attachment)
+  sendGroupMessage: async (groupId, content, attachmentType = 'none', attachmentUrl = null) => {
     return apiRequest(`/auth/groups/${groupId}/send/`, {
       method: 'POST',
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({
+        content,
+        attachment_type: attachmentType,
+        attachment_url: attachmentUrl,
+      }),
     });
   },
 

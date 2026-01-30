@@ -7,7 +7,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q
 from django.core.mail import send_mail
 from django.conf import settings
-from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo
+from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, VideoAccessPermission, VideoAccessRequest, MessageReport
 from .serializers import (
     UserRegisterSerializer,
     TalentRegisterSerializer,
@@ -15,6 +15,7 @@ from .serializers import (
     AgencyTalentRegisterSerializer,
     LoginSerializer,
     UserSerializer,
+    UserProfileSerializer,
     ConversationSerializer,
     MessageSerializer,
     CreateConversationSerializer,
@@ -25,10 +26,14 @@ from .serializers import (
     CreatePostReportSerializer,
     UpdatePostReportStatusSerializer,
     FavoriteVideoSerializer,
+    FavoriteTalentSerializer,
     GroupConversationSerializer,
     GroupMemberSerializer,
     GroupMessageSerializer,
     CreateGroupSerializer,
+    MessageReportSerializer,
+    CreateMessageReportSerializer,
+    UpdateMessageReportStatusSerializer,
 )
 import os
 import uuid
@@ -81,13 +86,13 @@ class VideoUploadView(APIView):
         if not content_type.startswith('video/'):
             return Response({'error': 'Only video files are allowed.'}, status=400)
 
-        # Upload to Google Cloud Storage
         bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
         if not bucket_name:
             return Response({'error': 'GCS_BUCKET is not set in your environment/.env'}, status=500)
 
         try:
-            storage_client = storage.Client()
+            project = getattr(settings, 'GCS_PROJECT', None)
+            storage_client = storage.Client(project=project)
         except DefaultCredentialsError as e:
             return Response(
                 {
@@ -224,6 +229,73 @@ class PhotoUploadView(APIView):
         return Response(serializer.data, status=201)
 
 
+class MessageAttachmentUploadView(APIView):
+    """Upload a photo or video attachment for messages"""
+    parser_classes = (MultiPartParser, FormParser)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        file_obj = request.FILES.get('file')
+        if not file_obj:
+            return Response({'error': 'No file provided.'}, status=400)
+
+        content_type = getattr(file_obj, 'content_type', '') or ''
+
+        if content_type.startswith('image/'):
+            attachment_type = 'photo'
+            folder = 'message_photos'
+        elif content_type.startswith('video/'):
+            attachment_type = 'video'
+            folder = 'message_videos'
+        else:
+            return Response({'error': 'Only image and video files are allowed.'}, status=400)
+
+        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
+        if not bucket_name:
+            return Response({'error': 'GCS_BUCKET is not set'}, status=500)
+
+        try:
+            project = getattr(settings, 'GCS_PROJECT', None)
+            storage_client = storage.Client(project=project)
+        except DefaultCredentialsError as e:
+            return Response({
+                'error': 'Google Cloud credentials not found.',
+                'details': str(e),
+            }, status=500)
+
+        bucket = storage_client.bucket(bucket_name)
+
+        ext = os.path.splitext(getattr(file_obj, 'name', '') or '')[1] or ('.jpg' if attachment_type == 'photo' else '.mp4')
+        safe_name = f"{uuid.uuid4().hex}{ext}"
+        blob_name = f'{folder}/{request.user.id}/{safe_name}'
+        blob = bucket.blob(blob_name)
+
+        try:
+            file_obj.seek(0)
+        except Exception:
+            pass
+
+        try:
+            blob.upload_from_file(file_obj, content_type=content_type)
+            try:
+                blob.make_public()
+            except (BadRequest, Forbidden):
+                pass  
+
+            attachment_url = blob.public_url
+        except Forbidden as e:
+            return Response({
+                'error': 'GCS upload forbidden.',
+                'details': str(e),
+            }, status=403)
+
+        return Response({
+            'attachment_type': attachment_type,
+            'attachment_url': attachment_url,
+            'message': 'File uploaded successfully'
+        }, status=201)
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def user_videos_view(request):
@@ -236,8 +308,12 @@ def user_videos_view(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def feed_videos_view(request):
-    """List all videos for the main feed (most recent first)"""
-    videos = Video.objects.all().order_by('-created_at')[:100]
+    """List all public videos for the main feed (most recent first)"""
+    # Only show public videos in the feed
+    videos = Video.objects.filter(
+        privacy='public',
+        user__privacy_setting__in=['public', 'private']  
+    ).order_by('-created_at')[:100]
     serializer = VideoSerializer(videos, many=True, context={'request': request})
     return Response({'videos': serializer.data})
 
@@ -326,7 +402,8 @@ def video_stream_view(request, video_id):
     bucket_name, object_name = parts[0], parts[1]
 
     try:
-        storage_client = storage.Client()
+        project = getattr(settings, 'GCS_PROJECT', None)
+        storage_client = storage.Client(project=project)
         bucket = storage_client.bucket(bucket_name)
         blob = bucket.blob(object_name)
         # Open a streaming reader
@@ -347,6 +424,301 @@ def video_stream_view(request, video_id):
     response = FileResponse(file_like, content_type=content_type)
     response['Content-Disposition'] = 'inline'
     return response
+
+
+# Video Privacy Management
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_videos_by_privacy_view(request):
+    """Get current user's videos grouped by privacy setting"""
+    user = request.user
+    public_videos = Video.objects.filter(user=user, privacy='public').order_by('-created_at')
+    private_videos = Video.objects.filter(user=user, privacy='private').order_by('-created_at')
+    hidden_videos = Video.objects.filter(user=user, privacy='hidden').order_by('-created_at')
+
+    return Response({
+        'public': VideoSerializer(public_videos, many=True, context={'request': request}).data,
+        'private': VideoSerializer(private_videos, many=True, context={'request': request}).data,
+        'hidden': VideoSerializer(hidden_videos, many=True, context={'request': request}).data,
+        'counts': {
+            'public': public_videos.count(),
+            'private': private_videos.count(),
+            'hidden': hidden_videos.count(),
+        }
+    })
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_video_privacy_view(request, video_id):
+    """Update video details (privacy, title, description)"""
+    try:
+        video = Video.objects.get(id=video_id, user=request.user)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found or not owned by you'}, status=404)
+
+    update_fields = []
+
+    new_privacy = request.data.get('privacy')
+    if new_privacy is not None:
+        if new_privacy not in ['public', 'private', 'hidden']:
+            return Response({'error': 'Invalid privacy setting. Must be: public, private, or hidden'}, status=400)
+        video.privacy = new_privacy
+        update_fields.append('privacy')
+
+    new_title = request.data.get('title')
+    if new_title is not None:
+        video.title = new_title.strip()[:255] 
+        update_fields.append('title')
+
+    new_description = request.data.get('description')
+    if new_description is not None:
+        video.description = new_description.strip()
+        update_fields.append('description')
+
+    if update_fields:
+        video.save(update_fields=update_fields)
+
+    return Response({
+        'message': 'Video updated successfully',
+        'video': VideoSerializer(video, context={'request': request}).data
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def bulk_update_video_privacy_view(request):
+    """Bulk update privacy for multiple videos or all videos"""
+    user = request.user
+    new_privacy = request.data.get('privacy')
+    video_ids = request.data.get('video_ids')  
+
+    if new_privacy not in ['public', 'private', 'hidden']:
+        return Response({'error': 'Invalid privacy setting. Must be: public, private, or hidden'}, status=400)
+
+    if video_ids:
+        videos = Video.objects.filter(id__in=video_ids, user=user)
+    else:
+        videos = Video.objects.filter(user=user)
+
+    updated_count = videos.update(privacy=new_privacy)
+
+    return Response({
+        'message': f'{updated_count} videos updated to {new_privacy}',
+        'updated_count': updated_count
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def grant_video_access_view(request):
+    """Grant a user access to a private video"""
+    video_id = request.data.get('video_id')
+    user_id = request.data.get('user_id')
+
+    if not video_id or not user_id:
+        return Response({'error': 'video_id and user_id are required'}, status=400)
+
+    try:
+        video = Video.objects.get(id=video_id, user=request.user)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found or not owned by you'}, status=404)
+
+    try:
+        granted_to = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)
+
+    if granted_to == request.user:
+        return Response({'error': 'Cannot grant access to yourself'}, status=400)
+
+    permission, created = VideoAccessPermission.objects.get_or_create(
+        video=video,
+        granted_to=granted_to,
+        defaults={'granted_by': request.user}
+    )
+
+    VideoAccessRequest.objects.filter(video=video, requester=granted_to, status='pending').update(status='approved')
+
+    return Response({
+        'message': f'Access granted to {granted_to.username}',
+        'created': created
+    })
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def revoke_video_access_view(request, video_id, user_id):
+    """Revoke a user's access to a private video"""
+    try:
+        video = Video.objects.get(id=video_id, user=request.user)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found or not owned by you'}, status=404)
+
+    deleted, _ = VideoAccessPermission.objects.filter(video=video, granted_to_id=user_id).delete()
+
+    if deleted:
+        return Response({'message': 'Access revoked successfully'})
+    else:
+        return Response({'error': 'No access permission found for this user'}, status=404)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def video_access_list_view(request, video_id):
+    """Get list of users who have access to a private video"""
+    try:
+        video = Video.objects.get(id=video_id, user=request.user)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found or not owned by you'}, status=404)
+
+    permissions = VideoAccessPermission.objects.filter(video=video).select_related('granted_to')
+    users_with_access = [{
+        'id': p.granted_to.id,
+        'username': p.granted_to.username,
+        'granted_at': p.created_at
+    } for p in permissions]
+
+    return Response({
+        'video_id': video_id,
+        'users_with_access': users_with_access
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def request_video_access_view(request):
+    """Request access to a private video"""
+    video_id = request.data.get('video_id')
+    message = request.data.get('message', '')
+
+    if not video_id:
+        return Response({'error': 'video_id is required'}, status=400)
+
+    try:
+        video = Video.objects.get(id=video_id)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found'}, status=404)
+
+    if video.user == request.user:
+        return Response({'error': 'Cannot request access to your own video'}, status=400)
+
+    if video.privacy != 'private':
+        return Response({'error': 'This video does not require access permission'}, status=400)
+
+    # Check if already has access
+    if VideoAccessPermission.objects.filter(video=video, granted_to=request.user).exists():
+        return Response({'error': 'You already have access to this video'}, status=400)
+
+    access_request, created = VideoAccessRequest.objects.get_or_create(
+        video=video,
+        requester=request.user,
+        defaults={'message': message}
+    )
+
+    if not created:
+        if access_request.status == 'pending':
+            return Response({'message': 'Access request already pending'})
+        elif access_request.status == 'approved':
+            return Response({'error': 'Your request was already approved'}, status=400)
+        elif access_request.status == 'denied':
+            # Allow re-requesting after denial
+            access_request.status = 'pending'
+            access_request.message = message
+            access_request.save()
+            return Response({'message': 'Access request resubmitted'})
+
+    return Response({
+        'message': 'Access request sent',
+        'request_id': access_request.id
+    }, status=201)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_access_requests_view(request):
+    """Get all pending access requests for the current user's videos"""
+    pending_requests = VideoAccessRequest.objects.filter(
+        video__user=request.user,
+        status='pending'
+    ).select_related('video', 'requester').order_by('-created_at')
+
+    requests_data = [{
+        'id': req.id,
+        'video_id': req.video.id,
+        'video_title': req.video.title or 'Untitled',
+        'requester_id': req.requester.id,
+        'requester_username': req.requester.username,
+        'message': req.message,
+        'created_at': req.created_at
+    } for req in pending_requests]
+
+    return Response({
+        'pending_requests': requests_data,
+        'count': len(requests_data)
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def respond_to_access_request_view(request, request_id):
+    """Approve or deny an access request"""
+    action = request.data.get('action')  
+
+    if action not in ['approve', 'deny']:
+        return Response({'error': 'action must be "approve" or "deny"'}, status=400)
+
+    try:
+        access_request = VideoAccessRequest.objects.get(id=request_id, video__user=request.user)
+    except VideoAccessRequest.DoesNotExist:
+        return Response({'error': 'Access request not found'}, status=404)
+
+    if access_request.status != 'pending':
+        return Response({'error': f'Request already {access_request.status}'}, status=400)
+
+    if action == 'approve':
+        access_request.status = 'approved'
+        access_request.save()
+        VideoAccessPermission.objects.get_or_create(
+            video=access_request.video,
+            granted_to=access_request.requester,
+            defaults={'granted_by': request.user}
+        )
+        return Response({'message': f'Access granted to {access_request.requester.username}'})
+    else:
+        access_request.status = 'denied'
+        access_request.save()
+        return Response({'message': 'Access request denied'})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def check_video_access_view(request, video_id):
+    """Check if current user can view a video and get access status"""
+    try:
+        video = Video.objects.get(id=video_id)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found'}, status=404)
+
+    can_view = video.can_view(request.user)
+    is_owner = video.user == request.user
+
+    response_data = {
+        'video_id': video_id,
+        'privacy': video.privacy,
+        'can_view': can_view,
+        'is_owner': is_owner,
+    }
+
+    if not can_view and video.privacy == 'private':
+        pending_request = VideoAccessRequest.objects.filter(
+            video=video, requester=request.user, status='pending'
+        ).first()
+        response_data['has_pending_request'] = pending_request is not None
+        if pending_request:
+            response_data['request_id'] = pending_request.id
+
+    return Response(response_data)
 
 
 @csrf_exempt
@@ -440,32 +812,40 @@ def group_messages_view(request, group_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def send_group_message_view(request, group_id):
-    """Send a message to a group"""
+    """Send a message to a group (with optional attachment)"""
     user = request.user
     try:
         group = GroupConversation.objects.get(id=group_id)
     except GroupConversation.DoesNotExist:
         return Response({'error': 'Group not found'}, status=status.HTTP_404_NOT_FOUND)
-    
+
     # Check if user is a member
     if not group.members.filter(user=user).exclude(role='pending').exists():
         return Response({'error': 'Not a member of this group'}, status=status.HTTP_403_FORBIDDEN)
-    
+
     content = request.data.get('content', '').strip()
-    if not content:
+    attachment_type = request.data.get('attachment_type', 'none')
+    attachment_url = request.data.get('attachment_url')
+
+    if attachment_type == 'none' and not content:
         return Response({'error': 'Message content is required'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    if len(content) > GroupMessage.MAX_CONTENT_LENGTH:
+
+    if attachment_type in ['photo', 'video'] and not attachment_url:
+        return Response({'error': 'Attachment URL is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if content and len(content) > GroupMessage.MAX_CONTENT_LENGTH:
         return Response({'error': f'Message exceeds {GroupMessage.MAX_CONTENT_LENGTH} characters'}, status=status.HTTP_400_BAD_REQUEST)
-    
+
     message = GroupMessage.objects.create(
         group=group,
         sender=user,
-        content=content
+        content=content,
+        attachment_type=attachment_type,
+        attachment_url=attachment_url,
     )
     # Update group's updated_at
     group.save()
-    
+
     serializer = GroupMessageSerializer(message)
     return Response({
         'message': serializer.data
@@ -894,6 +1274,63 @@ def check_favorite_view(request, video_id):
     }, status=status.HTTP_200_OK)
 
 
+# Talent Favorites Views
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def toggle_talent_favorite_view(request):
+    """Add or remove a talent/profile from favorites"""
+    talent_id = request.data.get('talent_id')
+
+    if not talent_id:
+        return Response({'error': 'talent_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if int(talent_id) == request.user.id:
+        return Response({'error': 'Cannot favorite yourself'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        talent = User.objects.get(id=talent_id)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    existing = FavoriteTalent.objects.filter(user=request.user, talent=talent).first()
+
+    if existing:
+        existing.delete()
+        return Response({
+            'favorited': False,
+            'message': 'Removed from favorites'
+        }, status=status.HTTP_200_OK)
+    else:
+        favorite = FavoriteTalent.objects.create(user=request.user, talent=talent)
+        return Response({
+            'favorited': True,
+            'message': 'Added to favorites',
+            'favorite_id': favorite.id
+        }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_favorite_talents_view(request):
+    """Get all favorited talents for the current user"""
+    favorites = FavoriteTalent.objects.filter(user=request.user).select_related('talent')
+    serializer = FavoriteTalentSerializer(favorites, many=True, context={'request': request})
+    return Response({
+        'favorites': serializer.data,
+        'count': favorites.count()
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def check_talent_favorite_view(request, talent_id):
+    """Check if a talent is favorited by the current user"""
+    is_favorited = FavoriteTalent.objects.filter(user=request.user, talent_id=talent_id).exists()
+    return Response({
+        'is_favorited': is_favorited
+    }, status=status.HTTP_200_OK)
+
+
 @csrf_exempt
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -1041,6 +1478,57 @@ def current_user_view(request):
     })
 
 
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def user_profile_view(request, username):
+    """Get user profile by username"""
+    try:
+        user = User.objects.get(username__iexact=username)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    serializer = UserProfileSerializer(user, context={'request': request})
+    return Response({
+        'profile': serializer.data
+    }, status=status.HTTP_200_OK)
+
+
+# Privacy Settings views
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_privacy_settings_view(request):
+    """Get current user's privacy settings"""
+    return Response({
+        'privacy_setting': request.user.privacy_setting,
+        'choices': [
+            {'value': 'public', 'label': 'Public', 'description': 'Your profile and posts are visible to everyone'},
+            {'value': 'private', 'label': 'Private', 'description': 'Only approved followers can see your content'},
+            {'value': 'hidden', 'label': 'Hidden', 'description': 'Your profile won\'t appear in search or discovery'},
+        ]
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_privacy_settings_view(request):
+    """Update current user's privacy settings"""
+    privacy_setting = request.data.get('privacy_setting')
+
+    valid_choices = ['public', 'private', 'hidden']
+    if privacy_setting not in valid_choices:
+        return Response({
+            'error': f'Invalid privacy setting. Must be one of: {valid_choices}'
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    request.user.privacy_setting = privacy_setting
+    request.user.save(update_fields=['privacy_setting'])
+
+    return Response({
+        'message': 'Privacy settings updated successfully',
+        'privacy_setting': request.user.privacy_setting
+    }, status=status.HTTP_200_OK)
+
+
 # Messaging views
 
 @csrf_exempt
@@ -1128,36 +1616,38 @@ def conversation_messages_view(request, conversation_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def send_message_view(request, conversation_id):
-    """Send a message in a conversation"""
+    """Send a message in a conversation (with optional attachment)"""
     user = request.user
-    
+
     conversation = Conversation.objects.filter(
         id=conversation_id
     ).filter(
         Q(participant1=user) | Q(participant2=user)
     ).first()
-    
+
     if not conversation:
         return Response(
             {'error': 'Conversation not found'},
             status=status.HTTP_404_NOT_FOUND
         )
-    
+
     serializer = CreateMessageSerializer(data=request.data)
     if serializer.is_valid():
         message = Message.objects.create(
             conversation=conversation,
             sender=user,
-            content=serializer.validated_data['content']
+            content=serializer.validated_data.get('content', ''),
+            attachment_type=serializer.validated_data.get('attachment_type', 'none'),
+            attachment_url=serializer.validated_data.get('attachment_url'),
         )
         # Update conversation's updated_at
         conversation.save()
-        
+
         response_serializer = MessageSerializer(message)
         return Response({
             'message': response_serializer.data
         }, status=status.HTTP_201_CREATED)
-    
+
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -1285,6 +1775,145 @@ def update_post_report_status_view(request, report_id):
             'report': response_serializer.data,
             'message': 'Report status updated successfully'
         }, status=status.HTTP_200_OK)
-    
+
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def submit_message_report_view(request):
+    """Submit a message report and send email notification to admin"""
+    import pytz
+
+    serializer = CreateMessageReportSerializer(data=request.data)
+
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    data = serializer.validated_data
+    message_id = data.get('message_id')
+    group_message_id = data.get('group_message_id')
+    reason = data.get('reason')
+    note = data.get('note', '')
+
+    message_obj = None
+    group_message_obj = None
+    reported_user = None
+    message_content = ''
+
+    if message_id:
+        try:
+            message_obj = Message.objects.select_related('sender', 'conversation').get(id=message_id)
+            reported_user = message_obj.sender
+            message_content = message_obj.content or '[Attachment]'
+            conv = message_obj.conversation
+            if request.user != conv.participant1 and request.user != conv.participant2:
+                return Response({'error': 'You cannot report messages from conversations you are not part of'},
+                                status=status.HTTP_403_FORBIDDEN)
+        except Message.DoesNotExist:
+            return Response({'error': 'Message not found'}, status=status.HTTP_404_NOT_FOUND)
+    else:
+        try:
+            group_message_obj = GroupMessage.objects.select_related('sender', 'group').get(id=group_message_id)
+            reported_user = group_message_obj.sender
+            message_content = group_message_obj.content or '[Attachment]'
+            if not group_message_obj.group.members.filter(user=request.user).exclude(role='pending').exists():
+                return Response({'error': 'You cannot report messages from groups you are not part of'},
+                                status=status.HTTP_403_FORBIDDEN)
+        except GroupMessage.DoesNotExist:
+            return Response({'error': 'Group message not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    if reported_user == request.user:
+        return Response({'error': 'You cannot report your own message'}, status=status.HTTP_400_BAD_REQUEST)
+
+    report = MessageReport.objects.create(
+        reporter=request.user,
+        message=message_obj,
+        group_message=group_message_obj,
+        reported_user=reported_user,
+        reason=reason,
+        note=note,
+        message_content=message_content,
+    )
+
+    try:
+        mountain_tz = pytz.timezone('America/Edmonton')
+        local_time = report.created_at.astimezone(mountain_tz)
+        formatted_date = local_time.strftime('%B %d, %Y at %I:%M %p %Z')
+
+        msg_type = 'Direct Message' if message_obj else 'Group Message'
+        subject = f"Message Report: @{reported_user.username} - {report.get_reason_display()}"
+        email_message = f"""Message Report Details
+
+Reporter: @{report.reporter.username} (ID: {report.reporter.id})
+Reported User: @{reported_user.username} (ID: {reported_user.id})
+Message Type: {msg_type}
+Reason: {report.get_reason_display()}
+Additional Details: {note or 'None provided'}
+Date: {formatted_date}
+Report ID: {report.id}
+
+Message Content:
+"{message_content}"
+
+---
+SkillArea Admin Panel
+"""
+        send_mail(
+            subject=subject,
+            message=email_message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[settings.ADMIN_EMAIL],
+            fail_silently=True,
+        )
+    except Exception as e:
+        print(f"Failed to send message report email: {e}")
+
+    response_serializer = MessageReportSerializer(report)
+    return Response({
+        'report': response_serializer.data,
+        'message': 'Report submitted successfully'
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_message_reports_view(request):
+    """Get all message reports for admin panel (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    reports = MessageReport.objects.all().select_related('reporter', 'reported_user', 'message', 'group_message')
+    serializer = MessageReportSerializer(reports, many=True)
+    return Response({
+        'reports': serializer.data,
+        'total_count': reports.count(),
+        'pending_count': reports.filter(status='pending').count(),
+        'resolved_count': reports.filter(status='resolved').count()
+    }, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_message_report_status_view(request, report_id):
+    """Update a message report's status (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        report = MessageReport.objects.get(id=report_id)
+    except MessageReport.DoesNotExist:
+        return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    serializer = UpdateMessageReportStatusSerializer(report, data=request.data, partial=True)
+    if serializer.is_valid():
+        serializer.save()
+        response_serializer = MessageReportSerializer(report)
+        return Response({
+            'report': response_serializer.data,
+            'message': 'Report status updated successfully'
+        }, status=status.HTTP_200_OK)
+
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

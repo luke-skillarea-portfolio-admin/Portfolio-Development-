@@ -4,16 +4,17 @@ import VideoFeed from "../components/Feed/VideoFeed";
 
 import "../styles/Feed.css";
 
-function Feed({ onNavigate, scrollToVideoId, onScrollToVideoComplete }) {
+function Feed({ onNavigate, scrollToVideoId, onScrollToVideoComplete, onProfileClick }) {
   return (
     <div className="appShell">
       <div className="feedViewport">
         <div className="topBarOverlay">
           <TopBar />
         </div>
-        <VideoFeed 
+        <VideoFeed
           scrollToVideoId={scrollToVideoId}
           onScrollToVideoComplete={onScrollToVideoComplete}
+          onProfileClick={onProfileClick}
         />
       </div>
       <BottomNav onNavigate={onNavigate} />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiHeart } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiEyeOff, FiCheck, FiLoader } from "react-icons/fi";
 import { videosAPI, postsAPI } from "../services/api";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
@@ -15,6 +15,13 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     const [videosLoading, setVideosLoading] = useState(true);
     const [videosError, setVideosError] = useState("");
     const [selectedVideo, setSelectedVideo] = useState(null);
+
+    const [isEditing, setIsEditing] = useState(false);
+    const [editTitle, setEditTitle] = useState("");
+    const [editPrivacy, setEditPrivacy] = useState("public");
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState("");
+    const [saveSuccess, setSaveSuccess] = useState(false);
 
     // Sidebar state
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -36,6 +43,65 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
             return (num / 1000).toFixed(1) + "K";
         }
         return num;
+    };
+
+    const openEditMode = () => {
+        if (selectedVideo) {
+            setEditTitle(selectedVideo.title || "");
+            setEditPrivacy(selectedVideo.privacy || "public");
+            setIsEditing(true);
+            setSaveError("");
+            setSaveSuccess(false);
+        }
+    };
+
+    const closeEditMode = () => {
+        setIsEditing(false);
+        setSaveError("");
+        setSaveSuccess(false);
+    };
+
+    const handleSaveVideo = async () => {
+        if (!selectedVideo || saving) return;
+
+        setSaving(true);
+        setSaveError("");
+        setSaveSuccess(false);
+
+        try {
+            const result = await videosAPI.updateVideo(selectedVideo.id, {
+                title: editTitle,
+                privacy: editPrivacy,
+            });
+
+            // Update the video in local state
+            setMyVideos((prev) =>
+                prev.map((v) =>
+                    v.id === selectedVideo.id ? { ...v, ...result.video } : v
+                )
+            );
+
+            // Update selectedVideo with new data
+            setSelectedVideo({ ...selectedVideo, ...result.video });
+            setSaveSuccess(true);
+
+            // Close edit mode after brief success indication
+            setTimeout(() => {
+                setIsEditing(false);
+                setSaveSuccess(false);
+            }, 1000);
+        } catch (err) {
+            setSaveError(err.message || "Failed to save changes");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const closeVideoModal = () => {
+        setSelectedVideo(null);
+        setIsEditing(false);
+        setSaveError("");
+        setSaveSuccess(false);
     };
 
     useEffect(() => {
@@ -157,16 +223,29 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                 </div>
 
                 {selectedVideo ? (
-                    <div className="profileModalOverlay" onClick={() => setSelectedVideo(null)}>
-                        <div className="profileModal" onClick={(e) => e.stopPropagation()}>
-                            <button
-                                type="button"
-                                className="profileModalClose"
-                                onClick={() => setSelectedVideo(null)}
-                                aria-label="Close"
-                            >
-                                <FiX size={20} />
-                            </button>
+                    <div className="profileModalOverlay" onClick={closeVideoModal}>
+                        <div className="profileModal profileModal--withEdit" onClick={(e) => e.stopPropagation()}>
+                            <div className="profileModalHeader">
+                                <button
+                                    type="button"
+                                    className="profileModalClose"
+                                    onClick={closeVideoModal}
+                                    aria-label="Close"
+                                >
+                                    <FiX size={20} />
+                                </button>
+                                {!isEditing && (
+                                    <button
+                                        type="button"
+                                        className="profileModalEdit"
+                                        onClick={openEditMode}
+                                        aria-label="Edit video"
+                                    >
+                                        <FiEdit size={18} />
+                                    </button>
+                                )}
+                            </div>
+
                             <video
                                 className="profileModalVideo"
                                 src={selectedVideo.stream_url || selectedVideo.video_url}
@@ -174,6 +253,100 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                 autoPlay
                                 playsInline
                             />
+
+                            {isEditing ? (
+                                <div className="videoEditPanel">
+                                    <h3 className="videoEditTitle">Edit Video</h3>
+
+                                    {saveError && (
+                                        <div className="videoEditError">{saveError}</div>
+                                    )}
+
+                                    {saveSuccess && (
+                                        <div className="videoEditSuccess">
+                                            <FiCheck size={16} />
+                                            <span>Saved!</span>
+                                        </div>
+                                    )}
+
+                                    <div className="videoEditField">
+                                        <label htmlFor="editTitle">Title</label>
+                                        <input
+                                            id="editTitle"
+                                            type="text"
+                                            value={editTitle}
+                                            onChange={(e) => setEditTitle(e.target.value)}
+                                            placeholder="Enter video title..."
+                                            maxLength={255}
+                                        />
+                                    </div>
+
+                                    <div className="videoEditField">
+                                        <label>Privacy</label>
+                                        <div className="privacyOptions">
+                                            <button
+                                                type="button"
+                                                className={`privacyOption ${editPrivacy === 'public' ? 'active' : ''}`}
+                                                onClick={() => setEditPrivacy('public')}
+                                            >
+                                                <FiGlobe size={18} />
+                                                <span>Public</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className={`privacyOption ${editPrivacy === 'private' ? 'active' : ''}`}
+                                                onClick={() => setEditPrivacy('private')}
+                                            >
+                                                <FiLock size={18} />
+                                                <span>Private</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className={`privacyOption ${editPrivacy === 'hidden' ? 'active' : ''}`}
+                                                onClick={() => setEditPrivacy('hidden')}
+                                            >
+                                                <FiEyeOff size={18} />
+                                                <span>Hidden</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="videoEditActions">
+                                        <button
+                                            type="button"
+                                            className="videoEditCancel"
+                                            onClick={closeEditMode}
+                                            disabled={saving}
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="videoEditSave"
+                                            onClick={handleSaveVideo}
+                                            disabled={saving}
+                                        >
+                                            {saving ? (
+                                                <>
+                                                    <FiLoader className="spin" size={16} />
+                                                    <span>Saving...</span>
+                                                </>
+                                            ) : (
+                                                <span>Save Changes</span>
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="videoInfoPanel">
+                                    <h3 className="videoInfoTitle">{selectedVideo.title || "Untitled"}</h3>
+                                    <div className="videoInfoPrivacy">
+                                        {selectedVideo.privacy === 'public' && <><FiGlobe size={14} /> <span>Public</span></>}
+                                        {selectedVideo.privacy === 'private' && <><FiLock size={14} /> <span>Private</span></>}
+                                        {selectedVideo.privacy === 'hidden' && <><FiEyeOff size={14} /> <span>Hidden</span></>}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 ) : null}
@@ -203,7 +376,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                             <span>Settings</span>
                         </button>
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("favorites")}>
-                            <FiHeart size={18} />
+                            <FiStar size={18} />
                             <span>Favorites</span>
                         </button>
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("profileVisibility")}>

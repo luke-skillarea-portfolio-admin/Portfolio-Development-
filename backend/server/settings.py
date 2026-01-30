@@ -180,3 +180,4 @@ ADMIN_EMAIL = config('ADMIN_EMAIL', default='')  # set in .env
 
 # Google Cloud Storage
 GCS_BUCKET = config('GCS_BUCKET', default='')
+GCS_PROJECT = config('GCS_PROJECT', default='')

@@ -188,6 +188,7 @@ function AppContent() {
                 onNavigate={handleNavigation}
                 onReportSubmit={handleReportSubmit}
                 onMessage={handleMessageFromProfile}
+                currentUser={user}
             />
         );
     }
@@ -274,13 +275,14 @@ function AppContent() {
 
     if (currentPage === "favorites") {
         return (
-            <Favorites 
-                onNavigateBack={() => setCurrentPage("mainProfile")} 
+            <Favorites
+                onNavigateBack={() => setCurrentPage("mainProfile")}
                 onNavigate={handleNavigation}
                 onVideoSelect={(videoId) => {
                     setScrollToVideoId(videoId);
                     setCurrentPage("feed");
                 }}
+                onProfileClick={handleProfileClick}
             />
         );
     }
