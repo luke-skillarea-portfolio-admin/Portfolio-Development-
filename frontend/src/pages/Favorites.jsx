@@ -3,6 +3,7 @@ import BottomNav from "../components/layout/BottomNav";
 import { favoritesAPI, talentFavoritesAPI } from "../services/api";
 import { FiArrowLeft, FiStar, FiPlay, FiLoader, FiUser } from "react-icons/fi";
 import "../styles/Favorites.css";
+import FooterLogo from "../assets/FooterLogo.png";
 
 export default function Favorites({ onNavigateBack, onNavigate, onVideoSelect, onProfileClick }) {
     const [activeTab, setActiveTab] = useState("posts"); 
@@ -252,6 +253,14 @@ export default function Favorites({ onNavigateBack, onNavigate, onVideoSelect, o
                 <main className="favorites-content">
                     {activeTab === "posts" ? renderPostsContent() : renderTalentsContent()}
                 </main>
+
+                <hr className="footer-line" />
+                <div className="footer-logo-container">
+                    <img 
+                    src={FooterLogo}
+                    className="footer-logo" 
+                    />
+                </div>
 
                 <BottomNav onNavigate={onNavigate} />
             </div>

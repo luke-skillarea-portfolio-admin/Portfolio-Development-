@@ -161,6 +161,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                             <span className="stat-value">{formatNumber(myVideos.length + myPhotos.length)}</span>
                             <span className="stat-label">Posts</span>
                         </div>
+                        <div className="stat-item">
+                            <span className="stat-value">0</span> {/* change to collab count when implemented */}
+                            <span className="stat-label">Collabs</span>
+                        </div>
                     </div>
 
                     {/* Content Grid */}

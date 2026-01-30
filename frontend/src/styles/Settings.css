@@ -167,3 +167,34 @@
         font-size: 1.5rem;
     }
 }
+
+.footer-logo-container {
+    /* Existing styles... */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  
+  /* THE MAGIC FIX: */
+  margin-top: auto; /* Pushes this element to the bottom of the flex container */
+  
+  /* Don't forget the cushion for your BottomNav! */
+  padding-bottom: 65px;
+}
+
+.footer-line {
+    background: none;
+    width: 100%;
+    border: none;
+    border-top: 1px solid #333;
+    margin: 0;
+}
+
+.footer-logo {
+    background: none;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    height: 70px;
+    object-fit: contain;
+}

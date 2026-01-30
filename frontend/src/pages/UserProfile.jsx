@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiPlay, FiStar } from "react-icons/fi";
+import { MdHandshake } from "react-icons/md";
 import { usersAPI, talentFavoritesAPI } from "../services/api";
 import "../styles/UserProfile.css";
 
@@ -134,6 +135,12 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
 
                 {/* Profile Content */}
                 <div className="profile-content">
+                    {/* Collaboration Button */}
+                    <div className="collab-btn-container">
+                    <button className="collab-btn">
+                        <MdHandshake size={20}/>
+                    </button>
+                    </div>
                     {/* Avatar & Info */}
                     <div className="profile-header">
                         <div className="profile-avatar">
@@ -150,11 +157,14 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             <span className="stat-value">{formatNumber(profile.post_count || 0)}</span>
                             <span className="stat-label">Posts</span>
                         </div>
+                        <div className="stat-item">
+                            <span className="stat-value">{formatNumber(profile.follower_count || 0)}</span> {/* change to collab count when implemented */}
+                            <span className="stat-label">Collabs</span>
+                        </div>
                     </div>
 
                     {/* Action Buttons */}
                     <div className="profile-actions">
-                        <button className="follow-btn">Follow</button>
                         <button
                             className="message-btn"
                             onClick={() => {

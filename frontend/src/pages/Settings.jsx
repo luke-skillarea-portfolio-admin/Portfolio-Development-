@@ -2,6 +2,7 @@ import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { FiArrowLeft } from "react-icons/fi";
+import FooterLogo from "../assets/FooterLogo.png";
 
 export default function Settings({ onNavigateToMainProfile, onNavigateToAdmin }) {
     const { user, logout } = useAuth();
@@ -85,6 +86,14 @@ export default function Settings({ onNavigateToMainProfile, onNavigateToAdmin })
                         </div>
                     </div>
                 </main>
+
+                <hr className="footer-line" />
+                <div className="footer-logo-container">
+                    <img 
+                    src={FooterLogo}
+                    className="footer-logo" 
+                    />
+                </div>
 
                 <BottomNav />
             </div>

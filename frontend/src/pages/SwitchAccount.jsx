@@ -4,6 +4,7 @@ import { FiArrowLeft } from "react-icons/fi";
 import { useAuth } from "../hooks/useAuth";
 import { authAPI } from "../services/api";
 import { useState } from "react";
+import FooterLogo from "../assets/FooterLogo.png";
 
 export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
     const { user, checkAuth } = useAuth();
@@ -86,6 +87,14 @@ export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
                         )}
                     </div>
                 </main>
+
+                <hr className="footer-line" />
+                <div className="footer-logo-container">
+                    <img 
+                    src={FooterLogo}
+                    className="footer-logo" 
+                    />
+                </div>
 
                 <BottomNav onNavigate={onNavigate} />
             </div>

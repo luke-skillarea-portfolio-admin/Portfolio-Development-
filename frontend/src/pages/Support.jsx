@@ -3,6 +3,7 @@ import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import "../styles/Support.css";
 import { FiArrowLeft, FiMail, FiX, FiChevronRight } from "react-icons/fi";
+import FooterLogo from "../assets/FooterLogo.png";
 
 
 const SUPPORT_EMAIL = "Contact@portf4olio.com";
@@ -142,6 +143,14 @@ export default function Support({ onNavigateToMainProfile, onNavigate }) {
                         </div>
                     </div>
                 </main>
+
+                <hr className="footer-line" />
+                <div className="footer-logo-container">
+                    <img 
+                    src={FooterLogo}
+                    className="footer-logo" 
+                    />
+                </div>
 
                 <BottomNav onNavigate={onNavigate} />
             </div>

@@ -4,6 +4,7 @@ import { privacyAPI, videosAPI } from "../services/api";
 import { FiArrowLeft, FiGlobe, FiLock, FiEyeOff, FiLoader, FiCheck, FiChevronDown, FiChevronRight, FiPlay } from "react-icons/fi";
 import "../styles/Settings.css";
 import "../styles/ProfileVisibility.css";
+import FooterLogo from "../assets/FooterLogo.png";
 
 export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate }) {
     const [privacySetting, setPrivacySetting] = useState('public');
@@ -280,6 +281,14 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate 
                         </>
                     )}
                 </main>
+
+                <hr className="footer-line" />
+                <div className="footer-logo-container">
+                    <img 
+                    src={FooterLogo}
+                    className="footer-logo" 
+                    />
+                </div>
 
                 <BottomNav onNavigate={onNavigate} />
             </div>
