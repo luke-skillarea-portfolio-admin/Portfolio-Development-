@@ -150,14 +150,6 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             <span className="stat-value">{formatNumber(profile.post_count || 0)}</span>
                             <span className="stat-label">Posts</span>
                         </div>
-                        <div className="stat-item">
-                            <span className="stat-value">0</span>
-                            <span className="stat-label">Followers</span>
-                        </div>
-                        <div className="stat-item">
-                            <span className="stat-value">0</span>
-                            <span className="stat-label">Following</span>
-                        </div>
                     </div>
 
                     {/* Action Buttons */}

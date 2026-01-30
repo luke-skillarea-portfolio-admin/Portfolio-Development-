@@ -161,14 +161,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                             <span className="stat-value">{formatNumber(myVideos.length + myPhotos.length)}</span>
                             <span className="stat-label">Posts</span>
                         </div>
-                        <div className="stat-item">
-                            <span className="stat-value">{formatNumber(1000)}</span>
-                            <span className="stat-label">Followers</span>
-                        </div>
-                        <div className="stat-item">
-                            <span className="stat-value">{formatNumber(1000)}</span>
-                            <span className="stat-label">Following</span>
-                        </div>
                     </div>
 
                     {/* Content Grid */}
