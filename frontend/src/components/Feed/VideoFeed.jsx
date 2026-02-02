@@ -461,7 +461,6 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
             ) : null}
 
             <div className="feedMeta">
-              {post.title ? <div className="feedTitle">{post.title}</div> : null}
               {/* Description with Read More / Show Less functionality */}
               {posts.map((post) => {
                 // Get the length variable (Safety check included)
