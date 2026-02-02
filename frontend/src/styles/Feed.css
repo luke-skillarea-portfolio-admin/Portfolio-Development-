@@ -63,7 +63,7 @@
 .feedControls {
     position: absolute;
     right: 12px;
-    bottom: 110px;
+    bottom: 83px;
     z-index: 6;
     display: flex;
     flex-direction: column;

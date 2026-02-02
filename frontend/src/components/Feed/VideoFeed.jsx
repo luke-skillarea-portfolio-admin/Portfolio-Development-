@@ -461,6 +461,19 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
             ) : null}
 
             <div className="feedMeta">
+              {/* Username clickable to profile */}
+              <div
+                className="feedSub feedSubClickable"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onProfileClick) {
+                    onProfileClick(post.user_username || post.username || post.user);
+                  }
+                }}
+              >
+                @{post.user_username || post.username || post.user}
+              </div>
+
               {/* Description with Read More / Show Less functionality */}
               {posts.map((post) => {
                 // Get the length variable (Safety check included)
@@ -500,17 +513,6 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 );
               })}
 
-              <div
-                className="feedSub feedSubClickable"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (onProfileClick) {
-                    onProfileClick(post.user_username || post.username || post.user);
-                  }
-                }}
-              >
-                @{post.user_username || post.username || post.user}
-              </div>
             </div>
           </div>
         ))}
