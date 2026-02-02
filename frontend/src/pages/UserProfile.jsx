@@ -135,11 +135,12 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
 
                 {/* Profile Content */}
                 <div className="profile-content">
-                    {/* Collaboration Button */}
-                    <div className="collab-btn-container">
-                    <button className="collab-btn">
-                        <MdHandshake size={20}/>
-                    </button>
+                    {/* Collaboration Logo */}
+                    <div className="collab-container">
+                        <MdHandshake size={22}/>
+                        <div className="num-collabs">
+                            1.3k
+                        </div>
                     </div>
                     {/* Avatar & Info */}
                     <div className="profile-header">
@@ -156,10 +157,6 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                         <div className="stat-item">
                             <span className="stat-value">{formatNumber(profile.post_count || 0)}</span>
                             <span className="stat-label">Posts</span>
-                        </div>
-                        <div className="stat-item">
-                            <span className="stat-value">{formatNumber(profile.follower_count || 0)}</span> {/* change to collab count when implemented */}
-                            <span className="stat-label">Collabs</span>
                         </div>
                     </div>
 

@@ -22,6 +22,20 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const [muted, setMuted] = useState(true);
   const [pausedByUser, setPausedByUser] = useState(false);
   const [tapIndicator, setTapIndicator] = useState(null);
+  
+  // Tracks a list of ID numbers for posts that are "Open"
+  const [expandedPosts, setExpandedPosts] = useState([]);
+
+  // A helper function to toggle a specific post ID on/off
+  const togglePost = (id) => {
+    if (expandedPosts.includes(id)) {
+      // If open, close it (remove ID from list)
+      setExpandedPosts(expandedPosts.filter(postId => postId !== id));
+    } else {
+      // If closed, open it (add ID to list)
+      setExpandedPosts([...expandedPosts, id]);
+    }
+  };
 
   // Long press & modal state
   const [showOptionsModal, setShowOptionsModal] = useState(false);
@@ -167,6 +181,10 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     // If long press was triggered, don't toggle pause
     if (longPressTriggeredRef.current) {
       longPressTriggeredRef.current = false;
+      return;
+    }
+    // If read more was triggered, don't toggle pause
+    if (e.target.classList.contains('readMoreBtn')) {
       return;
     }
     togglePause();
@@ -444,7 +462,45 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
             <div className="feedMeta">
               {post.title ? <div className="feedTitle">{post.title}</div> : null}
-              {post.description ? <div className="feedDesc">{post.description}</div> : null}
+              {/* Description with Read More / Show Less functionality */}
+              {posts.map((post) => {
+                // Get the length variable (Safety check included)
+                const fullText = post.description || "";
+                const descLength = fullText.length;
+                
+                // Character limit
+                const LIMIT = 60;
+
+                // Check if this SPECIFIC post is currently in our "Open" list
+                const isExpanded = expandedPosts.includes(post.id);
+
+                // Decide what text to show based on the variables
+                // If it's expanded OR it's short, show everything. Otherwise, chop it.
+                const textDisplay = (isExpanded || descLength <= LIMIT)
+                  ? fullText
+                  : fullText.substring(0, LIMIT) + "...";
+
+                return (
+                  <div key={post.id} className="feedDesc">
+                    
+                    {/* Display the text we calculated */}
+                    {textDisplay}
+
+                    {/* Only show the button if the text is actually long */}
+                    {descLength > LIMIT && (
+                      <button 
+                        className="readMoreBtn"
+                        type="button"
+                        onClick={() => togglePost(post.id)}
+                      >
+                        {isExpanded ? "Show Less" : "Read More"}
+                      </button>
+                    )}
+
+                  </div>
+                );
+              })}
+
               <div
                 className="feedSub feedSubClickable"
                 onClick={(e) => {

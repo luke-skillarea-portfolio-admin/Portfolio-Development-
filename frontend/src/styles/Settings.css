@@ -169,17 +169,14 @@
 }
 
 .footer-logo-container {
-    /* Existing styles... */
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  
-  /* THE MAGIC FIX: */
-  margin-top: auto; /* Pushes this element to the bottom of the flex container */
-  
-  /* Don't forget the cushion for your BottomNav! */
-  padding-bottom: 65px;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    width: 100%;
+    
+    margin-top: auto;
+    
+    padding-bottom: 65px;
 }
 
 .footer-line {
@@ -193,7 +190,6 @@
 .footer-logo {
     background: none;
     display: flex;
-    justify-content: flex-end;
     align-items: flex-start;
     height: 70px;
     object-fit: contain;

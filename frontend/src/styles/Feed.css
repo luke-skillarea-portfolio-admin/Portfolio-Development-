@@ -25,15 +25,6 @@
     overflow: hidden;
 }
 
-
-@media (min-width: 768px) {
-    .feedViewport {
-        height: 100vh;
-        border-radius: 12px;
-    }
-}
-
-
 .topBarOverlay {
     position: absolute;
     top: 0;
@@ -49,11 +40,7 @@
     scroll-snap-type: y mandatory;
     overscroll-behavior: contain;
     scrollbar-width: none;
-
-    /* Leave space for the fixed BottomNav */
-    padding-bottom: 88px;
 }
-
 
 .feedPage {
     position: relative;
@@ -164,6 +151,33 @@
     font-size: 14px;
     opacity: 0.95;
     margin-bottom: 6px;
+    overflow-wrap: break-word;
+}
+
+.readMoreBtn {
+    background: none;
+    padding-left: 0px;
+    width: fit-content;
+    position: relative;
+    z-index: 1000;
+    pointer-events: auto; /* Ensures it accepts mouse clicks */
+}
+
+.readMoreBtn:hover {
+    background: none;
+    width: fit-content;
+    position: relative;
+    z-index: 1000;
+    pointer-events: auto; /* Ensures it accepts mouse clicks */
+}
+
+.readMoreBtn:focus {
+    outline: none;
+    background: none;
+    width: fit-content;
+    position: relative;
+    z-index: 1000;
+    pointer-events: auto; /* Ensures it accepts mouse clicks */
 }
 
 .feedSub {
