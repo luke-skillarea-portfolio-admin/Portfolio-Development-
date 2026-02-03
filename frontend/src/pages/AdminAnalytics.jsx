@@ -1,39 +1,92 @@
-import { useState } from "react";
-import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift } from "react-icons/fi";
-import TopBar from "../components/layout/TopBar";
+import { useState, useEffect } from "react";
+import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift, FiUserX } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
 import NotificationsList from "../components/analytics/NotificationsList";
 import CustomerSupportPanel from "../components/analytics/CustomerSupportPanel";
 import UserList from "../components/analytics/UserList";
 import ReferralsStats from "../components/analytics/ReferralsStats";
-import {
-    analyticsStats,
-    notificationsData,
-    usersList,
-    talentsList,
-    agenciesList,
-    referralStats
-} from "../features/analytics/MockAnalyticsData";
+import SuspendedAccountsList from "../components/analytics/SuspendedAccountsList";
+import { adminAnalyticsAPI } from "../services/api";
 import "../styles/AdminAnalytics.css";
 
-export default function AdminAnalytics({ onNavigateToSettings }) {
-    const [stats] = useState(analyticsStats);
-    const [notifications] = useState(notificationsData);
-    const [currentView, setCurrentView] = useState("dashboard"); // dashboard, users, talents, agencies, referrals
+export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
+    const [stats, setStats] = useState({
+        total_users: 0,
+        total_talents: 0,
+        total_agencies: 0,
+        total_referrals: 0,
+        total_collabs: 0,
+        total_groups: 0,
+        total_suspended: 0,
+    });
+    const [referralBreakdown, setReferralBreakdown] = useState({
+        user_referrals: 0,
+        talent_referrals: 0,
+        agency_referrals: 0,
+    });
+    const [notifications, setNotifications] = useState([]);
+    const [users, setUsers] = useState([]);
+    const [talents, setTalents] = useState([]);
+    const [agencies, setAgencies] = useState([]);
+    const [suspendedAccounts, setSuspendedAccounts] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [currentView, setCurrentView] = useState("dashboard");
+
+    // Fetch all data on mount
+    useEffect(() => {
+        const fetchData = async () => {
+            setLoading(true);
+            try {
+                // Fetch stats
+                const statsRes = await adminAnalyticsAPI.getStats();
+                setStats(statsRes.stats);
+                setReferralBreakdown(statsRes.referral_breakdown);
+
+                // Fetch notifications
+                const notifsRes = await adminAnalyticsAPI.getNotifications();
+                setNotifications(notifsRes.notifications);
+
+                // Fetch users list
+                const usersRes = await adminAnalyticsAPI.getUsers();
+                setUsers(usersRes.users);
+
+                // Fetch talents list
+                const talentsRes = await adminAnalyticsAPI.getTalents();
+                setTalents(talentsRes.talents);
+
+                // Fetch agencies list
+                const agenciesRes = await adminAnalyticsAPI.getAgencies();
+                setAgencies(agenciesRes.agencies);
+
+                // Fetch suspended accounts
+                const suspendedRes = await adminAnalyticsAPI.getSuspendedAccounts();
+                setSuspendedAccounts(suspendedRes.suspended_accounts || []);
+            } catch (error) {
+                console.error("Error fetching admin analytics:", error);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchData();
+    }, []);
 
     // Handle navigation
     if (currentView === "users") {
-        return <UserList users={usersList} userType="user" onBack={() => setCurrentView("dashboard")} />;
+        return <UserList users={users} userType="user" onBack={() => setCurrentView("dashboard")} />;
     }
     if (currentView === "talents") {
-        return <UserList users={talentsList} userType="talent" onBack={() => setCurrentView("dashboard")} />;
+        return <UserList users={talents} userType="talent" onBack={() => setCurrentView("dashboard")} />;
     }
     if (currentView === "agencies") {
-        return <UserList users={agenciesList} userType="agency" onBack={() => setCurrentView("dashboard")} />;
+        return <UserList users={agencies} userType="agency" onBack={() => setCurrentView("dashboard")} />;
     }
     if (currentView === "referrals") {
-        return <ReferralsStats referralStats={referralStats} onBack={() => setCurrentView("dashboard")} />;
+        return <ReferralsStats referralStats={referralBreakdown} onBack={() => setCurrentView("dashboard")} />;
+    }
+    if (currentView === "suspended") {
+        return <SuspendedAccountsList suspendedAccounts={suspendedAccounts} onBack={() => setCurrentView("dashboard")} />;
     }
 
     return (
@@ -51,55 +104,68 @@ export default function AdminAnalytics({ onNavigateToSettings }) {
                     <p className="analytics-subtitle">Overview of platform metrics and activity</p>
                 </div>
 
-                {/* Stats Grid */}
-                <div className="stats-grid">
-                    <StatCard
-                        icon={FiUsers}
-                        label="No of Users"
-                        value={stats.totalUsers}
-                        color="blue"
-                        onClick={() => setCurrentView("users")}
-                    />
-                    <StatCard
-                        icon={FiUser}
-                        label="No of Talents"
-                        value={stats.totalTalents}
-                        color="purple"
-                        onClick={() => setCurrentView("talents")}
-                    />
-                    <StatCard
-                        icon={FiBriefcase}
-                        label="No of Agencies"
-                        value={stats.totalAgencies}
-                        color="orange"
-                        onClick={() => setCurrentView("agencies")}
-                    />
-                    <StatCard
-                        icon={FiGift}
-                        label="No of Referrals"
-                        value={stats.totalReferrals}
-                        color="green"
-                        onClick={() => setCurrentView("referrals")}
-                    />
-                    <StatCard
-                        icon={FiLink2}
-                        label="No of Collabs"
-                        value={stats.totalCollabs}
-                        color="teal"
-                    />
-                    <StatCard
-                        icon={FiGroups}
-                        label="No of Groups"
-                        value={stats.totalGroups}
-                        color="red"
-                    />
-                </div>
+                {loading ? (
+                    <div className="analytics-loading">Loading analytics data...</div>
+                ) : (
+                    <>
+                        {/* Stats Grid */}
+                        <div className="stats-grid">
+                            <StatCard
+                                icon={FiUsers}
+                                label="No of Users"
+                                value={stats.total_users}
+                                color="blue"
+                                onClick={() => setCurrentView("users")}
+                            />
+                            <StatCard
+                                icon={FiUser}
+                                label="No of Talents"
+                                value={stats.total_talents}
+                                color="purple"
+                                onClick={() => setCurrentView("talents")}
+                            />
+                            <StatCard
+                                icon={FiBriefcase}
+                                label="No of Agencies"
+                                value={stats.total_agencies}
+                                color="orange"
+                                onClick={() => setCurrentView("agencies")}
+                            />
+                            <StatCard
+                                icon={FiGift}
+                                label="No of Referrals"
+                                value={stats.total_referrals}
+                                color="green"
+                                onClick={() => setCurrentView("referrals")}
+                            />
+                            <StatCard
+                                icon={FiUserX}
+                                label="Suspended Accounts"
+                                value={stats.total_suspended}
+                                color="red"
+                                onClick={() => setCurrentView("suspended")}
+                            />
+                            <StatCard
+                                icon={FiLink2}
+                                label="No of Collabs"
+                                value={stats.total_collabs}
+                                color="teal"
+                            />
+                            <StatCard
+                                icon={FiGroups}
+                                label="No of Groups"
+                                value={stats.total_groups}
+                                color="gray"
+                            />
+                        </div>
 
-                {/* Notifications List */}
-                <NotificationsList notifications={notifications} />
+                        {/* Notifications List */}
+                        <NotificationsList notifications={notifications} />
 
-                {/* Customer Support Panel */}
-                <CustomerSupportPanel />
+                        {/* Customer Support Panel */}
+                        <CustomerSupportPanel onViewVideo={onViewVideo} />
+                    </>
+                )}
             </main>
 
             <BottomNav />

@@ -7,7 +7,12 @@ from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q
 from django.core.mail import send_mail
 from django.conf import settings
-from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, VideoAccessPermission, VideoAccessRequest, MessageReport
+from .models import (
+    User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
+    GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
+    Subfolder, SubfolderAccessPermission, SubfolderAccessRequest,
+    PrivateFolderAccess, PrivateFolderAccessRequest, Notification
+)
 from .serializers import (
     UserRegisterSerializer,
     TalentRegisterSerializer,
@@ -34,6 +39,12 @@ from .serializers import (
     MessageReportSerializer,
     CreateMessageReportSerializer,
     UpdateMessageReportStatusSerializer,
+    SubfolderSerializer,
+    SubfolderAccessPermissionSerializer,
+    SubfolderAccessRequestSerializer,
+    PrivateFolderAccessSerializer,
+    PrivateFolderAccessRequestSerializer,
+    NotificationSerializer,
 )
 import os
 import uuid
@@ -309,10 +320,10 @@ def user_videos_view(request):
 @permission_classes([AllowAny])
 def feed_videos_view(request):
     """List all public videos for the main feed (most recent first)"""
-    # Only show public videos in the feed
     videos = Video.objects.filter(
         privacy='public',
-        user__privacy_setting__in=['public', 'private']  
+        user__privacy_setting__in=['public', 'private'],
+        is_suspended=False
     ).order_by('-created_at')[:100]
     serializer = VideoSerializer(videos, many=True, context={'request': request})
     return Response({'videos': serializer.data})
@@ -322,8 +333,9 @@ def feed_videos_view(request):
 @permission_classes([AllowAny])
 def posts_feed_view(request):
     """Unified feed: recent videos and photo posts ordered by created_at desc."""
-    videos = Video.objects.all().order_by('-created_at')[:100]
-    photos = PhotoPost.objects.all().order_by('-created_at')[:100]
+    # Filter out suspended posts - they should not appear in the feed
+    videos = Video.objects.filter(is_suspended=False).order_by('-created_at')[:100]
+    photos = PhotoPost.objects.filter(is_suspended=False).order_by('-created_at')[:100]
 
     v_items = []
     for v in videos:
@@ -426,59 +438,178 @@ def video_stream_view(request, video_id):
     return response
 
 
-# Video Privacy Management
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def my_videos_by_privacy_view(request):
-    """Get current user's videos grouped by privacy setting"""
+def my_content_view(request):
+    """Get current user's content organized by public/private sections"""
     user = request.user
-    public_videos = Video.objects.filter(user=user, privacy='public').order_by('-created_at')
-    private_videos = Video.objects.filter(user=user, privacy='private').order_by('-created_at')
-    hidden_videos = Video.objects.filter(user=user, privacy='hidden').order_by('-created_at')
+
+    # Get subfolders by privacy type
+    public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
+    private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
+
+    # Get videos/posts not in any subfolder
+    public_videos = Video.objects.filter(user=user, privacy='public', subfolder__isnull=True)
+    private_videos = Video.objects.filter(user=user, privacy='private', subfolder__isnull=True)
+    public_posts = PhotoPost.objects.filter(user=user, privacy='public', subfolder__isnull=True)
+    private_posts = PhotoPost.objects.filter(user=user, privacy='private', subfolder__isnull=True)
 
     return Response({
-        'public': VideoSerializer(public_videos, many=True, context={'request': request}).data,
-        'private': VideoSerializer(private_videos, many=True, context={'request': request}).data,
-        'hidden': VideoSerializer(hidden_videos, many=True, context={'request': request}).data,
-        'counts': {
-            'public': public_videos.count(),
-            'private': private_videos.count(),
-            'hidden': hidden_videos.count(),
+        'public': {
+            'subfolders': SubfolderSerializer(public_subfolders, many=True).data,
+            'videos': VideoSerializer(public_videos, many=True, context={'request': request}).data,
+            'photo_posts': PhotoPostSerializer(public_posts, many=True, context={'request': request}).data,
+        },
+        'private': {
+            'subfolders': SubfolderSerializer(private_subfolders, many=True).data,
+            'videos': VideoSerializer(private_videos, many=True, context={'request': request}).data,
+            'photo_posts': PhotoPostSerializer(private_posts, many=True, context={'request': request}).data,
         }
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_subfolder_view(request):
+    """Create a subfolder in public or private section"""
+    name = request.data.get('name', '').strip()
+    description = request.data.get('description', '').strip()
+    privacy_type = request.data.get('privacy_type', 'public')
+
+    if not name:
+        return Response({'error': 'Subfolder name is required'}, status=400)
+
+    if privacy_type not in ['public', 'private']:
+        return Response({'error': 'privacy_type must be public or private'}, status=400)
+
+    # Check for duplicate name within same privacy type
+    if Subfolder.objects.filter(user=request.user, name=name, privacy_type=privacy_type).exists():
+        return Response({'error': f'A subfolder with this name already exists in your {privacy_type} section'}, status=400)
+
+    subfolder = Subfolder.objects.create(
+        user=request.user,
+        name=name,
+        description=description,
+        privacy_type=privacy_type
+    )
+    serializer = SubfolderSerializer(subfolder)
+    return Response({'subfolder': serializer.data, 'message': 'Subfolder created'}, status=201)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def subfolder_detail_view(request, subfolder_id):
+    """Get subfolder details with its contents"""
+    try:
+        subfolder = Subfolder.objects.get(id=subfolder_id)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found'}, status=404)
+
+    if not subfolder.can_view(request.user if request.user.is_authenticated else None):
+        return Response({'error': 'You do not have access to this subfolder'}, status=403)
+
+    videos = Video.objects.filter(subfolder=subfolder)
+    photo_posts = PhotoPost.objects.filter(subfolder=subfolder)
+
+    return Response({
+        'subfolder': SubfolderSerializer(subfolder).data,
+        'videos': VideoSerializer(videos, many=True, context={'request': request}).data,
+        'photo_posts': PhotoPostSerializer(photo_posts, many=True, context={'request': request}).data,
     })
 
 
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
-def update_video_privacy_view(request, video_id):
-    """Update video details (privacy, title, description)"""
+def update_subfolder_view(request, subfolder_id):
+    """Update subfolder details"""
+    try:
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found or not owned by you'}, status=404)
+
+    update_fields = []
+
+    new_name = request.data.get('name')
+    if new_name is not None:
+        new_name = new_name.strip()
+        if new_name and new_name != subfolder.name:
+            if Subfolder.objects.filter(user=request.user, name=new_name, privacy_type=subfolder.privacy_type).exclude(id=subfolder_id).exists():
+                return Response({'error': 'A subfolder with this name already exists'}, status=400)
+            subfolder.name = new_name
+            update_fields.append('name')
+
+    new_description = request.data.get('description')
+    if new_description is not None:
+        subfolder.description = new_description.strip()
+        update_fields.append('description')
+
+    if update_fields:
+        subfolder.save(update_fields=update_fields + ['updated_at'])
+
+    return Response({
+        'message': 'Subfolder updated successfully',
+        'subfolder': SubfolderSerializer(subfolder).data
+    })
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_subfolder_view(request, subfolder_id):
+    """Delete a subfolder"""
+    try:
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found or not owned by you'}, status=404)
+
+    delete_contents = request.data.get('delete_contents', False)
+
+    if not delete_contents:
+        # Move contents out of subfolder (keep same privacy)
+        Video.objects.filter(subfolder=subfolder).update(subfolder=None)
+        PhotoPost.objects.filter(subfolder=subfolder).update(subfolder=None)
+
+    subfolder.delete()
+    return Response({'message': 'Subfolder deleted successfully'}, status=204)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def move_video_view(request, video_id):
+    """Move a video to a different privacy section or subfolder, and/or update title"""
     try:
         video = Video.objects.get(id=video_id, user=request.user)
     except Video.DoesNotExist:
         return Response({'error': 'Video not found or not owned by you'}, status=404)
 
-    update_fields = []
+    # Handle title update
+    title = request.data.get('title')
+    if title is not None:
+        video.title = title
 
-    new_privacy = request.data.get('privacy')
-    if new_privacy is not None:
-        if new_privacy not in ['public', 'private', 'hidden']:
-            return Response({'error': 'Invalid privacy setting. Must be: public, private, or hidden'}, status=400)
-        video.privacy = new_privacy
-        update_fields.append('privacy')
+    privacy = request.data.get('privacy')
 
-    new_title = request.data.get('title')
-    if new_title is not None:
-        video.title = new_title.strip()[:255] 
-        update_fields.append('title')
+    if privacy is not None:
+        if privacy not in ['public', 'private']:
+            return Response({'error': 'Privacy must be public or private'}, status=400)
+        video.privacy = privacy
+        # When changing privacy directly, remove from any subfolder
+        video.subfolder = None
 
-    new_description = request.data.get('description')
-    if new_description is not None:
-        video.description = new_description.strip()
-        update_fields.append('description')
+    # Check if subfolder_id key exists in request (not just if value is truthy)
+    if 'subfolder_id' in request.data:
+        subfolder_id = request.data.get('subfolder_id')
+        if subfolder_id:
+            try:
+                subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+            except Subfolder.DoesNotExist:
+                return Response({'error': 'Subfolder not found'}, status=404)
+            video.subfolder = subfolder
+            video.privacy = subfolder.privacy_type  # Match subfolder's privacy type
+        else:
+            # subfolder_id is null/None, move to root
+            video.subfolder = None
 
-    if update_fields:
-        video.save(update_fields=update_fields)
-
+    video.save()
     return Response({
         'message': 'Video updated successfully',
         'video': VideoSerializer(video, context={'request': request}).data
@@ -487,42 +618,55 @@ def update_video_privacy_view(request, video_id):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def bulk_update_video_privacy_view(request):
-    """Bulk update privacy for multiple videos or all videos"""
-    user = request.user
-    new_privacy = request.data.get('privacy')
-    video_ids = request.data.get('video_ids')  
+def move_photo_post_view(request, post_id):
+    """Move a photo post to a different privacy section or subfolder"""
+    try:
+        post = PhotoPost.objects.get(id=post_id, user=request.user)
+    except PhotoPost.DoesNotExist:
+        return Response({'error': 'Photo post not found or not owned by you'}, status=404)
 
-    if new_privacy not in ['public', 'private', 'hidden']:
-        return Response({'error': 'Invalid privacy setting. Must be: public, private, or hidden'}, status=400)
+    privacy = request.data.get('privacy')
 
-    if video_ids:
-        videos = Video.objects.filter(id__in=video_ids, user=user)
-    else:
-        videos = Video.objects.filter(user=user)
+    if privacy is not None:
+        if privacy not in ['public', 'private']:
+            return Response({'error': 'Privacy must be public or private'}, status=400)
+        post.privacy = privacy
 
-    updated_count = videos.update(privacy=new_privacy)
+    # Check if subfolder_id key exists in request (not just if value is truthy)
+    if 'subfolder_id' in request.data:
+        subfolder_id = request.data.get('subfolder_id')
+        if subfolder_id:
+            try:
+                subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+            except Subfolder.DoesNotExist:
+                return Response({'error': 'Subfolder not found'}, status=404)
+            post.subfolder = subfolder
+            post.privacy = subfolder.privacy_type
+        else:
+            # subfolder_id is null/None, move to root
+            post.subfolder = None
 
+    post.save()
     return Response({
-        'message': f'{updated_count} videos updated to {new_privacy}',
-        'updated_count': updated_count
+        'message': 'Photo post moved successfully',
+        'post': PhotoPostSerializer(post, context={'request': request}).data
     })
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def grant_video_access_view(request):
-    """Grant a user access to a private video"""
-    video_id = request.data.get('video_id')
+def grant_subfolder_access_view(request):
+    """Grant a user access to a private subfolder"""
+    subfolder_id = request.data.get('subfolder_id')
     user_id = request.data.get('user_id')
 
-    if not video_id or not user_id:
-        return Response({'error': 'video_id and user_id are required'}, status=400)
+    if not subfolder_id or not user_id:
+        return Response({'error': 'subfolder_id and user_id are required'}, status=400)
 
     try:
-        video = Video.objects.get(id=video_id, user=request.user)
-    except Video.DoesNotExist:
-        return Response({'error': 'Video not found or not owned by you'}, status=404)
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found or not owned by you'}, status=404)
 
     try:
         granted_to = User.objects.get(id=user_id)
@@ -532,13 +676,13 @@ def grant_video_access_view(request):
     if granted_to == request.user:
         return Response({'error': 'Cannot grant access to yourself'}, status=400)
 
-    permission, created = VideoAccessPermission.objects.get_or_create(
-        video=video,
+    permission, created = SubfolderAccessPermission.objects.get_or_create(
+        subfolder=subfolder,
         granted_to=granted_to,
         defaults={'granted_by': request.user}
     )
 
-    VideoAccessRequest.objects.filter(video=video, requester=granted_to, status='pending').update(status='approved')
+    SubfolderAccessRequest.objects.filter(subfolder=subfolder, requester=granted_to, status='pending').update(status='approved')
 
     return Response({
         'message': f'Access granted to {granted_to.username}',
@@ -548,14 +692,14 @@ def grant_video_access_view(request):
 
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
-def revoke_video_access_view(request, video_id, user_id):
-    """Revoke a user's access to a private video"""
+def revoke_subfolder_access_view(request, subfolder_id, user_id):
+    """Revoke a user's access to a private subfolder"""
     try:
-        video = Video.objects.get(id=video_id, user=request.user)
-    except Video.DoesNotExist:
-        return Response({'error': 'Video not found or not owned by you'}, status=404)
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found or not owned by you'}, status=404)
 
-    deleted, _ = VideoAccessPermission.objects.filter(video=video, granted_to_id=user_id).delete()
+    deleted, _ = SubfolderAccessPermission.objects.filter(subfolder=subfolder, granted_to_id=user_id).delete()
 
     if deleted:
         return Response({'message': 'Access revoked successfully'})
@@ -565,14 +709,14 @@ def revoke_video_access_view(request, video_id, user_id):
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def video_access_list_view(request, video_id):
-    """Get list of users who have access to a private video"""
+def subfolder_access_list_view(request, subfolder_id):
+    """Get list of users who have access to a private subfolder"""
     try:
-        video = Video.objects.get(id=video_id, user=request.user)
-    except Video.DoesNotExist:
-        return Response({'error': 'Video not found or not owned by you'}, status=404)
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found or not owned by you'}, status=404)
 
-    permissions = VideoAccessPermission.objects.filter(video=video).select_related('granted_to')
+    permissions = SubfolderAccessPermission.objects.filter(subfolder=subfolder).select_related('granted_to')
     users_with_access = [{
         'id': p.granted_to.id,
         'username': p.granted_to.username,
@@ -580,38 +724,37 @@ def video_access_list_view(request, video_id):
     } for p in permissions]
 
     return Response({
-        'video_id': video_id,
+        'subfolder_id': subfolder_id,
         'users_with_access': users_with_access
     })
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def request_video_access_view(request):
-    """Request access to a private video"""
-    video_id = request.data.get('video_id')
+def request_subfolder_access_view(request):
+    """Request access to a private subfolder"""
+    subfolder_id = request.data.get('subfolder_id')
     message = request.data.get('message', '')
 
-    if not video_id:
-        return Response({'error': 'video_id is required'}, status=400)
+    if not subfolder_id:
+        return Response({'error': 'subfolder_id is required'}, status=400)
 
     try:
-        video = Video.objects.get(id=video_id)
-    except Video.DoesNotExist:
-        return Response({'error': 'Video not found'}, status=404)
+        subfolder = Subfolder.objects.get(id=subfolder_id)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found'}, status=404)
 
-    if video.user == request.user:
-        return Response({'error': 'Cannot request access to your own video'}, status=400)
+    if subfolder.user == request.user:
+        return Response({'error': 'Cannot request access to your own subfolder'}, status=400)
 
-    if video.privacy != 'private':
-        return Response({'error': 'This video does not require access permission'}, status=400)
+    if subfolder.privacy_type != 'private':
+        return Response({'error': 'This subfolder does not require access permission'}, status=400)
 
-    # Check if already has access
-    if VideoAccessPermission.objects.filter(video=video, granted_to=request.user).exists():
-        return Response({'error': 'You already have access to this video'}, status=400)
+    if SubfolderAccessPermission.objects.filter(subfolder=subfolder, granted_to=request.user).exists():
+        return Response({'error': 'You already have access to this subfolder'}, status=400)
 
-    access_request, created = VideoAccessRequest.objects.get_or_create(
-        video=video,
+    access_request, created = SubfolderAccessRequest.objects.get_or_create(
+        subfolder=subfolder,
         requester=request.user,
         defaults={'message': message}
     )
@@ -622,11 +765,29 @@ def request_video_access_view(request):
         elif access_request.status == 'approved':
             return Response({'error': 'Your request was already approved'}, status=400)
         elif access_request.status == 'denied':
-            # Allow re-requesting after denial
             access_request.status = 'pending'
             access_request.message = message
             access_request.save()
+            # Create notification for re-submitted request
+            Notification.create_notification(
+                recipient=subfolder.user,
+                notification_type='folder_access_request',
+                message=f'{request.user.username} re-requested access to your folder "{subfolder.name}"',
+                actor=request.user,
+                related_object_type='subfolder_access_request',
+                related_object_id=access_request.id
+            )
             return Response({'message': 'Access request resubmitted'})
+
+    # Create notification for the subfolder owner
+    Notification.create_notification(
+        recipient=subfolder.user,
+        notification_type='folder_access_request',
+        message=f'{request.user.username} requested access to your folder "{subfolder.name}"',
+        actor=request.user,
+        related_object_type='subfolder_access_request',
+        related_object_id=access_request.id
+    )
 
     return Response({
         'message': 'Access request sent',
@@ -636,41 +797,32 @@ def request_video_access_view(request):
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def my_access_requests_view(request):
-    """Get all pending access requests for the current user's videos"""
-    pending_requests = VideoAccessRequest.objects.filter(
-        video__user=request.user,
+def my_subfolder_access_requests_view(request):
+    """Get all pending access requests for the current user's subfolders"""
+    pending_requests = SubfolderAccessRequest.objects.filter(
+        subfolder__user=request.user,
         status='pending'
-    ).select_related('video', 'requester').order_by('-created_at')
+    ).select_related('subfolder', 'requester').order_by('-created_at')
 
-    requests_data = [{
-        'id': req.id,
-        'video_id': req.video.id,
-        'video_title': req.video.title or 'Untitled',
-        'requester_id': req.requester.id,
-        'requester_username': req.requester.username,
-        'message': req.message,
-        'created_at': req.created_at
-    } for req in pending_requests]
-
+    serializer = SubfolderAccessRequestSerializer(pending_requests, many=True)
     return Response({
-        'pending_requests': requests_data,
-        'count': len(requests_data)
+        'pending_requests': serializer.data,
+        'count': pending_requests.count()
     })
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def respond_to_access_request_view(request, request_id):
-    """Approve or deny an access request"""
-    action = request.data.get('action')  
+def respond_to_subfolder_access_request_view(request, request_id):
+    """Approve or deny a subfolder access request"""
+    action = request.data.get('action')
 
     if action not in ['approve', 'deny']:
         return Response({'error': 'action must be "approve" or "deny"'}, status=400)
 
     try:
-        access_request = VideoAccessRequest.objects.get(id=request_id, video__user=request.user)
-    except VideoAccessRequest.DoesNotExist:
+        access_request = SubfolderAccessRequest.objects.get(id=request_id, subfolder__user=request.user)
+    except SubfolderAccessRequest.DoesNotExist:
         return Response({'error': 'Access request not found'}, status=404)
 
     if access_request.status != 'pending':
@@ -679,8 +831,8 @@ def respond_to_access_request_view(request, request_id):
     if action == 'approve':
         access_request.status = 'approved'
         access_request.save()
-        VideoAccessPermission.objects.get_or_create(
-            video=access_request.video,
+        SubfolderAccessPermission.objects.get_or_create(
+            subfolder=access_request.subfolder,
             granted_to=access_request.requester,
             defaults={'granted_by': request.user}
         )
@@ -691,34 +843,178 @@ def respond_to_access_request_view(request, request_id):
         return Response({'message': 'Access request denied'})
 
 
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def private_folder_invite_link_view(request):
+    """Get or generate invite link for user's private folder"""
+    if request.method == 'POST':
+        # Generate a new invite code
+        invite_code = request.user.generate_private_folder_invite_code()
+    else:
+        # Get existing or generate if none exists
+        if not request.user.private_folder_invite_code:
+            invite_code = request.user.generate_private_folder_invite_code()
+        else:
+            invite_code = request.user.private_folder_invite_code
+
+    return Response({
+        'invite_code': invite_code,
+        'invite_url': f'/private-folder/join/{invite_code}'
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def request_private_folder_access_view(request):
+    """Request access to a user's private folder via invite code"""
+    invite_code = request.data.get('invite_code')
+    message = request.data.get('message', '')
+
+    if not invite_code:
+        return Response({'error': 'invite_code is required'}, status=400)
+
+    try:
+        owner = User.objects.get(private_folder_invite_code=invite_code)
+    except User.DoesNotExist:
+        return Response({'error': 'Invalid invite code'}, status=404)
+
+    if owner == request.user:
+        return Response({'error': 'You cannot request access to your own private folder'}, status=400)
+
+    # Check if already has access
+    if PrivateFolderAccess.objects.filter(owner=owner, granted_to=request.user).exists():
+        return Response({'error': 'You already have access to this private folder'}, status=400)
+
+    # Check if already requested
+    existing_request = PrivateFolderAccessRequest.objects.filter(owner=owner, requester=request.user).first()
+    if existing_request:
+        if existing_request.status == 'pending':
+            return Response({'error': 'You already have a pending request'}, status=400)
+        elif existing_request.status == 'denied':
+            # Allow re-request if previously denied
+            existing_request.status = 'pending'
+            existing_request.message = message
+            existing_request.save()
+            return Response({
+                'message': 'Access request re-submitted',
+                'request': PrivateFolderAccessRequestSerializer(existing_request).data
+            })
+
+    # Create new request
+    access_request = PrivateFolderAccessRequest.objects.create(
+        owner=owner,
+        requester=request.user,
+        message=message
+    )
+
+    # Create notification for the profile owner
+    Notification.create_notification(
+        recipient=owner,
+        notification_type='profile_access_request',
+        message=f'{request.user.username} requested access to your private folder',
+        actor=request.user,
+        related_object_type='private_folder_access_request',
+        related_object_id=access_request.id
+    )
+
+    return Response({
+        'message': f'Access request sent to {owner.username}',
+        'request': PrivateFolderAccessRequestSerializer(access_request).data
+    }, status=201)
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def check_video_access_view(request, video_id):
-    """Check if current user can view a video and get access status"""
+def my_private_folder_access_requests_view(request):
+    """Get all pending access requests for user's private folder (as owner)"""
+    requests = PrivateFolderAccessRequest.objects.filter(owner=request.user, status='pending')
+    return Response({
+        'requests': PrivateFolderAccessRequestSerializer(requests, many=True).data
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def respond_to_private_folder_access_request_view(request, request_id):
+    """Approve or deny a private folder access request"""
+    action = request.data.get('action')
+
+    if action not in ['approve', 'deny']:
+        return Response({'error': 'action must be "approve" or "deny"'}, status=400)
+
     try:
-        video = Video.objects.get(id=video_id)
-    except Video.DoesNotExist:
-        return Response({'error': 'Video not found'}, status=404)
+        access_request = PrivateFolderAccessRequest.objects.get(id=request_id, owner=request.user)
+    except PrivateFolderAccessRequest.DoesNotExist:
+        return Response({'error': 'Access request not found'}, status=404)
 
-    can_view = video.can_view(request.user)
-    is_owner = video.user == request.user
+    if access_request.status != 'pending':
+        return Response({'error': f'Request already {access_request.status}'}, status=400)
 
-    response_data = {
-        'video_id': video_id,
-        'privacy': video.privacy,
-        'can_view': can_view,
-        'is_owner': is_owner,
-    }
+    if action == 'approve':
+        access_request.status = 'approved'
+        access_request.save()
+        PrivateFolderAccess.objects.get_or_create(
+            owner=request.user,
+            granted_to=access_request.requester
+        )
+        return Response({'message': f'Access granted to {access_request.requester.username}'})
+    else:
+        access_request.status = 'denied'
+        access_request.save()
+        return Response({'message': 'Access request denied'})
 
-    if not can_view and video.privacy == 'private':
-        pending_request = VideoAccessRequest.objects.filter(
-            video=video, requester=request.user, status='pending'
-        ).first()
-        response_data['has_pending_request'] = pending_request is not None
-        if pending_request:
-            response_data['request_id'] = pending_request.id
 
-    return Response(response_data)
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def private_folder_access_list_view(request):
+    """Get list of users who have access to current user's private folder"""
+    access_list = PrivateFolderAccess.objects.filter(owner=request.user)
+    return Response({
+        'access_list': PrivateFolderAccessSerializer(access_list, many=True).data
+    })
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def revoke_private_folder_access_view(request, user_id):
+    """Revoke a user's access to current user's private folder"""
+    try:
+        access = PrivateFolderAccess.objects.get(owner=request.user, granted_to_id=user_id)
+        access.delete()
+        return Response({'message': 'Access revoked successfully'})
+    except PrivateFolderAccess.DoesNotExist:
+        return Response({'error': 'Access not found'}, status=404)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def check_private_folder_access_view(request, username):
+    """Check if current user has access to another user's private folder"""
+    try:
+        owner = User.objects.get(username=username)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)
+
+    # Owner always has access to their own folder
+    if owner == request.user:
+        return Response({'has_access': True, 'is_owner': True})
+
+    # Check if public profile
+    if owner.privacy_setting == 'public':
+        return Response({'has_access': True, 'is_public': True})
+
+    # Check if granted access
+    has_access = PrivateFolderAccess.objects.filter(owner=owner, granted_to=request.user).exists()
+
+    # Check for pending request
+    pending_request = PrivateFolderAccessRequest.objects.filter(
+        owner=owner, requester=request.user, status='pending'
+    ).exists()
+
+    return Response({
+        'has_access': has_access,
+        'pending_request': pending_request
+    })
 
 
 @csrf_exempt
@@ -729,6 +1025,14 @@ def register_talent_view(request):
     serializer = TalentRegisterSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.save()
+        # Notify admins of new talent signup
+        Notification.notify_admins(
+            notification_type='admin_new_talent',
+            message=f'New talent signed up: @{user.username}',
+            actor=user,
+            related_object_type='user',
+            related_object_id=user.id
+        )
         return Response({
             'user': UserSerializer(user).data,
             'message': 'Registration successful'
@@ -905,7 +1209,19 @@ def join_group_by_invite_view(request):
         user=user,
         role='pending'
     )
-    
+
+    # Notify group admins about the join request
+    admin_members = group.members.filter(role='admin')
+    for admin_member in admin_members:
+        Notification.create_notification(
+            recipient=admin_member.user,
+            notification_type='group_join_request',
+            message=f'{user.username} requested to join "{group.name}"',
+            actor=user,
+            related_object_type='group',
+            related_object_id=group.id
+        )
+
     return Response({
         'message': 'Join request submitted. Waiting for admin approval.',
         'group_name': group.name
@@ -1354,6 +1670,14 @@ def register_agency_view(request):
     serializer = AgencyRegisterSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.save()
+        # Notify admins of new agency signup
+        Notification.notify_admins(
+            notification_type='admin_new_agency',
+            message=f'New agency signed up: @{user.username}',
+            actor=user,
+            related_object_type='user',
+            related_object_id=user.id
+        )
         return Response({
             'user': UserSerializer(user).data,
             'message': 'Registration successful'
@@ -1369,6 +1693,18 @@ def register_agency_talent_view(request):
     serializer = AgencyTalentRegisterSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.save()
+
+        # Notify the agency that a new talent has been linked
+        if user.agency:
+            Notification.create_notification(
+                recipient=user.agency,
+                notification_type='agency_talent_linked',
+                message=f'New talent account "{user.username}" has been linked to your agency',
+                actor=user,
+                related_object_type='user',
+                related_object_id=user.id
+            )
+
         return Response({
             'user': UserSerializer(user).data,
             'message': 'Registration successful'
@@ -1501,9 +1837,8 @@ def get_privacy_settings_view(request):
     return Response({
         'privacy_setting': request.user.privacy_setting,
         'choices': [
-            {'value': 'public', 'label': 'Public', 'description': 'Your profile and posts are visible to everyone'},
-            {'value': 'private', 'label': 'Private', 'description': 'Only approved followers can see your content'},
-            {'value': 'hidden', 'label': 'Hidden', 'description': 'Your profile won\'t appear in search or discovery'},
+            {'value': 'public', 'label': 'Public', 'description': 'Your profile and public folder are visible to everyone'},
+            {'value': 'private', 'label': 'Private', 'description': 'All content moves to private folder. Users need to request access.'},
         ]
     }, status=status.HTTP_200_OK)
 
@@ -1511,20 +1846,29 @@ def get_privacy_settings_view(request):
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
 def update_privacy_settings_view(request):
-    """Update current user's privacy settings"""
+    """Update current user's privacy settings and bulk-move all content"""
     privacy_setting = request.data.get('privacy_setting')
 
-    valid_choices = ['public', 'private', 'hidden']
+    valid_choices = ['public', 'private']
     if privacy_setting not in valid_choices:
         return Response({
             'error': f'Invalid privacy setting. Must be one of: {valid_choices}'
         }, status=status.HTTP_400_BAD_REQUEST)
 
+    old_setting = request.user.privacy_setting
     request.user.privacy_setting = privacy_setting
     request.user.save(update_fields=['privacy_setting'])
 
+    if old_setting != privacy_setting:
+        # Move all videos to the new privacy folder
+        Video.objects.filter(user=request.user).update(privacy=privacy_setting, subfolder=None)
+        # Move all photo posts to the new privacy folder
+        PhotoPost.objects.filter(user=request.user).update(privacy=privacy_setting, subfolder=None)
+        # Update all subfolders to match the new privacy type
+        Subfolder.objects.filter(user=request.user).update(privacy_type=privacy_setting)
+
     return Response({
-        'message': 'Privacy settings updated successfully',
+        'message': 'Privacy settings updated successfully. All content moved to ' + privacy_setting + ' folder.',
         'privacy_setting': request.user.privacy_setting
     }, status=status.HTTP_200_OK)
 
@@ -1689,26 +2033,39 @@ def mark_message_read_view(request, message_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def submit_post_report_view(request):
-    """Submit a post report and send email notification to admin"""
+    """Submit a post report (video or photo) and send email notification to admin"""
     import pytz
-    
+
     serializer = CreatePostReportSerializer(data=request.data, context={'request': request})
-    
+
     if serializer.is_valid():
         report = serializer.save()
-        
+
+        # Determine post type and get relevant info
+        if report.video:
+            post_type = 'Video'
+            post_id = report.video.id
+            post_title = report.video.title or 'Untitled'
+            post_owner = report.video.user
+        else:
+            post_type = 'Photo Post'
+            post_id = report.photo_post.id
+            post_title = report.photo_post.title or 'Untitled'
+            post_owner = report.photo_post.user
+
         try:
             mountain_tz = pytz.timezone('America/Edmonton')
             local_time = report.created_at.astimezone(mountain_tz)
             formatted_date = local_time.strftime('%B %d, %Y at %I:%M %p %Z')
-            
-            subject = f"Post Report: Video by @{report.video.user.username} - {report.get_reason_display()}"
+
+            subject = f"Post Report: {post_type} by @{post_owner.username} - {report.get_reason_display()}"
             message = f"""Post Report Details
 
 Reporter: @{report.reporter.username} (ID: {report.reporter.id})
-Video ID: {report.video.id}
-Video Title: {report.video.title or 'Untitled'}
-Video Owner: @{report.video.user.username} (ID: {report.video.user.id})
+Post Type: {post_type}
+Post ID: {post_id}
+Post Title: {post_title}
+Post Owner: @{post_owner.username} (ID: {post_owner.id})
 Reason: {report.get_reason_display()}
 Additional Details: {report.note or 'None provided'}
 Date: {formatted_date}
@@ -1722,17 +2079,32 @@ SkillArea Admin Panel
                 message=message,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[settings.ADMIN_EMAIL],
-                fail_silently=True, 
+                fail_silently=True,
             )
         except Exception as e:
             print(f"Failed to send report email: {e}")
-        
+
+        extra_data = {'reason': report.reason}
+        if report.video:
+            extra_data['video_id'] = report.video.id
+        else:
+            extra_data['photo_post_id'] = report.photo_post.id
+
+        Notification.notify_admins(
+            notification_type='admin_post_report',
+            message=f'New post report: {report.get_reason_display()} - {post_type} by @{post_owner.username}',
+            actor=request.user,
+            related_object_type='post_report',
+            related_object_id=report.id,
+            extra_data=extra_data
+        )
+
         response_serializer = PostReportSerializer(report)
         return Response({
             'report': response_serializer.data,
             'message': 'Report submitted successfully'
         }, status=status.HTTP_201_CREATED)
-    
+
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -1742,7 +2114,14 @@ def admin_post_reports_view(request):
     """Get all post reports for admin panel (admin only)"""
     if not _is_admin(request.user):
         return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
-    reports = PostReport.objects.all().select_related('reporter', 'video', 'video__user')
+    reports = PostReport.objects.all().select_related(
+        'reporter', 'video', 'video__user', 'photo_post', 'photo_post__user'
+    )
+
+    reporter_type = request.query_params.get('reporter_type')
+    if reporter_type and reporter_type != 'all':
+        reports = reports.filter(reporter__account_type=reporter_type)
+
     serializer = PostReportSerializer(reports, many=True)
     return Response({
         'reports': serializer.data,
@@ -1869,6 +2248,16 @@ SkillArea Admin Panel
     except Exception as e:
         print(f"Failed to send message report email: {e}")
 
+    msg_type = 'DM' if message_obj else 'Group'
+    Notification.notify_admins(
+        notification_type='admin_message_report',
+        message=f'New message report: {report.get_reason_display()} - {msg_type} from @{reported_user.username}',
+        actor=request.user,
+        related_object_type='message_report',
+        related_object_id=report.id,
+        extra_data={'reported_user_id': reported_user.id, 'reason': reason}
+    )
+
     response_serializer = MessageReportSerializer(report)
     return Response({
         'report': response_serializer.data,
@@ -1884,6 +2273,11 @@ def admin_message_reports_view(request):
         return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
 
     reports = MessageReport.objects.all().select_related('reporter', 'reported_user', 'message', 'group_message')
+
+    reporter_type = request.query_params.get('reporter_type')
+    if reporter_type and reporter_type != 'all':
+        reports = reports.filter(reporter__account_type=reporter_type)
+
     serializer = MessageReportSerializer(reports, many=True)
     return Response({
         'reports': serializer.data,
@@ -1916,4 +2310,447 @@ def update_message_report_status_view(request, report_id):
         }, status=status.HTTP_200_OK)
 
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_analytics_stats_view(request):
+    """Get overview statistics for admin dashboard (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    from django.db.models import Count
+    from .models import Collab
+
+    # Count users by account type
+    total_users = User.objects.filter(account_type='user').count()
+    total_talents = User.objects.filter(account_type='talent').count()
+    total_agencies = User.objects.filter(account_type='agency').count()
+    total_groups = GroupConversation.objects.count()
+
+    # Referrals - count users who were referred (have referred_by set)
+    total_referrals = User.objects.filter(referred_by__isnull=False).count()
+    user_referrals = User.objects.filter(referred_by__isnull=False, account_type='user').count()
+    talent_referrals = User.objects.filter(referred_by__isnull=False, account_type='talent').count()
+    agency_referrals = User.objects.filter(referred_by__isnull=False, account_type='agency').count()
+
+    # Collabs - count from Collab model
+    total_collabs = Collab.objects.count()
+
+    # Suspended accounts - count users with is_suspended=True
+    total_suspended = User.objects.filter(is_suspended=True).count()
+
+    return Response({
+        'stats': {
+            'total_users': total_users,
+            'total_talents': total_talents,
+            'total_agencies': total_agencies,
+            'total_referrals': total_referrals,
+            'total_collabs': total_collabs,
+            'total_groups': total_groups,
+            'total_suspended': total_suspended,
+        },
+        'referral_breakdown': {
+            'user_referrals': user_referrals,
+            'talent_referrals': talent_referrals,
+            'agency_referrals': agency_referrals,
+        }
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_users_list_view(request):
+    """Get list of all regular users with their stats (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    from django.db.models import Count
+
+    users = User.objects.filter(account_type='user').annotate(
+        message_reports_count=Count('message_reports_against')
+    ).order_by('-date_joined')
+
+    users_data = []
+    for idx, user in enumerate(users, 1):
+        users_data.append({
+            'no': idx,
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'join_date': user.date_joined.isoformat(),
+            'message_reports': user.message_reports_count,
+        })
+
+    return Response({
+        'users': users_data,
+        'total': len(users_data)
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_talents_list_view(request):
+    """Get list of all talents with their stats (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    from django.db.models import Count, Q
+
+    talents = User.objects.filter(account_type='talent').annotate(
+        message_reports_count=Count('message_reports_against'),
+        post_reports_count=Count('videos__reports'),
+        post_suspends_count=Count('videos', filter=Q(videos__is_suspended=True))
+    ).order_by('-date_joined')
+
+    talents_data = []
+    for idx, talent in enumerate(talents, 1):
+        talents_data.append({
+            'no': idx,
+            'id': talent.id,
+            'username': talent.username,
+            'email': talent.email,
+            'join_date': talent.date_joined.isoformat(),
+            'talent_date': talent.talent_date.isoformat() if talent.talent_date else talent.date_joined.isoformat(),
+            'message_reports': talent.message_reports_count,
+            'post_reports': talent.post_reports_count,
+            'post_suspends': talent.post_suspends_count,
+        })
+
+    return Response({
+        'talents': talents_data,
+        'total': len(talents_data)
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_agencies_list_view(request):
+    """Get list of all agencies with their stats (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    from django.db.models import Count, Q
+
+    agencies = User.objects.filter(account_type='agency').annotate(
+        message_reports_count=Count('message_reports_against'),
+        post_reports_count=Count('videos__reports'),
+        post_suspends_count=Count('videos', filter=Q(videos__is_suspended=True))
+    ).order_by('-date_joined')
+
+    agencies_data = []
+    for idx, agency in enumerate(agencies, 1):
+        agencies_data.append({
+            'no': idx,
+            'id': agency.id,
+            'username': agency.username,
+            'email': agency.email,
+            'join_date': agency.date_joined.isoformat(),
+            'agency_date': agency.agency_date.isoformat() if agency.agency_date else agency.date_joined.isoformat(),
+            'message_reports': agency.message_reports_count,
+            'post_reports': agency.post_reports_count,
+            'post_suspends': agency.post_suspends_count,
+        })
+
+    return Response({
+        'agencies': agencies_data,
+        'total': len(agencies_data)
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_suspended_accounts_view(request):
+    """Get list of suspended accounts (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    # Filter by account type if provided
+    account_type = request.query_params.get('type', None)
+
+    suspended_users = User.objects.filter(is_suspended=True)
+
+    if account_type and account_type in ['user', 'talent', 'agency', 'agency_talent']:
+        suspended_users = suspended_users.filter(account_type=account_type)
+
+    suspended_users = suspended_users.order_by('-suspended_date')
+
+    suspended_data = []
+    for idx, user in enumerate(suspended_users, 1):
+        suspended_data.append({
+            'no': idx,
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'account_type': user.account_type,
+            'suspended_date': user.suspended_date.isoformat() if user.suspended_date else None,
+            'suspension_note': user.suspension_note or '',
+        })
+
+    return Response({
+        'suspended_accounts': suspended_data,
+        'total': len(suspended_data)
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_recent_signups_view(request):
+    """Get recent signups as notifications (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    # Get recent talents and agencies (last 20)
+    recent_talents = User.objects.filter(
+        account_type='talent'
+    ).order_by('-date_joined')[:10]
+
+    recent_agencies = User.objects.filter(
+        account_type='agency'
+    ).order_by('-date_joined')[:10]
+
+    notifications = []
+
+    for talent in recent_talents:
+        notifications.append({
+            'id': f'talent_{talent.id}',
+            'type': 'new_talent',
+            'message': f'{talent.username} joined as a {talent.genre or "content"} creator',
+            'timestamp': talent.date_joined.isoformat(),
+            'read': True,  # Mark as read by default
+        })
+
+    for agency in recent_agencies:
+        notifications.append({
+            'id': f'agency_{agency.id}',
+            'type': 'new_agency',
+            'message': f'{agency.username} registered as an agency',
+            'timestamp': agency.date_joined.isoformat(),
+            'read': True,
+        })
+
+    # Sort by timestamp descending
+    notifications.sort(key=lambda x: x['timestamp'], reverse=True)
+
+    return Response({
+        'notifications': notifications[:20]
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def user_notifications_view(request):
+    """Get all notifications for the authenticated user"""
+    notifications = Notification.objects.filter(recipient=request.user)
+
+    # Filter by type if provided (supports comma-separated types)
+    notification_type = request.query_params.get('type')
+    if notification_type:
+        types = [t.strip() for t in notification_type.split(',')]
+        notifications = notifications.filter(notification_type__in=types)
+
+    # Filter by category if provided (admin = all admin notification types)
+    category = request.query_params.get('category')
+    if category == 'admin':
+        admin_types = ['admin_new_talent', 'admin_new_agency', 'admin_post_report', 'admin_message_report']
+        notifications = notifications.filter(notification_type__in=admin_types)
+
+    # Filter by read status if provided
+    is_read = request.query_params.get('is_read')
+    if is_read is not None:
+        notifications = notifications.filter(is_read=is_read.lower() == 'true')
+
+    serializer = NotificationSerializer(notifications, many=True)
+
+    # Also return unread count
+    unread_count = Notification.objects.filter(recipient=request.user, is_read=False).count()
+
+    return Response({
+        'notifications': serializer.data,
+        'unread_count': unread_count
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def notification_detail_view(request, notification_id):
+    """Get a single notification"""
+    try:
+        notification = Notification.objects.get(id=notification_id, recipient=request.user)
+    except Notification.DoesNotExist:
+        return Response({'error': 'Notification not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    serializer = NotificationSerializer(notification)
+    return Response(serializer.data)
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def mark_notification_read_view(request, notification_id):
+    """Mark a notification as read"""
+    from django.utils import timezone
+
+    try:
+        notification = Notification.objects.get(id=notification_id, recipient=request.user)
+    except Notification.DoesNotExist:
+        return Response({'error': 'Notification not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    notification.is_read = True
+    notification.read_at = timezone.now()
+    notification.save()
+
+    serializer = NotificationSerializer(notification)
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def mark_all_notifications_read_view(request):
+    """Mark all notifications as read for the authenticated user"""
+    from django.utils import timezone
+
+    updated_count = Notification.objects.filter(
+        recipient=request.user,
+        is_read=False
+    ).update(is_read=True, read_at=timezone.now())
+
+    return Response({
+        'message': f'Marked {updated_count} notifications as read',
+        'updated_count': updated_count
+    })
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_notification_view(request, notification_id):
+    """Delete a notification"""
+    try:
+        notification = Notification.objects.get(id=notification_id, recipient=request.user)
+    except Notification.DoesNotExist:
+        return Response({'error': 'Notification not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    notification.delete()
+    return Response({'message': 'Notification deleted'}, status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def clear_all_notifications_view(request):
+    """Delete all notifications for the authenticated user"""
+    deleted_count, _ = Notification.objects.filter(recipient=request.user).delete()
+    return Response({
+        'message': f'Deleted {deleted_count} notifications',
+        'deleted_count': deleted_count
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_suspend_post_view(request):
+    """Suspend a video or photo post (admin only)"""
+    from django.utils import timezone
+
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    post_type = request.data.get('post_type')  # 'video' or 'photo'
+    post_id = request.data.get('post_id')
+    reason = request.data.get('reason', '')
+
+    if not post_type or not post_id:
+        return Response(
+            {'error': 'post_type and post_id are required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if post_type not in ['video', 'photo']:
+        return Response(
+            {'error': 'post_type must be "video" or "photo"'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Get the post
+    if post_type == 'video':
+        try:
+            post = Video.objects.get(id=post_id)
+        except Video.DoesNotExist:
+            return Response({'error': 'Video not found'}, status=status.HTTP_404_NOT_FOUND)
+    else:
+        try:
+            post = PhotoPost.objects.get(id=post_id)
+        except PhotoPost.DoesNotExist:
+            return Response({'error': 'Photo post not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Suspend the post
+    post.is_suspended = True
+    post.suspended_at = timezone.now()
+    post.suspension_reason = reason
+    post.save()
+
+    # Send notification to post owner
+    post_type_display = 'video' if post_type == 'video' else 'photo post'
+    Notification.create_notification(
+        recipient=post.user,
+        notification_type='post_suspended',
+        message=f'Your {post_type_display} has been suspended.' + (f' Reason: {reason}' if reason else ''),
+        actor=request.user,
+        related_object_type=post_type,
+        related_object_id=post.id,
+        extra_data={'reason': reason} if reason else None
+    )
+
+    return Response({
+        'message': f'{post_type.capitalize()} suspended successfully',
+        'post_id': post.id,
+        'post_type': post_type,
+        'suspended_at': post.suspended_at.isoformat(),
+        'reason': reason
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_unsuspend_post_view(request):
+    """Unsuspend a video or photo post (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    post_type = request.data.get('post_type')
+    post_id = request.data.get('post_id')
+
+    if not post_type or not post_id:
+        return Response(
+            {'error': 'post_type and post_id are required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if post_type not in ['video', 'photo']:
+        return Response(
+            {'error': 'post_type must be "video" or "photo"'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Get the post
+    if post_type == 'video':
+        try:
+            post = Video.objects.get(id=post_id)
+        except Video.DoesNotExist:
+            return Response({'error': 'Video not found'}, status=status.HTTP_404_NOT_FOUND)
+    else:
+        try:
+            post = PhotoPost.objects.get(id=post_id)
+        except PhotoPost.DoesNotExist:
+            return Response({'error': 'Photo post not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Unsuspend the post
+    post.is_suspended = False
+    post.suspended_at = None
+    post.suspension_reason = None
+    post.save()
+
+    return Response({
+        'message': f'{post_type.capitalize()} unsuspended successfully',
+        'post_id': post.id,
+        'post_type': post_type
+    })
 

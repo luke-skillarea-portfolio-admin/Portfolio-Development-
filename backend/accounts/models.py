@@ -16,8 +16,7 @@ class User(AbstractUser):
 
     PRIVACY_CHOICES = [
         ('public', 'Public'),      # Visible to everyone
-        ('private', 'Private'),    # Only visible to approved followers
-        ('hidden', 'Hidden'),      # Not discoverable, direct link only
+        ('private', 'Private'),    # Profile private, content requires access
     ]
 
     email = models.EmailField(unique=True)
@@ -31,6 +30,8 @@ class User(AbstractUser):
         choices=PRIVACY_CHOICES,
         default='public'
     )
+    # Invite code for private folder access
+    private_folder_invite_code = models.CharField(max_length=32, unique=True, blank=True, null=True)
     agency = models.ForeignKey(
         'self',
         on_delete=models.CASCADE,
@@ -43,6 +44,24 @@ class User(AbstractUser):
     genre = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    # Account type date tracking (when user became talent/agency)
+    talent_date = models.DateTimeField(null=True, blank=True)  
+    agency_date = models.DateTimeField(null=True, blank=True)  
+
+    # Suspension fields
+    is_suspended = models.BooleanField(default=False)
+    suspended_date = models.DateTimeField(null=True, blank=True)
+    suspension_note = models.TextField(blank=True, null=True)
+
+    # Referral tracking
+    referred_by = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='referrals_made'
+    )
     
     class Meta:
         db_table = 'users'
@@ -56,6 +75,68 @@ class User(AbstractUser):
     
     def __str__(self):
         return self.username
+
+    def generate_private_folder_invite_code(self):
+        """Generate a unique invite code for private folder access"""
+        import secrets
+        self.private_folder_invite_code = secrets.token_urlsafe(16)
+        self.save(update_fields=['private_folder_invite_code'])
+        return self.private_folder_invite_code
+
+
+class PrivateFolderAccess(models.Model):
+    """Tracks which users have been granted access to a user's private folder"""
+    owner = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='private_folder_access_granted'
+    )
+    granted_to = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='private_folder_access_received'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'private_folder_access'
+        unique_together = ['owner', 'granted_to']
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.granted_to.username} has access to {self.owner.username}'s private folder"
+
+
+class PrivateFolderAccessRequest(models.Model):
+    """Tracks access requests from users wanting to view someone's private folder"""
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('denied', 'Denied'),
+    ]
+
+    owner = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='private_folder_access_requests_received'
+    )
+    requester = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='private_folder_access_requests_sent'
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    message = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'private_folder_access_requests'
+        unique_together = ['owner', 'requester']
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.requester.username} requested access to {self.owner.username}'s private folder ({self.status})"
 
 
 class Conversation(models.Model):
@@ -127,23 +208,62 @@ class Message(models.Model):
         return f"Message from {self.sender.username} at {self.created_at}"
 
 
+class Subfolder(models.Model):
+    """Subfolder within a user's public or private section"""
+    PRIVACY_TYPE_CHOICES = [
+        ('public', 'Public'),      # Subfolder in public section
+        ('private', 'Private'),    # Subfolder in private section
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='subfolders')
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    privacy_type = models.CharField(max_length=10, choices=PRIVACY_TYPE_CHOICES, default='public')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'subfolders'
+        ordering = ['-created_at']
+        unique_together = ['user', 'name', 'privacy_type']
+
+    def __str__(self):
+        return f"Subfolder '{self.name}' ({self.privacy_type}) by {self.user.username}"
+
+    def can_view(self, viewing_user):
+        """Check if a user can view this subfolder and its contents"""
+        if self.privacy_type == 'public':
+            return True
+        # Private subfolder
+        if not viewing_user:
+            return False
+        if viewing_user == self.user:
+            return True
+        # Check if user has been granted access
+        return SubfolderAccessPermission.objects.filter(subfolder=self, granted_to=viewing_user).exists()
+
+
 class Video(models.Model):
     """Video uploaded by a user"""
     PRIVACY_CHOICES = [
-        ('public', 'Public'),      # Visible to everyone
-        ('private', 'Private'),    # Only visible to owner and granted users
-        ('hidden', 'Hidden'),      # Only visible to owner
+        ('public', 'Public'),      # In public folder
+        ('private', 'Private'),    # In private folder
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='videos')
+    privacy = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')
+    subfolder = models.ForeignKey(Subfolder, on_delete=models.SET_NULL, null=True, blank=True, related_name='videos')
     video_url = models.URLField()
     title = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
-    privacy = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')
     created_at = models.DateTimeField(auto_now_add=True)
-    duration = models.FloatField(null=True, blank=True)  # seconds
+    duration = models.FloatField(null=True, blank=True)
     width = models.IntegerField(null=True, blank=True)
     height = models.IntegerField(null=True, blank=True)
+
+    is_suspended = models.BooleanField(default=False)
+    suspended_at = models.DateTimeField(null=True, blank=True)
+    suspension_reason = models.TextField(blank=True, null=True)
 
     class Meta:
         db_table = 'videos'
@@ -152,28 +272,35 @@ class Video(models.Model):
     def __str__(self):
         return f"Video by {self.user.username} at {self.created_at}"
 
-    def can_view(self, user):
+    def can_view(self, viewing_user):
         """Check if a user can view this video"""
+        if self.subfolder:
+            return self.subfolder.can_view(viewing_user)
         if self.privacy == 'public':
             return True
-        if self.privacy == 'hidden':
-            return user and user == self.user
-        if self.privacy == 'private':
-            if not user:
-                return False
-            if user == self.user:
-                return True
-            # Check if user has been granted access
-            return VideoAccessPermission.objects.filter(video=self, granted_to=user).exists()
-        return False
+        if not viewing_user:
+            return False
+        return viewing_user == self.user
 
 
 class PhotoPost(models.Model):
-    """A photo-based post that can contain up to 5 images."""
+    """A photo-based post that can contain up to 5 images"""
+    PRIVACY_CHOICES = [
+        ('public', 'Public'),
+        ('private', 'Private'),
+    ]
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_posts')
+    privacy = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')
+    subfolder = models.ForeignKey(Subfolder, on_delete=models.SET_NULL, null=True, blank=True, related_name='photo_posts')
     title = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # Post suspension fields
+    is_suspended = models.BooleanField(default=False)
+    suspended_at = models.DateTimeField(null=True, blank=True)
+    suspension_reason = models.TextField(blank=True, null=True)
 
     class Meta:
         db_table = 'photo_posts'
@@ -181,6 +308,16 @@ class PhotoPost(models.Model):
 
     def __str__(self):
         return f"PhotoPost by {self.user.username} at {self.created_at}"
+
+    def can_view(self, viewing_user):
+        """Check if a user can view this post"""
+        if self.subfolder:
+            return self.subfolder.can_view(viewing_user)
+        if self.privacy == 'public':
+            return True
+        if not viewing_user:
+            return False
+        return viewing_user == self.user
 
 
 class Photo(models.Model):
@@ -203,14 +340,15 @@ class Photo(models.Model):
 
 
 class PostReport(models.Model):
-    """Report submitted by a user against a video post"""
+    """Report submitted by a user against a video or photo post"""
     STATUS_CHOICES = [
         ('pending', 'Pending Review'),
         ('reviewed', 'Reviewed'),
         ('resolved', 'Resolved'),
+        ('suspended', 'Suspended'),
         ('dismissed', 'Dismissed'),
     ]
-    
+
     REASON_CHOICES = [
         ('spam', 'Spam or misleading'),
         ('harassment', 'Harassment or bullying'),
@@ -219,7 +357,7 @@ class PostReport(models.Model):
         ('copyright', 'Copyright violation'),
         ('other', 'Other'),
     ]
-    
+
     reporter = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
@@ -228,7 +366,16 @@ class PostReport(models.Model):
     video = models.ForeignKey(
         Video,
         on_delete=models.CASCADE,
-        related_name='reports'
+        related_name='reports',
+        null=True,
+        blank=True
+    )
+    photo_post = models.ForeignKey(
+        PhotoPost,
+        on_delete=models.CASCADE,
+        related_name='reports',
+        null=True,
+        blank=True
     )
     reason = models.CharField(max_length=50, choices=REASON_CHOICES)
     note = models.TextField(blank=True, null=True)
@@ -239,73 +386,77 @@ class PostReport(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         db_table = 'post_reports'
         ordering = ['-created_at']
-    
+
     def __str__(self):
-        return f"Report by {self.reporter.username} on video {self.video.id}"
+        if self.video:
+            return f"Report by {self.reporter.username} on video {self.video.id}"
+        elif self.photo_post:
+            return f"Report by {self.reporter.username} on photo post {self.photo_post.id}"
+        return f"Report by {self.reporter.username}"
 
 
-class VideoAccessPermission(models.Model):
-    """Tracks which users have been granted access to private videos"""
-    video = models.ForeignKey(
-        Video,
+class SubfolderAccessPermission(models.Model):
+    """Tracks which users have been granted access to private subfolders"""
+    subfolder = models.ForeignKey(
+        Subfolder,
         on_delete=models.CASCADE,
         related_name='access_permissions'
     )
     granted_to = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
-        related_name='video_access_granted'
+        related_name='subfolder_access_granted'
     )
     granted_by = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
-        related_name='video_access_given'
+        related_name='subfolder_access_given'
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = 'video_access_permissions'
-        unique_together = ['video', 'granted_to']
+        db_table = 'subfolder_access_permissions'
+        unique_together = ['subfolder', 'granted_to']
         ordering = ['-created_at']
 
     def __str__(self):
-        return f"{self.granted_to.username} has access to video {self.video.id}"
+        return f"{self.granted_to.username} has access to subfolder {self.subfolder.name}"
 
 
-class VideoAccessRequest(models.Model):
-    """Tracks access requests from users wanting to view private videos"""
+class SubfolderAccessRequest(models.Model):
+    """Tracks access requests from users wanting to view private subfolders"""
     STATUS_CHOICES = [
         ('pending', 'Pending'),
         ('approved', 'Approved'),
         ('denied', 'Denied'),
     ]
 
-    video = models.ForeignKey(
-        Video,
+    subfolder = models.ForeignKey(
+        Subfolder,
         on_delete=models.CASCADE,
         related_name='access_requests'
     )
     requester = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
-        related_name='video_access_requests'
+        related_name='subfolder_access_requests'
     )
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
-    message = models.TextField(blank=True, null=True)  # Optional message from requester
+    message = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        db_table = 'video_access_requests'
-        unique_together = ['video', 'requester']
+        db_table = 'subfolder_access_requests'
+        unique_together = ['subfolder', 'requester']
         ordering = ['-created_at']
 
     def __str__(self):
-        return f"{self.requester.username} requested access to video {self.video.id} ({self.status})"
+        return f"{self.requester.username} requested access to subfolder {self.subfolder.name} ({self.status})"
 
 
 class FavoriteVideo(models.Model):
@@ -462,12 +613,10 @@ class MessageReport(models.Model):
     ]
 
     REASON_CHOICES = [
-        ('spam', 'Spam or misleading'),
-        ('harassment', 'Harassment or bullying'),
-        ('inappropriate', 'Inappropriate content'),
-        ('violence', 'Violence or dangerous acts'),
-        ('hate_speech', 'Hate speech'),
-        ('other', 'Other'),
+        ('inappropriate', 'Inappropriate Message'),
+        ('bullying', 'Bullying and Harassment'),
+        ('fraudulent', 'Fraudulent Activity'),
+        ('impersonation', 'Impersonation'),
     ]
 
     reporter = models.ForeignKey(
@@ -517,4 +666,139 @@ class MessageReport(models.Model):
 
     def __str__(self):
         return f"Message report by {self.reporter.username} against {self.reported_user.username}"
+
+
+class Collab(models.Model):
+    """Collaboration between users"""
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('active', 'Active'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    creator = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='collabs_created'
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'collabs'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Collab: {self.title} by {self.creator.username}"
+
+
+class CollabParticipant(models.Model):
+    """Participant in a collaboration"""
+    ROLE_CHOICES = [
+        ('creator', 'Creator'),
+        ('participant', 'Participant'),
+    ]
+
+    collab = models.ForeignKey(
+        Collab,
+        on_delete=models.CASCADE,
+        related_name='participants'
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='collab_participations'
+    )
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='participant')
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'collab_participants'
+        unique_together = ['collab', 'user']
+        ordering = ['joined_at']
+
+    def __str__(self):
+        return f"{self.user.username} in collab {self.collab.title}"
+
+
+class Notification(models.Model):
+    """In-app notifications for users"""
+    NOTIFICATION_TYPES = [
+        ('profile_access_request', 'Profile Access Request'),
+        ('folder_access_request', 'Folder Access Request'),
+        ('group_invite', 'Group Invite'),
+        ('group_join_request', 'Group Join Request'),
+        ('agency_talent_linked', 'Agency Talent Linked'),
+        ('referral_added', 'Referral Added'),
+        ('post_suspended', 'Post Suspended'),
+        ('admin_new_talent', 'New Talent Signup'),
+        ('admin_new_agency', 'New Agency Signup'),
+        ('admin_post_report', 'New Post Report'),
+        ('admin_message_report', 'New Message Report'),
+    ]
+
+    recipient = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='notifications'
+    )
+    notification_type = models.CharField(max_length=50, choices=NOTIFICATION_TYPES)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='notifications_sent'
+    )
+    message = models.TextField()
+    # Store related object info for navigation
+    related_object_type = models.CharField(max_length=50, null=True, blank=True)
+    related_object_id = models.IntegerField(null=True, blank=True)
+    extra_data = models.JSONField(null=True, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'notifications'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Notification for {self.recipient.username}: {self.notification_type}"
+
+    @classmethod
+    def create_notification(cls, recipient, notification_type, message, actor=None,
+                           related_object_type=None, related_object_id=None, extra_data=None):
+        """Helper method to create notifications"""
+        return cls.objects.create(
+            recipient=recipient,
+            notification_type=notification_type,
+            message=message,
+            actor=actor,
+            related_object_type=related_object_type,
+            related_object_id=related_object_id,
+            extra_data=extra_data
+        )
+
+    @classmethod
+    def notify_admins(cls, notification_type, message, actor=None,
+                     related_object_type=None, related_object_id=None, extra_data=None):
+        """Helper method to create notifications for all admin users"""
+        admins = User.objects.filter(account_type='admin')
+        notifications = []
+        for admin in admins:
+            notifications.append(cls.objects.create(
+                recipient=admin,
+                notification_type=notification_type,
+                message=message,
+                actor=actor,
+                related_object_type=related_object_type,
+                related_object_id=related_object_id,
+                extra_data=extra_data
+            ))
+        return notifications
 

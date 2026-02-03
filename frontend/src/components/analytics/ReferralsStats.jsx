@@ -23,19 +23,19 @@ export default function ReferralsStats({ referralStats, onBack }) {
                         <StatCard
                             icon={FiUsers}
                             label="No of User Referrals"
-                            value={referralStats.userReferrals}
+                            value={referralStats.user_referrals || 0}
                             color="blue"
                         />
                         <StatCard
                             icon={FiUser}
                             label="No of Talent Referrals"
-                            value={referralStats.talentReferrals}
+                            value={referralStats.talent_referrals || 0}
                             color="purple"
                         />
                         <StatCard
                             icon={FiBriefcase}
                             label="No of Agency Referrals"
-                            value={referralStats.agencyReferrals}
+                            value={referralStats.agency_referrals || 0}
                             color="orange"
                         />
                     </div>

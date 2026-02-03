@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiPlay, FiStar } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
 import { usersAPI, talentFavoritesAPI } from "../services/api";
 import "../styles/UserProfile.css";
@@ -11,6 +11,8 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
     const [error, setError] = useState(null);
     const [isFavorited, setIsFavorited] = useState(false);
     const [favoriteLoading, setFavoriteLoading] = useState(false);
+    const [selectedPost, setSelectedPost] = useState(null);
+    const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
 
     useEffect(() => {
         const fetchProfile = async () => {
@@ -66,6 +68,33 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
         }
         return num;
     };
+
+    const openPost = (post, type) => {
+        setSelectedPost({ ...post, type });
+        setCurrentPhotoIndex(0);
+    };
+
+    const closePostModal = () => {
+        setSelectedPost(null);
+        setCurrentPhotoIndex(0);
+    };
+
+    const nextPhoto = () => {
+        if (selectedPost?.images && currentPhotoIndex < selectedPost.images.length - 1) {
+            setCurrentPhotoIndex(prev => prev + 1);
+        }
+    };
+
+    const prevPhoto = () => {
+        if (currentPhotoIndex > 0) {
+            setCurrentPhotoIndex(prev => prev - 1);
+        }
+    };
+
+    const allPosts = [
+        ...(profile?.videos || []).map(v => ({ ...v, type: 'video' })),
+        ...(profile?.photo_posts || []).map(p => ({ ...p, type: 'photo' }))
+    ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
     if (loading) {
         return (
@@ -183,20 +212,41 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             </button>
                         </div>
 
-                        {profile.videos && profile.videos.length > 0 ? (
+                        {allPosts.length > 0 ? (
                             <div className="content-grid">
-                                {profile.videos.map((video) => (
-                                    <div key={video.id} className="content-item">
-                                        <video
-                                            src={video.stream_url || video.video_url}
-                                            muted
-                                            loop
-                                            className="content-thumbnail"
-                                        />
-                                        <div className="content-overlay">
-                                            <FiPlay size={24} />
-                                        </div>
-                                    </div>
+                                {allPosts.map((post) => (
+                                    <button
+                                        key={`${post.type}-${post.id}`}
+                                        type="button"
+                                        className="content-item content-item--button"
+                                        onClick={() => openPost(post, post.type)}
+                                        aria-label="View post"
+                                    >
+                                        {post.type === 'video' ? (
+                                            <>
+                                                <video
+                                                    src={post.stream_url || post.video_url}
+                                                    muted
+                                                    loop
+                                                    className="content-thumbnail"
+                                                />
+                                                <div className="content-overlay">
+                                                    <FiPlay size={24} />
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <img
+                                                    src={post.images?.[0]?.image_url}
+                                                    alt={post.title || 'Photo post'}
+                                                    className="content-thumbnail"
+                                                />
+                                                <div className="content-overlay">
+                                                    <FiImage size={24} />
+                                                </div>
+                                            </>
+                                        )}
+                                    </button>
                                 ))}
                             </div>
                         ) : (
@@ -206,6 +256,70 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                         )}
                     </div>
                 </div>
+
+                {/* Post View Modal */}
+                {selectedPost && (
+                    <div className="profileModalOverlay" onClick={closePostModal}>
+                        <div className="profileModal" onClick={(e) => e.stopPropagation()}>
+                            <div className="profileModalHeader">
+                                <button
+                                    type="button"
+                                    className="profileModalClose"
+                                    onClick={closePostModal}
+                                    aria-label="Close"
+                                >
+                                    <FiX size={20} />
+                                </button>
+                            </div>
+
+                            {selectedPost.type === 'video' ? (
+                                <video
+                                    className="profileModalVideo"
+                                    src={selectedPost.stream_url || selectedPost.video_url}
+                                    controls
+                                    autoPlay
+                                    playsInline
+                                />
+                            ) : (
+                                <div className="profileModalPhotoContainer">
+                                    <img
+                                        className="profileModalPhoto"
+                                        src={selectedPost.images?.[currentPhotoIndex]?.image_url}
+                                        alt={selectedPost.title || 'Photo'}
+                                    />
+                                    {selectedPost.images?.length > 1 && (
+                                        <>
+                                            <div className="photoNavigation">
+                                                <button
+                                                    className="photoNavBtn"
+                                                    onClick={prevPhoto}
+                                                    disabled={currentPhotoIndex === 0}
+                                                >
+                                                    ‹
+                                                </button>
+                                                <span className="photoCounter">
+                                                    {currentPhotoIndex + 1} / {selectedPost.images.length}
+                                                </span>
+                                                <button
+                                                    className="photoNavBtn"
+                                                    onClick={nextPhoto}
+                                                    disabled={currentPhotoIndex === selectedPost.images.length - 1}
+                                                >
+                                                    ›
+                                                </button>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="videoInfoPanel">
+                                <h3 className="videoInfoTitle">{selectedPost.title || "Untitled"}</h3>
+                                <p className="postOwner">@{profile.username}</p>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <BottomNav onNavigate={onNavigate} />
             </div>
