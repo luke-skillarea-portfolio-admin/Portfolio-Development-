@@ -20,6 +20,7 @@ import UserProfile from "../pages/UserProfile";
 import MainProfile from "../pages/MainProfile";
 import Notifications from "../pages/Notifications";
 import PrivateFolderJoin from "../pages/PrivateFolderJoin";
+import PrehomeLogo from "../assets/preHome.png";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
@@ -110,9 +111,14 @@ function AppContent() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: '18px',
-                color: '#666'
+                background: '#2c2c2c',
+                maxWidth: '390px',
             }}>
-                Loading...
+                <img 
+                src={PrehomeLogo}
+                className="prehome-logo" 
+                style={{ width: '390px', height: 'auto'}}
+                />
             </div>
         );
     }

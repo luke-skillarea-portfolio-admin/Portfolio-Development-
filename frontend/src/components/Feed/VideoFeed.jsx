@@ -524,7 +524,10 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                   : fullText.substring(0, LIMIT) + "...";
 
                 return (
-                  <div className="feedDesc">
+                  <div 
+                    key={post.id}
+                    className={`feedDesc ${isExpanded ? "vignette-active" : ""}`}
+                    >
                     {textDisplay}
                     {descLength > LIMIT && (
                       <button
