@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiEyeOff, FiCheck, FiLoader } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader } from "react-icons/fi";
 import { videosAPI, postsAPI } from "../services/api";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
@@ -292,14 +292,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                 <FiLock size={18} />
                                                 <span>Private</span>
                                             </button>
-                                            <button
-                                                type="button"
-                                                className={`privacyOption ${editPrivacy === 'hidden' ? 'active' : ''}`}
-                                                onClick={() => setEditPrivacy('hidden')}
-                                            >
-                                                <FiEyeOff size={18} />
-                                                <span>Hidden</span>
-                                            </button>
                                         </div>
                                     </div>
 
@@ -335,7 +327,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                     <div className="videoInfoPrivacy">
                                         {selectedVideo.privacy === 'public' && <><FiGlobe size={14} /> <span>Public</span></>}
                                         {selectedVideo.privacy === 'private' && <><FiLock size={14} /> <span>Private</span></>}
-                                        {selectedVideo.privacy === 'hidden' && <><FiEyeOff size={14} /> <span>Hidden</span></>}
                                     </div>
                                 </div>
                             )}

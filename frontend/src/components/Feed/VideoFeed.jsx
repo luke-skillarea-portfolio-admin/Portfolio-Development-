@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI } from '../../services/api';
-import { Volume2, VolumeX, Flag, X, Share, Star, Download, Check, Link, Trash2 } from 'lucide-react';
+import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI, adminPostsAPI } from '../../services/api';
+import { Volume2, VolumeX, Flag, X, Share, Star, Download, Check, Link, Trash2, AlertOctagon } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
 import { useAuth } from '../../hooks/useAuth';
@@ -48,6 +48,11 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
   // Action feedback state
   const [actionFeedback, setActionFeedback] = useState(null); // { type: 'favorite' | 'share' | 'download', message: string }
+
+  // Admin suspend state
+  const [showSuspendModal, setShowSuspendModal] = useState(false);
+  const [suspendReason, setSuspendReason] = useState('');
+  const [isSuspending, setIsSuspending] = useState(false);
 
   const pageRefs = useRef([]);
   const videoRefs = useRef([]);
@@ -259,8 +264,10 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
     setIsSubmitting(true);
     try {
+      const postType = selectedPost.type === 'video' ? 'video' : 'photo';
       await postReportsAPI.submitReport(
         selectedPost.id,
+        postType,
         selectedReason,
         reportNote || null
       );
@@ -379,6 +386,38 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     }
   };
 
+  // Admin suspend functions
+  const openSuspendModal = () => {
+    setShowSuspendModal(true);
+    setSuspendReason('');
+    setShowOptionsModal(false);
+  };
+
+  const closeSuspendModal = () => {
+    setShowSuspendModal(false);
+    setSuspendReason('');
+  };
+
+  const handleSuspendPost = async () => {
+    if (!selectedPost) return;
+    setIsSuspending(true);
+    try {
+      const postType = selectedPost.type === 'video' ? 'video' : 'photo';
+      await adminPostsAPI.suspendPost(postType, selectedPost.id, suspendReason);
+      closeSuspendModal();
+      showFeedback('favorite', 'Post suspended. User notified.');
+      // Remove from feed view (it's still in DB but suspended)
+      setPosts((prev) => prev.filter((p) => !(p.type === selectedPost.type && p.id === selectedPost.id)));
+    } catch (err) {
+      console.error('Failed to suspend post:', err);
+      alert(err.message || 'Failed to suspend post');
+    } finally {
+      setIsSuspending(false);
+    }
+  };
+
+  const isAdmin = user?.account_type === 'admin';
+
   useEffect(() => {
     return () => {
       if (indicatorTimerRef.current) {
@@ -475,43 +514,33 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
               </div>
 
               {/* Description with Read More / Show Less functionality */}
-              {posts.map((post) => {
-                // Get the length variable (Safety check included)
+              {(() => {
                 const fullText = post.description || "";
                 const descLength = fullText.length;
-                
-                // Character limit
                 const LIMIT = 60;
-
-                // Check if this SPECIFIC post is currently in our "Open" list
                 const isExpanded = expandedPosts.includes(post.id);
-
-                // Decide what text to show based on the variables
-                // If it's expanded OR it's short, show everything. Otherwise, chop it.
                 const textDisplay = (isExpanded || descLength <= LIMIT)
                   ? fullText
                   : fullText.substring(0, LIMIT) + "...";
 
                 return (
-                  <div key={post.id} className="feedDesc">
-                    
-                    {/* Display the text we calculated */}
+                  <div className="feedDesc">
                     {textDisplay}
-
-                    {/* Only show the button if the text is actually long */}
                     {descLength > LIMIT && (
-                      <button 
+                      <button
                         className="readMoreBtn"
                         type="button"
-                        onClick={() => togglePost(post.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePost(post.id);
+                        }}
                       >
                         {isExpanded ? "Show Less" : "Read More"}
                       </button>
                     )}
-
                   </div>
                 );
-              })}
+              })()}
 
             </div>
           </div>
@@ -557,10 +586,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 <Download size={20} />
                 <span>Download</span>
               </button>
-              <button className="video-option-btn report-option" onClick={() => {
-                if (selectedPost?.type !== 'video') return alert('Reporting currently available for videos');
-                openReportModal();
-              }}>
+              <button className="video-option-btn report-option" onClick={openReportModal}>
                 <Flag size={20} />
                 <span>Report Post</span>
               </button>
@@ -568,6 +594,12 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 <button className="video-option-btn report-option" onClick={handleDeletePost}>
                   <Trash2 size={20} />
                   <span>Delete Post</span>
+                </button>
+              )}
+              {isAdmin && (
+                <button className="video-option-btn report-option" onClick={openSuspendModal}>
+                  <AlertOctagon size={20} />
+                  <span>Suspend Post</span>
                 </button>
               )}
             </div>
@@ -647,6 +679,57 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Admin Suspend Modal */}
+      {showSuspendModal && selectedPost && (
+        <div className="video-modal-overlay" onClick={closeSuspendModal}>
+          <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="report-modal-header">
+              <h2>Suspend Post</h2>
+              <button className="modal-close-x" onClick={closeSuspendModal}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="report-modal-body">
+              <div className="report-video-info" style={{ marginBottom: '16px' }}>
+                <span>Post by @{selectedPost.user_username || selectedPost.username}</span>
+                {selectedPost.title && <span> · {selectedPost.title}</span>}
+              </div>
+
+              <div className="report-note-section">
+                <label htmlFor="suspendReason">
+                  Suspension Reason
+                  <span style={{ color: 'rgba(255,255,255,0.5)', fontWeight: 'normal', marginLeft: '8px' }}>
+                    (will be sent to the user)
+                  </span>
+                </label>
+                <textarea
+                  id="suspendReason"
+                  value={suspendReason}
+                  onChange={(e) => setSuspendReason(e.target.value)}
+                  placeholder="Enter the reason for suspending this post..."
+                  rows={4}
+                />
+              </div>
+            </div>
+
+            <div className="report-modal-footer">
+              <button className="report-cancel-btn" onClick={closeSuspendModal} disabled={isSuspending}>
+                Cancel
+              </button>
+              <button
+                className="report-submit-btn"
+                onClick={handleSuspendPost}
+                disabled={isSuspending}
+                style={{ background: '#dc2626' }}
+              >
+                {isSuspending ? 'Suspending...' : 'Suspend Post'}
+              </button>
+            </div>
           </div>
         </div>
       )}

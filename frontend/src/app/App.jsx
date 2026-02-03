@@ -8,6 +8,8 @@ import Messages from "../pages/Messages";
 import Auth from "../pages/Auth";
 import AdminAuth from "../pages/AdminAuth";
 import ProfileVisibility from "../pages/ProfileVisibility";
+import FolderPage from "../pages/FolderPage";
+import SubfolderPage from "../pages/SubfolderPage";
 import FeedPreferences from "../pages/FeedPreferences";
 import Subscription from "../pages/Subscription";
 import SwitchAccount from "../pages/SwitchAccount";
@@ -17,28 +19,40 @@ import Favorites from "../pages/Favorites";
 import UserProfile from "../pages/UserProfile";
 import MainProfile from "../pages/MainProfile";
 import Notifications from "../pages/Notifications";
+import PrivateFolderJoin from "../pages/PrivateFolderJoin";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
     const [selectedProfile, setSelectedProfile] = useState(null);
-    const [userReports, setUserReports] = useState([]); 
+    const [userReports, setUserReports] = useState([]);
     const [scrollToVideoId, setScrollToVideoId] = useState(null);
     const [groupInviteCode, setGroupInviteCode] = useState(null);
+    const [selectedFolderType, setSelectedFolderType] = useState(null);
+    const [selectedSubfolder, setSelectedSubfolder] = useState(null);
+    const [privateFolderInviteCode, setPrivateFolderInviteCode] = useState(null);
     const { user, loading } = useAuth();
 
-    // Check URL for group invite links on mount
+    // Check URL for group invite links and private folder invite links on mount
     useEffect(() => {
         const checkInviteLink = () => {
             const path = window.location.pathname;
-            // Match /group/join/INVITE_CODE
-            const match = path.match(/^\/group\/join\/([^/]+)$/);
-            if (match) {
-                const inviteCode = match[1];
+
+            const groupMatch = path.match(/^\/group\/join\/([^/]+)$/);
+            const privateFolderMatch = path.match(/^\/private-folder\/join\/([^/]+)$/);
+
+            if (groupMatch) {
+                const inviteCode = groupMatch[1];
                 setGroupInviteCode(inviteCode);
                 // Store in localStorage so it persists through login
                 localStorage.setItem('pendingGroupInvite', inviteCode);
                 setCurrentPage("messages");
                 // Clean URL without reloading
+                window.history.replaceState({}, '', '/');
+            } else if (privateFolderMatch) {
+                const inviteCode = privateFolderMatch[1];
+                setPrivateFolderInviteCode(inviteCode);
+                localStorage.setItem('pendingPrivateFolderInvite', inviteCode);
+                setCurrentPage("privateFolderJoin");
                 window.history.replaceState({}, '', '/');
             } else if (path === '/admin') {
                 // Show admin login page or admin analytics depending on auth
@@ -48,12 +62,17 @@ function AppContent() {
                     setCurrentPage('adminLogin');
                 }
             } else {
-                // Check if there's a pending invite from before login
-                const pendingInvite = localStorage.getItem('pendingGroupInvite');
-                if (pendingInvite && user) {
-                    setGroupInviteCode(pendingInvite);
+                const pendingGroupInvite = localStorage.getItem('pendingGroupInvite');
+                const pendingPrivateFolderInvite = localStorage.getItem('pendingPrivateFolderInvite');
+
+                if (pendingGroupInvite && user) {
+                    setGroupInviteCode(pendingGroupInvite);
                     localStorage.removeItem('pendingGroupInvite');
                     setCurrentPage("messages");
+                } else if (pendingPrivateFolderInvite && user) {
+                    setPrivateFolderInviteCode(pendingPrivateFolderInvite);
+                    localStorage.removeItem('pendingPrivateFolderInvite');
+                    setCurrentPage("privateFolderJoin");
                 }
             }
         };
@@ -62,10 +81,10 @@ function AppContent() {
 
     // Reset to feed page when user logs in
     useEffect(() => {
-        if (user && !loading && !groupInviteCode) {
+        if (user && !loading && !groupInviteCode && !privateFolderInviteCode) {
             setCurrentPage("feed");
         }
-    }, [user, loading, groupInviteCode]);
+    }, [user, loading, groupInviteCode, privateFolderInviteCode]);
 
     // Guard admin-only page
     useEffect(() => {
@@ -150,6 +169,19 @@ function AppContent() {
         setCurrentPage("messages");
     };
 
+    // Handle folder navigation (public/private)
+    const handleNavigateToFolder = (folderType) => {
+        setSelectedFolderType(folderType);
+        setCurrentPage("folderPage");
+    };
+
+    // Handle subfolder navigation
+    const handleNavigateToSubfolder = (subfolder, folderType) => {
+        setSelectedSubfolder(subfolder);
+        setSelectedFolderType(folderType);
+        setCurrentPage("subfolderPage");
+    };
+
     // Show auth page if not logged in
     if (currentPage === "auth") {
         return <Auth onNavigate={() => setCurrentPage("feed")} />;
@@ -175,6 +207,7 @@ function AppContent() {
             <Notifications
                 onNavigate={handleNavigation}
                 onBack={() => setCurrentPage("feed")}
+                currentUser={user}
             />
         );
     }
@@ -215,7 +248,13 @@ function AppContent() {
                 onProfileClick={handleProfileClick}
             />;
         }
-        return <AdminAnalytics onNavigateToSettings={() => setCurrentPage("settings")} />;
+        return <AdminAnalytics
+            onNavigateToSettings={() => setCurrentPage("settings")}
+            onViewVideo={(videoId) => {
+                setScrollToVideoId(videoId);
+                setCurrentPage("feed");
+            }}
+        />;
     }
 
     if (currentPage === "settings") {
@@ -233,8 +272,8 @@ function AppContent() {
 
     if (currentPage === "messages") {
         return (
-            <Messages 
-                onNavigateToFeed={() => setCurrentPage("feed")} 
+            <Messages
+                onNavigateToFeed={() => setCurrentPage("feed")}
                 onNavigate={handleNavigation}
                 inviteCode={groupInviteCode}
                 onClearInviteCode={() => {
@@ -245,8 +284,58 @@ function AppContent() {
         );
     }
 
+    if (currentPage === "privateFolderJoin") {
+        if (!user) {
+            if (privateFolderInviteCode) {
+                localStorage.setItem('pendingPrivateFolderInvite', privateFolderInviteCode);
+            }
+            return <Auth onNavigate={() => setCurrentPage("feed")} />;
+        }
+        return (
+            <PrivateFolderJoin
+                inviteCode={privateFolderInviteCode}
+                onBack={() => setCurrentPage("feed")}
+                onClearInviteCode={() => {
+                    setPrivateFolderInviteCode(null);
+                    localStorage.removeItem('pendingPrivateFolderInvite');
+                }}
+            />
+        );
+    }
+
     if (currentPage === "profileVisibility") {
-        return <ProfileVisibility onNavigateToMainProfile={() => setCurrentPage("mainProfile")} onNavigate={handleNavigation} />;
+        return (
+            <ProfileVisibility
+                onNavigateToMainProfile={() => setCurrentPage("mainProfile")}
+                onNavigate={handleNavigation}
+                onNavigateToFolder={handleNavigateToFolder}
+            />
+        );
+    }
+
+    if (currentPage === "folderPage") {
+        return (
+            <FolderPage
+                folderType={selectedFolderType}
+                onNavigate={handleNavigation}
+                onBack={() => setCurrentPage("profileVisibility")}
+                onNavigateToSubfolder={(subfolder) => handleNavigateToSubfolder(subfolder, selectedFolderType)}
+            />
+        );
+    }
+
+    if (currentPage === "subfolderPage") {
+        return (
+            <SubfolderPage
+                subfolder={selectedSubfolder}
+                folderType={selectedFolderType}
+                onNavigate={handleNavigation}
+                onBack={() => {
+                    setSelectedSubfolder(null);
+                    setCurrentPage("folderPage");
+                }}
+            />
+        );
     }
 
     if (currentPage === "feedPreferences") {

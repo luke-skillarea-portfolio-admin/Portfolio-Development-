@@ -278,73 +278,149 @@ export const videosAPI = {
     return true;
   },
 
-  // Video privacy management
-  getMyVideosByPrivacy: async () => {
-    return apiRequest('/auth/videos/by-privacy/');
-  },
-
-  updateVideoPrivacy: async (videoId, privacy) => {
-    return apiRequest(`/auth/videos/${videoId}/privacy/`, {
-      method: 'PATCH',
-      body: JSON.stringify({ privacy }),
+  // Move video to different privacy section or subfolder
+  moveVideo: async (videoId, privacy, subfolderId = null) => {
+    return apiRequest(`/auth/videos/${videoId}/move/`, {
+      method: 'POST',
+      body: JSON.stringify({ privacy, subfolder_id: subfolderId }),
     });
   },
 
-  // Update video details (title, description, privacy)
-  updateVideo: async (videoId, updates) => {
-    return apiRequest(`/auth/videos/${videoId}/privacy/`, {
+  // Update video 
+  updateVideo: async (videoId, { title, privacy }) => {
+    const data = {};
+    if (title !== undefined) data.title = title;
+    if (privacy !== undefined) data.privacy = privacy;
+    return apiRequest(`/auth/videos/${videoId}/move/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+};
+
+// Content Organization API 
+export const contentAPI = {
+  getMyContent: async () => {
+    return apiRequest('/auth/content/');
+  },
+
+  // Subfolder management
+  createSubfolder: async (name, privacyType, description = '') => {
+    return apiRequest('/auth/subfolders/create/', {
+      method: 'POST',
+      body: JSON.stringify({ name, privacy_type: privacyType, description }),
+    });
+  },
+
+  getSubfolderDetail: async (subfolderId) => {
+    return apiRequest(`/auth/subfolders/${subfolderId}/`);
+  },
+
+  updateSubfolder: async (subfolderId, updates) => {
+    return apiRequest(`/auth/subfolders/${subfolderId}/update/`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
     });
   },
 
-  bulkUpdatePrivacy: async (privacy, videoIds = null) => {
-    const body = { privacy };
-    if (videoIds) body.video_ids = videoIds;
-    return apiRequest('/auth/videos/bulk-privacy/', {
-      method: 'POST',
-      body: JSON.stringify(body),
+  deleteSubfolder: async (subfolderId, deleteContents = false) => {
+    return apiRequest(`/auth/subfolders/${subfolderId}/delete/`, {
+      method: 'DELETE',
+      body: JSON.stringify({ delete_contents: deleteContents }),
     });
   },
 
-  // Video access management
-  getVideoAccessList: async (videoId) => {
-    return apiRequest(`/auth/videos/${videoId}/access/`);
-  },
-
-  grantAccess: async (videoId, userId) => {
-    return apiRequest('/auth/videos/access/grant/', {
+  // Move photo post to different privacy section or subfolder
+  movePhotoPost: async (postId, privacy, subfolderId = null) => {
+    return apiRequest(`/auth/photos/posts/${postId}/move/`, {
       method: 'POST',
-      body: JSON.stringify({ video_id: videoId, user_id: userId }),
+      body: JSON.stringify({ privacy, subfolder_id: subfolderId }),
     });
   },
 
-  revokeAccess: async (videoId, userId) => {
-    return apiRequest(`/auth/videos/${videoId}/access/${userId}/`, {
+  // Subfolder access management (for private subfolders)
+  grantSubfolderAccess: async (subfolderId, userId) => {
+    return apiRequest('/auth/subfolders/access/grant/', {
+      method: 'POST',
+      body: JSON.stringify({ subfolder_id: subfolderId, user_id: userId }),
+    });
+  },
+
+  getSubfolderAccessList: async (subfolderId) => {
+    return apiRequest(`/auth/subfolders/${subfolderId}/access/`);
+  },
+
+  revokeSubfolderAccess: async (subfolderId, userId) => {
+    return apiRequest(`/auth/subfolders/${subfolderId}/access/${userId}/`, {
       method: 'DELETE',
     });
   },
 
-  requestAccess: async (videoId, message = '') => {
-    return apiRequest('/auth/videos/access/request/', {
+  requestSubfolderAccess: async (subfolderId, message = '') => {
+    return apiRequest('/auth/subfolders/access/request/', {
       method: 'POST',
-      body: JSON.stringify({ video_id: videoId, message }),
+      body: JSON.stringify({ subfolder_id: subfolderId, message }),
     });
   },
 
   getMyAccessRequests: async () => {
-    return apiRequest('/auth/videos/access/requests/');
+    return apiRequest('/auth/subfolders/access/requests/');
   },
 
   respondToAccessRequest: async (requestId, action) => {
-    return apiRequest(`/auth/videos/access/requests/${requestId}/respond/`, {
+    return apiRequest(`/auth/subfolders/access/requests/${requestId}/respond/`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+  },
+};
+
+// Private Folder Access API 
+export const privateFolderAPI = {
+  getInviteLink: async () => {
+    return apiRequest('/auth/private-folder/invite-link/');
+  },
+
+  // Generate a new invite link
+  generateInviteLink: async () => {
+    return apiRequest('/auth/private-folder/invite-link/', {
+      method: 'POST',
+    });
+  },
+
+  requestAccess: async (inviteCode, message = '') => {
+    return apiRequest('/auth/private-folder/request-access/', {
+      method: 'POST',
+      body: JSON.stringify({ invite_code: inviteCode, message }),
+    });
+  },
+
+  getAccessRequests: async () => {
+    return apiRequest('/auth/private-folder/access-requests/');
+  },
+
+  respondToRequest: async (requestId, action) => {
+    return apiRequest(`/auth/private-folder/access-requests/${requestId}/respond/`, {
       method: 'POST',
       body: JSON.stringify({ action }),
     });
   },
 
-  checkVideoAccess: async (videoId) => {
-    return apiRequest(`/auth/videos/${videoId}/check-access/`);
+  // Get list of users who have access
+  getAccessList: async () => {
+    return apiRequest('/auth/private-folder/access-list/');
+  },
+
+  // Revoke a user's access
+  revokeAccess: async (userId) => {
+    return apiRequest(`/auth/private-folder/revoke/${userId}/`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Check if current user has access to someone's private folder
+  checkAccess: async (username) => {
+    return apiRequest(`/auth/private-folder/check-access/${username}/`);
   },
 };
 
@@ -388,21 +464,25 @@ export const postsAPI = {
 
 // Post Reports API functions
 export const postReportsAPI = {
-  // Submit a post report
-  submitReport: async (videoId, reason, note = null) => {
+  submitReport: async (postId, postType, reason, note = null) => {
+    const body = { reason, note };
+    if (postType === 'video') {
+      body.video_id = postId;
+    } else if (postType === 'photo') {
+      body.photo_post_id = postId;
+    }
     return apiRequest('/auth/post-reports/', {
       method: 'POST',
-      body: JSON.stringify({
-        video_id: videoId,
-        reason,
-        note,
-      }),
+      body: JSON.stringify(body),
     });
   },
 
   // Get all post reports (admin only)
-  getAdminReports: async () => {
-    return apiRequest('/auth/post-reports/admin/');
+  getAdminReports: async (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.reporter_type) params.append('reporter_type', filters.reporter_type);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return apiRequest(`/auth/post-reports/admin/${query}`);
   },
 
   // Update post report status (admin only)
@@ -441,8 +521,11 @@ export const messageReportsAPI = {
   },
 
   // Get all message reports (admin only)
-  getAdminReports: async () => {
-    return apiRequest('/auth/message-reports/admin/');
+  getAdminReports: async (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.reporter_type) params.append('reporter_type', filters.reporter_type);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return apiRequest(`/auth/message-reports/admin/${query}`);
   },
 
   // Update message report status (admin only)
@@ -584,6 +667,98 @@ export const groupsAPI = {
     return apiRequest(`/auth/groups/${groupId}/add-members/`, {
       method: 'POST',
       body: JSON.stringify({ user_ids: userIds }),
+    });
+  },
+};
+
+// Admin Analytics API functions
+export const adminAnalyticsAPI = {
+  getStats: async () => {
+    return apiRequest('/auth/admin/analytics/stats/');
+  },
+
+  getUsers: async () => {
+    return apiRequest('/auth/admin/analytics/users/');
+  },
+
+  getTalents: async () => {
+    return apiRequest('/auth/admin/analytics/talents/');
+  },
+
+  getAgencies: async () => {
+    return apiRequest('/auth/admin/analytics/agencies/');
+  },
+
+  getSuspendedAccounts: async (type = null) => {
+    const query = type ? `?type=${type}` : '';
+    return apiRequest(`/auth/admin/analytics/suspended/${query}`);
+  },
+
+  getNotifications: async () => {
+    return apiRequest('/auth/admin/analytics/notifications/');
+  },
+};
+
+// User Notifications API functions
+export const notificationsAPI = {
+  getNotifications: async (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.type) params.append('type', filters.type);
+    if (filters.category) params.append('category', filters.category);
+    if (filters.is_read !== undefined) params.append('is_read', filters.is_read);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return apiRequest(`/auth/notifications/${query}`);
+  },
+
+  getNotification: async (notificationId) => {
+    return apiRequest(`/auth/notifications/${notificationId}/`);
+  },
+
+  markAsRead: async (notificationId) => {
+    return apiRequest(`/auth/notifications/${notificationId}/read/`, {
+      method: 'PATCH',
+    });
+  },
+
+  markAllAsRead: async () => {
+    return apiRequest('/auth/notifications/read-all/', {
+      method: 'POST',
+    });
+  },
+
+  deleteNotification: async (notificationId) => {
+    return apiRequest(`/auth/notifications/${notificationId}/delete/`, {
+      method: 'DELETE',
+    });
+  },
+
+  clearAll: async () => {
+    return apiRequest('/auth/notifications/clear-all/', {
+      method: 'DELETE',
+    });
+  },
+};
+
+// Admin Post Suspension API
+export const adminPostsAPI = {
+  suspendPost: async (postType, postId, reason) => {
+    return apiRequest('/auth/admin/posts/suspend/', {
+      method: 'POST',
+      body: JSON.stringify({
+        post_type: postType,
+        post_id: postId,
+        reason,
+      }),
+    });
+  },
+
+  unsuspendPost: async (postType, postId) => {
+    return apiRequest('/auth/admin/posts/unsuspend/', {
+      method: 'POST',
+      body: JSON.stringify({
+        post_type: postType,
+        post_id: postId,
+      }),
     });
   },
 };

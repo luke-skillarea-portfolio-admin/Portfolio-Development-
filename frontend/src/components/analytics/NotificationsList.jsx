@@ -1,9 +1,27 @@
-import { useState } from "react";
-import { FiUserPlus, FiBriefcase, FiBell } from "react-icons/fi";
+import { useState, useEffect, useRef } from "react";
+import { FiUserPlus, FiBriefcase, FiBell, FiChevronDown } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
+
+const FILTER_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'new_talent', label: 'New Talents' },
+    { value: 'new_agency', label: 'New Agencies' },
+];
 
 export default function NotificationsList({ notifications }) {
     const [filter, setFilter] = useState("all");
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const dropdownRef = useRef(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+                setDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     const filteredNotifications = notifications.filter(notif => {
         if (filter === "all") return true;
@@ -50,15 +68,33 @@ export default function NotificationsList({ notifications }) {
         <div className="notifications-container">
             <div className="notifications-header">
                 <h2>Recent Notifications</h2>
-                <select 
-                    value={filter} 
-                    onChange={(e) => setFilter(e.target.value)}
-                    className="notifications-filter"
-                >
-                    <option value="all">All</option>
-                    <option value="new_talent">New Talents</option>
-                    <option value="new_agency">New Agencies</option>
-                </select>
+                <div className="notif-custom-dropdown" ref={dropdownRef}>
+                    <button
+                        className="notif-custom-dropdown-trigger"
+                        onClick={() => setDropdownOpen(!dropdownOpen)}
+                        type="button"
+                    >
+                        <span>{FILTER_OPTIONS.find(f => f.value === filter)?.label}</span>
+                        <FiChevronDown size={14} />
+                    </button>
+                    {dropdownOpen && (
+                        <div className="notif-custom-dropdown-menu">
+                            {FILTER_OPTIONS.map((option) => (
+                                <button
+                                    key={option.value}
+                                    className={`notif-custom-dropdown-item ${filter === option.value ? 'active' : ''}`}
+                                    onClick={() => {
+                                        setFilter(option.value);
+                                        setDropdownOpen(false);
+                                    }}
+                                    type="button"
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
             </div>
 
             <div className="notifications-list">

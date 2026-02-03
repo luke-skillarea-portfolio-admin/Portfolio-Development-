@@ -1,15 +1,95 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .models import User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent, GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport
+from .models import (
+    User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
+    GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
+    Subfolder, SubfolderAccessPermission, SubfolderAccessRequest,
+    PrivateFolderAccess, PrivateFolderAccessRequest, Notification
+)
+
+
+class SubfolderSerializer(serializers.ModelSerializer):
+    """Serializer for subfolders"""
+    user_username = serializers.CharField(source='user.username', read_only=True)
+    video_count = serializers.SerializerMethodField()
+    photo_post_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Subfolder
+        fields = ['id', 'user', 'user_username', 'name', 'description', 'privacy_type',
+                  'video_count', 'photo_post_count', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'user', 'created_at', 'updated_at']
+
+    def get_video_count(self, obj):
+        return obj.videos.count()
+
+    def get_photo_post_count(self, obj):
+        return obj.photo_posts.count()
+
+
+class SubfolderAccessPermissionSerializer(serializers.ModelSerializer):
+    """Serializer for subfolder access permissions"""
+    granted_to_username = serializers.CharField(source='granted_to.username', read_only=True)
+    granted_by_username = serializers.CharField(source='granted_by.username', read_only=True)
+    subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
+
+    class Meta:
+        model = SubfolderAccessPermission
+        fields = ['id', 'subfolder', 'subfolder_name', 'granted_to', 'granted_to_username',
+                  'granted_by', 'granted_by_username', 'created_at']
+        read_only_fields = ['id', 'granted_by', 'created_at']
+
+
+class SubfolderAccessRequestSerializer(serializers.ModelSerializer):
+    """Serializer for subfolder access requests"""
+    requester_username = serializers.CharField(source='requester.username', read_only=True)
+    subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
+    subfolder_owner = serializers.IntegerField(source='subfolder.user.id', read_only=True)
+
+    class Meta:
+        model = SubfolderAccessRequest
+        fields = ['id', 'subfolder', 'subfolder_name', 'subfolder_owner', 'requester',
+                  'requester_username', 'status', 'message', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'requester', 'created_at', 'updated_at']
+
+
+class PrivateFolderAccessSerializer(serializers.ModelSerializer):
+    """Serializer for private folder access permissions"""
+    owner_username = serializers.CharField(source='owner.username', read_only=True)
+    granted_to_username = serializers.CharField(source='granted_to.username', read_only=True)
+
+    class Meta:
+        model = PrivateFolderAccess
+        fields = ['id', 'owner', 'owner_username', 'granted_to', 'granted_to_username', 'created_at']
+        read_only_fields = ['id', 'owner', 'created_at']
+
+
+class PrivateFolderAccessRequestSerializer(serializers.ModelSerializer):
+    """Serializer for private folder access requests"""
+    owner_username = serializers.CharField(source='owner.username', read_only=True)
+    requester_username = serializers.CharField(source='requester.username', read_only=True)
+
+    class Meta:
+        model = PrivateFolderAccessRequest
+        fields = ['id', 'owner', 'owner_username', 'requester', 'requester_username',
+                  'status', 'message', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'owner', 'requester', 'created_at', 'updated_at']
+
 
 class VideoSerializer(serializers.ModelSerializer):
+    """Serializer for videos"""
     stream_url = serializers.SerializerMethodField()
     user_username = serializers.CharField(source='user.username', read_only=True)
+    subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
 
     class Meta:
         model = Video
-        fields = ['id', 'user', 'user_username', 'video_url', 'stream_url', 'title', 'description', 'privacy', 'created_at', 'duration', 'width', 'height']
-        read_only_fields = ['id', 'user', 'created_at', 'duration', 'width', 'height']
+        fields = ['id', 'user', 'user_username', 'privacy', 'subfolder', 'subfolder_name',
+                  'video_url', 'stream_url', 'title', 'description',
+                  'created_at', 'duration', 'width', 'height',
+                  'is_suspended', 'suspended_at', 'suspension_reason']
+        read_only_fields = ['id', 'user', 'created_at', 'duration', 'width', 'height',
+                           'is_suspended', 'suspended_at', 'suspension_reason']
 
     def get_stream_url(self, obj):
         request = self.context.get('request')
@@ -26,13 +106,18 @@ class PhotoSerializer(serializers.ModelSerializer):
 
 
 class PhotoPostSerializer(serializers.ModelSerializer):
+    """Serializer for photo posts"""
     user_username = serializers.CharField(source='user.username', read_only=True)
+    subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
     images = serializers.SerializerMethodField()
 
     class Meta:
         model = PhotoPost
-        fields = ['id', 'user', 'user_username', 'title', 'description', 'created_at', 'images']
-        read_only_fields = ['id', 'user', 'created_at']
+        fields = ['id', 'user', 'user_username', 'privacy', 'subfolder', 'subfolder_name',
+                  'title', 'description', 'created_at', 'images',
+                  'is_suspended', 'suspended_at', 'suspension_reason']
+        read_only_fields = ['id', 'user', 'created_at',
+                           'is_suspended', 'suspended_at', 'suspension_reason']
 
     def get_images(self, obj):
         photos = obj.photos.all().order_by('order', 'id')
@@ -49,23 +134,51 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
-    """Serializer for user profile with videos and stats"""
+    """Serializer for user profile with videos, photo posts and stats"""
     account_type_display = serializers.CharField(source='get_account_type_display', read_only=True)
     post_count = serializers.SerializerMethodField()
     videos = serializers.SerializerMethodField()
+    photo_posts = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'post_count', 'videos', 'date_joined', 'created_at']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'post_count', 'videos', 'photo_posts', 'date_joined', 'created_at']
         read_only_fields = ['id', 'date_joined', 'created_at']
 
+    def _is_owner(self, obj):
+        """Check if the request user is the profile owner"""
+        request = self.context.get('request')
+        return request and request.user.is_authenticated and request.user.id == obj.id
+
     def get_post_count(self, obj):
-        return obj.videos.count()
+        # Count posts for display
+        if self._is_owner(obj):
+            video_count = obj.videos.count()
+            photo_count = obj.photo_posts.count()
+        else:
+            video_count = obj.videos.filter(is_suspended=False, privacy='public').count()
+            photo_count = obj.photo_posts.filter(is_suspended=False, privacy='public').count()
+        return video_count + photo_count
 
     def get_videos(self, obj):
-        videos = obj.videos.all()[:20]  # Limit to 20 most recent
         request = self.context.get('request')
+        if self._is_owner(obj):
+            # Owner sees all videos 
+            videos = obj.videos.all()[:20]
+        else:
+            # Others only see public, non-suspended videos
+            videos = obj.videos.filter(is_suspended=False, privacy='public')[:20]
         return VideoSerializer(videos, many=True, context={'request': request}).data
+
+    def get_photo_posts(self, obj):
+        request = self.context.get('request')
+        if self._is_owner(obj):
+            # Owner sees all photo posts
+            photo_posts = obj.photo_posts.all()[:20]
+        else:
+            # Others only see public, non-suspended photo posts
+            photo_posts = obj.photo_posts.filter(is_suspended=False, privacy='public')[:20]
+        return PhotoPostSerializer(photo_posts, many=True, context={'request': request}).data
 
 
 class UserRegisterSerializer(serializers.ModelSerializer):
@@ -448,49 +561,113 @@ class CreateMessageSerializer(serializers.ModelSerializer):
 
 
 class PostReportSerializer(serializers.ModelSerializer):
-    """Serializer for post reports"""
+    """Serializer for post reports (videos and photo posts)"""
     reporter_username = serializers.CharField(source='reporter.username', read_only=True)
-    video_title = serializers.CharField(source='video.title', read_only=True)
-    video_owner_username = serializers.CharField(source='video.user.username', read_only=True)
     reason_display = serializers.CharField(source='get_reason_display', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
-    
+    video_title = serializers.SerializerMethodField()
+    video_owner_username = serializers.SerializerMethodField()
+    photo_post_title = serializers.SerializerMethodField()
+    photo_post_owner_username = serializers.SerializerMethodField()
+    post_type = serializers.SerializerMethodField()
+    post_title = serializers.SerializerMethodField()
+    post_owner_username = serializers.SerializerMethodField()
+
     class Meta:
         model = PostReport
         fields = [
-            'id', 'reporter', 'reporter_username', 'video', 'video_title', 'video_owner_username',
-            'reason', 'reason_display', 'note', 'status', 'status_display', 'created_at', 'updated_at'
+            'id', 'reporter', 'reporter_username',
+            'video', 'video_title', 'video_owner_username',
+            'photo_post', 'photo_post_title', 'photo_post_owner_username',
+            'post_type', 'post_title', 'post_owner_username',
+            'reason', 'reason_display', 'note', 'status', 'status_display',
+            'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'reporter', 'created_at', 'updated_at']
 
+    def get_video_title(self, obj):
+        return obj.video.title if obj.video else None
+
+    def get_video_owner_username(self, obj):
+        return obj.video.user.username if obj.video else None
+
+    def get_photo_post_title(self, obj):
+        return obj.photo_post.title if obj.photo_post else None
+
+    def get_photo_post_owner_username(self, obj):
+        return obj.photo_post.user.username if obj.photo_post else None
+
+    def get_post_type(self, obj):
+        if obj.video:
+            return 'video'
+        elif obj.photo_post:
+            return 'photo'
+        return None
+
+    def get_post_title(self, obj):
+        if obj.video:
+            return obj.video.title or f"Video #{obj.video.id}"
+        elif obj.photo_post:
+            return obj.photo_post.title or f"Photo Post #{obj.photo_post.id}"
+        return None
+
+    def get_post_owner_username(self, obj):
+        if obj.video:
+            return obj.video.user.username
+        elif obj.photo_post:
+            return obj.photo_post.user.username
+        return None
+
 
 class CreatePostReportSerializer(serializers.ModelSerializer):
-    """Serializer for creating a post report"""
-    video_id = serializers.IntegerField(write_only=True)
-    
+    """Serializer for creating a post report (video or photo post)"""
+    video_id = serializers.IntegerField(write_only=True, required=False)
+    photo_post_id = serializers.IntegerField(write_only=True, required=False)
+
     class Meta:
         model = PostReport
-        fields = ['video_id', 'reason', 'note']
-    
-    def validate_video_id(self, value):
-        """Validate that the video exists"""
-        try:
-            Video.objects.get(id=value)
-        except Video.DoesNotExist:
-            raise serializers.ValidationError("Video does not exist.")
-        return value
-    
+        fields = ['video_id', 'photo_post_id', 'reason', 'note']
+
+    def validate(self, attrs):
+        """Validate that exactly one of video_id or photo_post_id is provided"""
+        video_id = attrs.get('video_id')
+        photo_post_id = attrs.get('photo_post_id')
+
+        if not video_id and not photo_post_id:
+            raise serializers.ValidationError("Either video_id or photo_post_id is required.")
+        if video_id and photo_post_id:
+            raise serializers.ValidationError("Cannot report both video and photo post at once.")
+
+        if video_id:
+            try:
+                Video.objects.get(id=video_id)
+            except Video.DoesNotExist:
+                raise serializers.ValidationError({"video_id": "Video does not exist."})
+
+        if photo_post_id:
+            try:
+                PhotoPost.objects.get(id=photo_post_id)
+            except PhotoPost.DoesNotExist:
+                raise serializers.ValidationError({"photo_post_id": "Photo post does not exist."})
+
+        return attrs
+
     def validate_reason(self, value):
         """Validate reason is one of the allowed choices"""
         valid_reasons = [choice[0] for choice in PostReport.REASON_CHOICES]
         if value not in valid_reasons:
             raise serializers.ValidationError(f"Invalid reason. Must be one of: {valid_reasons}")
         return value
-    
+
     def create(self, validated_data):
-        video_id = validated_data.pop('video_id')
-        video = Video.objects.get(id=video_id)
-        validated_data['video'] = video
+        video_id = validated_data.pop('video_id', None)
+        photo_post_id = validated_data.pop('photo_post_id', None)
+
+        if video_id:
+            validated_data['video'] = Video.objects.get(id=video_id)
+        if photo_post_id:
+            validated_data['photo_post'] = PhotoPost.objects.get(id=photo_post_id)
+
         validated_data['reporter'] = self.context['request'].user
         return super().create(validated_data)
 
@@ -575,4 +752,43 @@ class UpdateMessageReportStatusSerializer(serializers.ModelSerializer):
         if value not in valid_statuses:
             raise serializers.ValidationError(f"Invalid status. Must be one of: {valid_statuses}")
         return value
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    """Serializer for user notifications"""
+    actor_username = serializers.CharField(source='actor.username', read_only=True)
+    actor_id = serializers.IntegerField(source='actor.id', read_only=True)
+    notification_type_display = serializers.CharField(source='get_notification_type_display', read_only=True)
+    time_ago = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Notification
+        fields = [
+            'id', 'recipient', 'notification_type', 'notification_type_display',
+            'actor', 'actor_id', 'actor_username', 'message',
+            'related_object_type', 'related_object_id', 'extra_data',
+            'is_read', 'created_at', 'read_at', 'time_ago'
+        ]
+        read_only_fields = ['id', 'recipient', 'created_at', 'read_at']
+
+    def get_time_ago(self, obj):
+        """Calculate human-readable time ago"""
+        from django.utils import timezone
+        now = timezone.now()
+        diff = now - obj.created_at
+
+        seconds = diff.total_seconds()
+        if seconds < 60:
+            return "Just now"
+        elif seconds < 3600:
+            minutes = int(seconds // 60)
+            return f"{minutes}m ago"
+        elif seconds < 86400:
+            hours = int(seconds // 3600)
+            return f"{hours}h ago"
+        elif seconds < 604800:
+            days = int(seconds // 86400)
+            return f"{days}d ago"
+        else:
+            return obj.created_at.strftime("%b %d")
 

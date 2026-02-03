@@ -4,12 +4,10 @@ import { X } from 'lucide-react';
 import '../../styles/Messages.css';
 
 const REPORT_REASONS = [
-    { value: 'spam', label: 'Spam or misleading' },
-    { value: 'harassment', label: 'Harassment or bullying' },
-    { value: 'inappropriate', label: 'Inappropriate content' },
-    { value: 'violence', label: 'Violence or dangerous acts' },
-    { value: 'hate_speech', label: 'Hate speech' },
-    { value: 'other', label: 'Other' },
+    { value: 'inappropriate', label: 'Inappropriate Message' },
+    { value: 'bullying', label: 'Bullying and Harassment' },
+    { value: 'fraudulent', label: 'Fraudulent Activity' },
+    { value: 'impersonation', label: 'Impersonation' },
 ];
 
 const LONG_PRESS_DURATION = 500;
