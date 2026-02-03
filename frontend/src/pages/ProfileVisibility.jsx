@@ -211,16 +211,16 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
                         </>
                     )}
 
-                    <hr className="footer-line" />
-                    <div className="footer-logo-container">
-                        <img 
-                        src={FooterLogo}
-                        className="footer-logo" 
-                        />
-                    </div>
-
                 </main>
 
+                <hr className="footer-line" />
+                <div className="footer-logo-container">
+                    <img 
+                    src={FooterLogo}
+                    className="footer-logo" 
+                    />
+                </div>
+                
                 <BottomNav onNavigate={onNavigate} />
             </div>
         </div>

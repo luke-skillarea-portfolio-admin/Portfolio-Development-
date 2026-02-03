@@ -61,6 +61,14 @@ export default function Support({ onNavigateToMainProfile, onNavigate }) {
                         </div>
                     </div>
                 </main>
+                <div className="app-download-section">
+                    <button className="IOS-DownloadBtn">
+                        Download IOS
+                    </button>
+                    <button className="Android-DownloadBtn">
+                        Download APK
+                    </button>
+                </div>
 
                 <hr className="footer-line" />
                 <div className="footer-logo-container">
