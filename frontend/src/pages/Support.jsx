@@ -54,12 +54,16 @@ export default function Support({ onNavigateToMainProfile, onNavigate }) {
                         </div>
                     </div>
                 <div className="app-download-section">
-                    <button className="IOS-DownloadBtn">
+                    <a className="IOS-DownloadBtn">
                         Download IOS
-                    </button>
-                    <button className="Android-DownloadBtn">
+                    </a>
+                    <a 
+                    className="Android-DownloadBtn"
+                    href="/portf4olio.apk" 
+                    download="portf4olio.apk"
+                    >
                         Download APK
-                    </button>
+                    </a>
                 </div>
             </SettingsLayout>
             <BottomNav onNavigate={onNavigate} />
