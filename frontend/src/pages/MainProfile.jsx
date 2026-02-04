@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader } from "react-icons/fi";
+import { MdHandshake } from "react-icons/md";
 import { videosAPI, postsAPI } from "../services/api";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
@@ -145,6 +146,13 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
                 {/* Profile Content */}
                 <div className="profile-content">
+                    {/* Collaboration Logo */}
+                    <div className="collab-container">
+                        <MdHandshake size={22}/>
+                        <div className="num-collabs">
+                            1.3k
+                        </div>
+                    </div>
                     {/* Avatar & Info */}
                     <div className="profile-header">
                         <div className="profile-avatar">
