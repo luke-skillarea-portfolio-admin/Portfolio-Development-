@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader } from "react-icons/fi";
-import { videosAPI, postsAPI } from "../services/api";
+import { videosAPI, postsAPI, foldersAPI } from "../services/api";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 
@@ -17,11 +17,20 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     const [selectedVideo, setSelectedVideo] = useState(null);
 
     const [isEditing, setIsEditing] = useState(false);
-    const [editTitle, setEditTitle] = useState("");
+    const [editFolderId, setEditFolderId] = useState("");
+    const [folders, setFolders] = useState([]);
     const [editPrivacy, setEditPrivacy] = useState("public");
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState("");
     const [saveSuccess, setSaveSuccess] = useState(false);
+
+    // View mode state (posts vs folders)
+    const [viewMode, setViewMode] = useState('posts'); // 'posts' or 'folders'
+    const [showCreateFolder, setShowCreateFolder] = useState(false);
+    const [newFolderName, setNewFolderName] = useState('');
+    const [selectedParentFolder, setSelectedParentFolder] = useState('');
+    const [creatingFolder, setCreatingFolder] = useState(false);
+    const [folderCreateError, setFolderCreateError] = useState('');
 
     // Sidebar state
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -47,7 +56,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
     const openEditMode = () => {
         if (selectedVideo) {
-            setEditTitle(selectedVideo.title || "");
+            setEditFolderId(selectedVideo.folder ? selectedVideo.folder.toString() : "");
             setEditPrivacy(selectedVideo.privacy || "public");
             setIsEditing(true);
             setSaveError("");
@@ -57,8 +66,73 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
     const closeEditMode = () => {
         setIsEditing(false);
+        setEditFolderId("");
         setSaveError("");
         setSaveSuccess(false);
+    };
+
+    const handleCreateFolder = async () => {
+        if (!newFolderName.trim()) {
+            setFolderCreateError('Please enter a folder name');
+            return;
+        }
+
+        setCreatingFolder(true);
+        setFolderCreateError('');
+
+        try {
+            const parentId = selectedParentFolder || null;
+            const newFolder = await foldersAPI.createFolder(newFolderName.trim(), parentId);
+            
+            // Reload folders
+            const folderData = await foldersAPI.getFolders();
+            setFolders(folderData || []);
+            
+            // Reset form
+            setNewFolderName('');
+            setSelectedParentFolder('');
+            setShowCreateFolder(false);
+        } catch (error) {
+            setFolderCreateError(error.message || 'Failed to create folder');
+        } finally {
+            setCreatingFolder(false);
+        }
+    };
+
+    const cancelCreateFolder = () => {
+        setShowCreateFolder(false);
+        setNewFolderName('');
+        setSelectedParentFolder('');
+        setFolderCreateError('');
+    };
+
+    const toggleViewMode = () => {
+        setViewMode(viewMode === 'posts' ? 'folders' : 'posts');
+    };
+
+    // Group posts by folder for folders view
+    const getPostsByFolder = () => {
+        const folderGroups = {};
+        
+        // Add videos to their folders
+        myVideos.forEach(video => {
+            const folderPath = video.folder_path || 'No folder';
+            if (!folderGroups[folderPath]) {
+                folderGroups[folderPath] = { videos: [], photos: [] };
+            }
+            folderGroups[folderPath].videos.push(video);
+        });
+        
+        // Add photos to their folders
+        myPhotos.forEach(photo => {
+            const folderPath = photo.folder_path || 'No folder';
+            if (!folderGroups[folderPath]) {
+                folderGroups[folderPath] = { videos: [], photos: [] };
+            }
+            folderGroups[folderPath].photos.push(photo);
+        });
+        
+        return folderGroups;
     };
 
     const handleSaveVideo = async () => {
@@ -70,7 +144,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
         try {
             const result = await videosAPI.updateVideo(selectedVideo.id, {
-                title: editTitle,
+                folderId: editFolderId || null,
                 privacy: editPrivacy,
             });
 
@@ -115,6 +189,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                 const posts = await postsAPI.getFeed();
                 const photos = (posts?.posts || []).filter(p => p.type === 'photo' && (p.user === user.id || p.user_username === user.username));
                 setMyPhotos(photos);
+                
+                // Load folders for editing
+                const folderData = await foldersAPI.getFolders();
+                setFolders(folderData || []);
             } catch (e) {
                 setVideosError(e?.message || "Failed to load posts");
             } finally {
@@ -166,51 +244,221 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                     {/* Content Grid */}
                     <div className="content-section">
                         <div className="content-tabs">
-                            <button className="content-tab active">
+                            <button className="content-tab active" onClick={toggleViewMode}>
                                 <FiGrid size={18} />
-                                <span>Posts</span>
+                                <span>{viewMode === 'posts' ? 'Posts' : 'Folders'}</span>
                             </button>
-                        </div>
-
-                        <div className="content-grid">
-                            {videosLoading ? (
-                                <div className="profileGridStatus">Loading posts...</div>
-                            ) : videosError ? (
-                                <div className="profileGridStatus profileGridStatus--error">{videosError}</div>
-                            ) : myVideos.length === 0 ? (
-                                <div className="profileGridStatus">No posts yet</div>
-                            ) : (
-                                <>
-                                    {myVideos.map((video) => (
-                                        <button
-                                            key={`video-${video.id}`}
-                                            type="button"
-                                            className="content-item content-item--button"
-                                            onClick={() => setSelectedVideo(video)}
-                                            aria-label="Open post"
-                                        >
-                                            <video
-                                                className="content-thumbnail"
-                                                src={video.stream_url || video.video_url}
-                                                muted
-                                                playsInline
-                                                preload="metadata"
-                                            />
-                                            <div className="content-overlay">▶</div>
-                                        </button>
-                                    ))}
-                                    {myPhotos.map((post) => (
-                                        <div key={`photo-${post.id}`} className="content-item">
-                                            <img
-                                                className="content-thumbnail"
-                                                src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
-                                                alt="photo post"
-                                            />
-                                        </div>
-                                    ))}
-                                </>
+                            {viewMode === 'folders' && (
+                                <button 
+                                    className="content-tab" 
+                                    onClick={() => setShowCreateFolder(true)}
+                                    style={{ marginLeft: '8px', fontSize: '12px' }}
+                                >
+                                    + New Folder
+                                </button>
                             )}
                         </div>
+
+                        {showCreateFolder && (
+                            <div className="create-folder-form" style={{
+                                padding: '16px',
+                                margin: '16px 0',
+                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                borderRadius: '8px',
+                                backgroundColor: 'rgba(255, 255, 255, 0.05)'
+                            }}>
+                                <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: 'rgba(255, 255, 255, 0.9)' }}>
+                                    Create New Folder
+                                </h4>
+                                <input
+                                    type="text"
+                                    placeholder="Folder name"
+                                    value={newFolderName}
+                                    onChange={(e) => setNewFolderName(e.target.value)}
+                                    style={{
+                                        width: '100%',
+                                        padding: '8px 12px',
+                                        marginBottom: '12px',
+                                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                                        borderRadius: '4px',
+                                        fontSize: '14px',
+                                        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                        color: 'rgba(255, 255, 255, 0.9)',
+                                        boxSizing: 'border-box'
+                                    }}
+                                />
+                                <select
+                                    value={selectedParentFolder}
+                                    onChange={(e) => setSelectedParentFolder(e.target.value)}
+                                    style={{
+                                        width: '100%',
+                                        padding: '8px 12px',
+                                        marginBottom: '12px',
+                                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                                        borderRadius: '4px',
+                                        fontSize: '14px',
+                                        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                        color: 'rgba(255, 255, 255, 0.9)',
+                                        boxSizing: 'border-box'
+                                    }}
+                                >
+                                    <option value="" style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>Root folder</option>
+                                    {folders.filter(f => !f.is_subfolder).map(folder => (
+                                        <option key={folder.id} value={folder.id} style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>
+                                            {folder.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                {folderCreateError && (
+                                    <div style={{ color: '#ff6b6b', fontSize: '12px', marginBottom: '12px' }}>
+                                        {folderCreateError}
+                                    </div>
+                                )}
+                                <div style={{ display: 'flex', gap: '8px' }}>
+                                    <button
+                                        onClick={handleCreateFolder}
+                                        disabled={creatingFolder}
+                                        style={{
+                                            padding: '8px 16px',
+                                            backgroundColor: '#4a9eff',
+                                            color: 'white',
+                                            border: 'none',
+                                            borderRadius: '4px',
+                                            fontSize: '12px',
+                                            cursor: creatingFolder ? 'not-allowed' : 'pointer',
+                                            opacity: creatingFolder ? 0.6 : 1
+                                        }}
+                                    >
+                                        {creatingFolder ? 'Creating...' : 'Create'}
+                                    </button>
+                                    <button
+                                        onClick={cancelCreateFolder}
+                                        style={{
+                                            padding: '8px 16px',
+                                            backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                                            color: 'rgba(255, 255, 255, 0.8)',
+                                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                                            borderRadius: '4px',
+                                            fontSize: '12px',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {viewMode === 'posts' ? (
+                            <div className="content-grid">
+                                {videosLoading ? (
+                                    <div className="profileGridStatus">Loading posts...</div>
+                                ) : videosError ? (
+                                    <div className="profileGridStatus profileGridStatus--error">{videosError}</div>
+                                ) : myVideos.length === 0 && myPhotos.length === 0 ? (
+                                    <div className="profileGridStatus">No posts yet</div>
+                                ) : (
+                                    <>
+                                        {myVideos.map((video) => (
+                                            <button
+                                                key={`video-${video.id}`}
+                                                type="button"
+                                                className="content-item content-item--button"
+                                                onClick={() => setSelectedVideo(video)}
+                                                aria-label="Open post"
+                                            >
+                                                <video
+                                                    className="content-thumbnail"
+                                                    src={video.stream_url || video.video_url}
+                                                    muted
+                                                    playsInline
+                                                    preload="metadata"
+                                                />
+                                                <div className="content-overlay">▶</div>
+                                            </button>
+                                        ))}
+                                        {myPhotos.map((post) => (
+                                            <div key={`photo-${post.id}`} className="content-item">
+                                                <img
+                                                    className="content-thumbnail"
+                                                    src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
+                                                    alt="photo post"
+                                                />
+                                            </div>
+                                        ))}
+                                    </>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="folders-view">
+                                {videosLoading ? (
+                                    <div className="profileGridStatus">Loading folders...</div>
+                                ) : (
+                                    <>
+                                        {Object.entries(getPostsByFolder()).map(([folderPath, posts]) => (
+                                            <div key={folderPath} className="folder-section" style={{
+                                                marginBottom: '24px',
+                                                padding: '16px',
+                                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                                borderRadius: '8px',
+                                                backgroundColor: 'rgba(255, 255, 255, 0.05)'
+                                            }}>
+                                                <h3 style={{
+                                                    margin: '0 0 16px 0',
+                                                    fontSize: '16px',
+                                                    fontWeight: '600',
+                                                    color: 'rgba(255, 255, 255, 0.9)'
+                                                }}>
+                                                    {folderPath}
+                                                </h3>
+                                                <div className="content-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: '8px' }}>
+                                                    {posts.videos.map((video) => (
+                                                        <button
+                                                            key={`folder-video-${video.id}`}
+                                                            type="button"
+                                                            className="content-item content-item--button"
+                                                            onClick={() => setSelectedVideo(video)}
+                                                            aria-label="Open post"
+                                                            style={{ aspectRatio: '1', height: 'auto' }}
+                                                        >
+                                                            <video
+                                                                className="content-thumbnail"
+                                                                src={video.stream_url || video.video_url}
+                                                                muted
+                                                                playsInline
+                                                                preload="metadata"
+                                                            />
+                                                            <div className="content-overlay">▶</div>
+                                                        </button>
+                                                    ))}
+                                                    {posts.photos.map((post) => (
+                                                        <div 
+                                                            key={`folder-photo-${post.id}`} 
+                                                            className="content-item"
+                                                            style={{ aspectRatio: '1', height: 'auto' }}
+                                                        >
+                                                            <img
+                                                                className="content-thumbnail"
+                                                                src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
+                                                                alt="photo post"
+                                                            />
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                {posts.videos.length === 0 && posts.photos.length === 0 && (
+                                                    <div className="profileGridStatus" style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.6)', marginTop: '16px' }}>
+                                                        No posts in this folder
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                        {Object.keys(getPostsByFolder()).length === 0 && (
+                                            <div className="profileGridStatus">No folders or posts yet</div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -262,15 +510,19 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                     )}
 
                                     <div className="videoEditField">
-                                        <label htmlFor="editTitle">Title</label>
-                                        <input
-                                            id="editTitle"
-                                            type="text"
-                                            value={editTitle}
-                                            onChange={(e) => setEditTitle(e.target.value)}
-                                            placeholder="Enter video title..."
-                                            maxLength={255}
-                                        />
+                                        <label htmlFor="editFolder">Folder</label>
+                                        <select
+                                            id="editFolder"
+                                            value={editFolderId}
+                                            onChange={(e) => setEditFolderId(e.target.value)}
+                                        >
+                                            <option value="">Select folder...</option>
+                                            {folders.filter(f => f.is_subfolder).map(folder => (
+                                                <option key={folder.id} value={folder.id}>
+                                                    {folder.full_path}
+                                                </option>
+                                            ))}
+                                        </select>
                                     </div>
 
                                     {user?.account_type !== 'agency_talent' && (
@@ -336,7 +588,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                 </div>
                             ) : (
                                 <div className="videoInfoPanel">
-                                    <h3 className="videoInfoTitle">{selectedVideo.title || "Untitled"}</h3>
+                                    <h3 className="videoInfoTitle">{selectedVideo.folder_path || "No folder"}</h3>
                                     <div className="videoInfoPrivacy">
                                         {selectedVideo.privacy === 'public' && <><FiGlobe size={14} /> <span>Public</span></>}
                                         {selectedVideo.privacy === 'private' && <><FiLock size={14} /> <span>Private</span></>}

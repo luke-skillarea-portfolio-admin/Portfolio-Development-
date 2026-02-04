@@ -4,7 +4,7 @@ from .models import (
     User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
     Subfolder, SubfolderAccessPermission, SubfolderAccessRequest,
-    PrivateFolderAccess, PrivateFolderAccessRequest, Notification
+    PrivateFolderAccess, PrivateFolderAccessRequest, Notification, PostFolder
 )
 
 
@@ -76,17 +76,32 @@ class PrivateFolderAccessRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'owner', 'requester', 'created_at', 'updated_at']
 
 
+class PostFolderSerializer(serializers.ModelSerializer):
+    """Serializer for user post folders"""
+    full_path = serializers.CharField(source='get_full_path', read_only=True)
+    is_subfolder = serializers.BooleanField(read_only=True)
+    parent_name = serializers.CharField(source='parent.name', read_only=True, allow_null=True)
+    
+    class Meta:
+        model = PostFolder
+        fields = ['id', 'name', 'parent', 'parent_name', 'full_path', 'is_subfolder', 
+                  'is_default', 'created_at']
+        read_only_fields = ['id', 'created_at', 'is_default']
+
+
 class VideoSerializer(serializers.ModelSerializer):
     """Serializer for videos"""
     stream_url = serializers.SerializerMethodField()
     user_username = serializers.CharField(source='user.username', read_only=True)
     subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
+    folder_path = serializers.CharField(source='folder.get_full_path', read_only=True)
+    folder_name = serializers.CharField(source='folder.name', read_only=True)
 
     class Meta:
         model = Video
         fields = ['id', 'user', 'user_username', 'privacy', 'subfolder', 'subfolder_name',
-                  'video_url', 'stream_url', 'title', 'description',
-                  'created_at', 'duration', 'width', 'height',
+                  'folder', 'folder_name', 'folder_path', 'video_url', 'stream_url', 
+                  'description', 'created_at', 'duration', 'width', 'height',
                   'is_suspended', 'suspended_at', 'suspension_reason']
         read_only_fields = ['id', 'user', 'created_at', 'duration', 'width', 'height',
                            'is_suspended', 'suspended_at', 'suspension_reason']
@@ -109,12 +124,14 @@ class PhotoPostSerializer(serializers.ModelSerializer):
     """Serializer for photo posts"""
     user_username = serializers.CharField(source='user.username', read_only=True)
     subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
+    folder_path = serializers.CharField(source='folder.get_full_path', read_only=True)
+    folder_name = serializers.CharField(source='folder.name', read_only=True)
     images = serializers.SerializerMethodField()
 
     class Meta:
         model = PhotoPost
         fields = ['id', 'user', 'user_username', 'privacy', 'subfolder', 'subfolder_name',
-                  'title', 'description', 'created_at', 'images',
+                  'folder', 'folder_name', 'folder_path', 'description', 'created_at', 'images',
                   'is_suspended', 'suspended_at', 'suspension_reason']
         read_only_fields = ['id', 'user', 'created_at',
                            'is_suspended', 'suspended_at', 'suspension_reason']

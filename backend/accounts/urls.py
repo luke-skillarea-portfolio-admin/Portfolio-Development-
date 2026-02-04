@@ -38,6 +38,8 @@ from .views import (
 )
 # Admin post suspension imports
 from .views import admin_suspend_post_view, admin_unsuspend_post_view
+# Folder management imports
+from .views import FolderListView, FolderCreateView, FolderUpdateView, FolderDeleteView
 
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
@@ -148,4 +150,9 @@ urlpatterns = [
     # Admin post suspension endpoints
     path('admin/posts/suspend/', admin_suspend_post_view, name='admin_suspend_post'),
     path('admin/posts/unsuspend/', admin_unsuspend_post_view, name='admin_unsuspend_post'),
+    # Folder management endpoints
+    path('folders/', FolderListView.as_view(), name='folder_list'),
+    path('folders/create/', FolderCreateView.as_view(), name='folder_create'),
+    path('folders/<int:folder_id>/update/', FolderUpdateView.as_view(), name='folder_update'),
+    path('folders/<int:folder_id>/delete/', FolderDeleteView.as_view(), name='folder_delete'),
 ]

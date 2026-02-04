@@ -331,8 +331,8 @@ class Video(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='videos')
     privacy = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')
     subfolder = models.ForeignKey(Subfolder, on_delete=models.SET_NULL, null=True, blank=True, related_name='videos')
+    folder = models.ForeignKey('PostFolder', on_delete=models.SET_NULL, null=True, blank=True, related_name='videos')
     video_url = models.URLField()
-    title = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     duration = models.FloatField(null=True, blank=True)
@@ -371,7 +371,7 @@ class PhotoPost(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_posts')
     privacy = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')
     subfolder = models.ForeignKey(Subfolder, on_delete=models.SET_NULL, null=True, blank=True, related_name='photo_posts')
-    title = models.CharField(max_length=255, blank=True)
+    folder = models.ForeignKey('PostFolder', on_delete=models.SET_NULL, null=True, blank=True, related_name='photo_posts')
     description = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -880,3 +880,70 @@ class Notification(models.Model):
             ))
         return notifications
 
+
+class PostFolder(models.Model):
+    """User's custom folder for organizing posts"""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='post_folders')
+    name = models.CharField(max_length=100)
+    parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='subfolders')
+    is_default = models.BooleanField(default=False)  # For "Posts", "Videos", "Images" defaults
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'post_folders'
+        unique_together = ['user', 'name', 'parent']  # No duplicate names in same parent
+        ordering = ['name']
+    
+    def __str__(self):
+        if self.parent:
+            return f"{self.parent.name} > {self.name}"
+        return self.name
+    
+    def get_full_path(self):
+        """Get the full folder path like 'Posts > Videos'"""
+        if self.parent:
+            return f"{self.parent.get_full_path()} > {self.name}"
+        return self.name
+    
+    def is_subfolder(self):
+        """Check if this is a subfolder (has a parent)"""
+        return self.parent is not None
+    
+    @classmethod
+    def create_default_structure(cls, user):
+        """Create default folder structure for a new user"""
+        # Create root "Posts" folder
+        posts_folder = cls.objects.create(
+            user=user,
+            name="Posts",
+            is_default=True
+        )
+        
+        # Create "Videos" subfolder
+        cls.objects.create(
+            user=user,
+            name="Videos",
+            parent=posts_folder,
+            is_default=True
+        )
+        
+        # Create "Images" subfolder
+        cls.objects.create(
+            user=user,
+            name="Images", 
+            parent=posts_folder,
+            is_default=True
+        )
+        
+        return posts_folder
+
+
+# Signal to create default folders for new users
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+@receiver(post_save, sender=User)
+def create_default_folders_for_new_user(sender, instance, created, **kwargs):
+    """Create default folder structure when a new user is created"""
+    if created:
+        PostFolder.create_default_structure(instance)

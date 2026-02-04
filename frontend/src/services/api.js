@@ -245,10 +245,12 @@ export const messagesAPI = {
 
 // Videos API functions
 export const videosAPI = {
-  uploadVideo: async (file, title = '', description = '') => {
+  uploadVideo: async (file, folderId = null, description = '') => {
     const formData = new FormData();
     formData.append('video', file);
-    formData.append('title', title);
+    if (folderId) {
+      formData.append('folder_id', folderId);
+    }
     formData.append('description', description);
     return apiRequestMultipart('/auth/videos/upload/', formData);
   },
@@ -294,9 +296,9 @@ export const videosAPI = {
   },
 
   // Update video 
-  updateVideo: async (videoId, { title, privacy }) => {
+  updateVideo: async (videoId, { folderId, privacy }) => {
     const data = {};
-    if (title !== undefined) data.title = title;
+    if (folderId !== undefined) data.folder_id = folderId;
     if (privacy !== undefined) data.privacy = privacy;
     return apiRequest(`/auth/videos/${videoId}/move/`, {
       method: 'POST',
@@ -442,10 +444,12 @@ export const privateFolderAPI = {
 // Photos API functions
 export const photosAPI = {
   // Upload multiple images (up to 5)
-  uploadPhotos: async (files, title = '', description = '') => {
+  uploadPhotos: async (files, folderId = null, description = '') => {
     const formData = new FormData();
     files.slice(0, 5).forEach((file) => formData.append('images', file));
-    formData.append('title', title);
+    if (folderId) {
+      formData.append('folder_id', folderId);
+    }
     formData.append('description', description);
     return apiRequestMultipart('/auth/photos/upload/', formData);
   },
@@ -800,5 +804,50 @@ export const settingsAPI = {
       method: 'GET',
       requireAuth: true,
     });
+  },
+};
+
+// --- Folder Management API ---
+export const foldersAPI = {
+  // Get all folders for current user
+  getFolders: async () => {
+    return apiRequest('/auth/folders/');
+  },
+
+  // Create a new folder or subfolder
+  createFolder: async (name, parentId = null) => {
+    const data = { name };
+    if (parentId) {
+      data.parent_id = parentId;
+    }
+    return apiRequest('/auth/folders/create/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Update folder name
+  updateFolder: async (folderId, name) => {
+    return apiRequest(`/auth/folders/${folderId}/update/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  // Delete a folder
+  deleteFolder: async (folderId) => {
+    const response = await fetch(`${API_BASE_URL}/auth/folders/${folderId}/delete/`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      let msg = 'Failed to delete folder';
+      try {
+        const data = await response.json();
+        msg = data?.error || data?.message || msg;
+      } catch { void 0; }
+      throw new Error(msg);
+    }
+    return true;
   },
 };

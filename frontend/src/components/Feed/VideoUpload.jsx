@@ -1,15 +1,54 @@
-import React, { useRef, useState } from 'react';
-import { videosAPI } from '../../services/api';
+import React, { useRef, useState, useEffect } from 'react';
+import { videosAPI, foldersAPI } from '../../services/api';
 import { photosAPI } from '../../services/api';
 
 const VideoUpload = ({ onUpload }) => {
   const [video, setVideo] = useState(null);
   const [images, setImages] = useState([]);
-  const [title, setTitle] = useState('');
+  const [selectedFolderId, setSelectedFolderId] = useState('');
+  const [folders, setFolders] = useState([]);
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const fileInputRef = useRef(null);
+
+  // Load user's folders on component mount
+  useEffect(() => {
+    const loadFolders = async () => {
+      try {
+        const data = await foldersAPI.getFolders();
+        setFolders(data);
+        
+        // Auto-select default folder based on content type
+        // Will be updated when user selects video vs images
+      } catch (e) {
+        console.error('Failed to load folders:', e);
+        setError('Failed to load folders');
+      }
+    };
+    loadFolders();
+  }, []);
+
+  // Auto-select appropriate default folder when media type changes
+  useEffect(() => {
+    if (folders.length === 0) return;
+    
+    let targetFolderName = '';
+    if (video) {
+      targetFolderName = 'Videos';
+    } else if (images.length > 0) {
+      targetFolderName = 'Images';
+    }
+    
+    if (targetFolderName) {
+      const defaultFolder = folders.find(f => 
+        f.name === targetFolderName && f.is_default && f.is_subfolder
+      );
+      if (defaultFolder && !selectedFolderId) {
+        setSelectedFolderId(defaultFolder.id.toString());
+      }
+    }
+  }, [video, images, folders, selectedFolderId]);
 
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files || []);
@@ -47,14 +86,15 @@ const VideoUpload = ({ onUpload }) => {
     setError('');
     try {
           let data;
+          const folderId = selectedFolderId || null;
           if (video) {
-            data = await videosAPI.uploadVideo(video, title, description);
+            data = await videosAPI.uploadVideo(video, folderId, description);
           } else {
-            data = await photosAPI.uploadPhotos(images, title, description);
+            data = await photosAPI.uploadPhotos(images, folderId, description);
           }
       setVideo(null);
           setImages([]);
-      setTitle('');
+      setSelectedFolderId('');
       setDescription('');
       if (onUpload) onUpload(data);
     } catch (e) {
@@ -62,6 +102,9 @@ const VideoUpload = ({ onUpload }) => {
     }
     setLoading(false);
   };
+
+  // Filter folders to only show subfolders (depth = 2)
+  const subfolders = folders.filter(f => f.is_subfolder);
 
   return (
     <form onSubmit={handleSubmit} className="uploadCard">
@@ -93,14 +136,19 @@ const VideoUpload = ({ onUpload }) => {
         </div>
       </div>
 
-      <input
+      <select
         className="uploadInput"
-        type="text"
-        placeholder="Title (optional)"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
+        value={selectedFolderId}
+        onChange={(e) => setSelectedFolderId(e.target.value)}
         disabled={loading}
-      />
+      >
+        <option value="">Select folder...</option>
+        {subfolders.map(folder => (
+          <option key={folder.id} value={folder.id}>
+            {folder.full_path}
+          </option>
+        ))}
+      </select>
 
       <textarea
         className="uploadTextarea"

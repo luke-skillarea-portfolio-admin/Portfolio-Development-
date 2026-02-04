@@ -88,7 +88,7 @@ class VideoUploadView(APIView):
                 return Response({'error': 'Agency and user accounts cannot post videos.'}, status=403)
 
         file_obj = request.FILES.get('video')
-        title = request.data.get('title', '')
+        folder_id = request.data.get('folder_id', None)
         description = request.data.get('description', '')
         if not file_obj:
             return Response({'error': 'No video file provided.'}, status=400)
@@ -162,11 +162,39 @@ class VideoUploadView(APIView):
         else:
             privacy = 'public'   # Talent and admin posts are public by default
 
+        # Handle folder assignment
+        folder = None
+        if folder_id:
+            try:
+                from .models import PostFolder
+                folder = PostFolder.objects.get(id=folder_id, user=request.user)
+            except PostFolder.DoesNotExist:
+                return Response({'error': 'Invalid folder selected.'}, status=400)
+        else:
+            # Default to Videos subfolder if no folder specified
+            from .models import PostFolder
+            try:
+                folder = PostFolder.objects.get(
+                    user=request.user,
+                    name="Videos",
+                    parent__name="Posts",
+                    is_default=True
+                )
+            except PostFolder.DoesNotExist:
+                # Create default structure if it doesn't exist
+                posts_folder = PostFolder.create_default_structure(request.user)
+                folder = PostFolder.objects.get(
+                    user=request.user,
+                    name="Videos",
+                    parent=posts_folder,
+                    is_default=True
+                )
+
         # Save Video model
         video = Video.objects.create(
             user=request.user,
             video_url=video_url,
-            title=title,
+            folder=folder,
             description=description,
             privacy=privacy,
             duration=None,
@@ -196,7 +224,7 @@ class PhotoUploadView(APIView):
                 return Response({'error': 'Agency and user accounts cannot post photos.'}, status=403)
 
         files = request.FILES.getlist('images')
-        title = request.data.get('title', '')
+        folder_id = request.data.get('folder_id', None)
         description = request.data.get('description', '')
         if not files:
             return Response({'error': 'No images provided.'}, status=400)
@@ -241,9 +269,37 @@ class PhotoUploadView(APIView):
         else:
             privacy = 'public'   # Talent and admin posts are public by default
 
+        # Handle folder assignment
+        folder = None
+        if folder_id:
+            try:
+                from .models import PostFolder
+                folder = PostFolder.objects.get(id=folder_id, user=request.user)
+            except PostFolder.DoesNotExist:
+                return Response({'error': 'Invalid folder selected.'}, status=400)
+        else:
+            # Default to Images subfolder if no folder specified
+            from .models import PostFolder
+            try:
+                folder = PostFolder.objects.get(
+                    user=request.user,
+                    name="Images",
+                    parent__name="Posts",
+                    is_default=True
+                )
+            except PostFolder.DoesNotExist:
+                # Create default structure if it doesn't exist
+                posts_folder = PostFolder.create_default_structure(request.user)
+                folder = PostFolder.objects.get(
+                    user=request.user,
+                    name="Images",
+                    parent=posts_folder,
+                    is_default=True
+                )
+
         post = PhotoPost.objects.create(
             user=request.user,
-            title=title,
+            folder=folder,
             description=description,
             privacy=privacy,
         )
@@ -655,7 +711,7 @@ def delete_subfolder_view(request, subfolder_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def move_video_view(request, video_id):
-    """Move a video to a different privacy section or subfolder, and/or update title"""
+    """Move a video to a different privacy section, subfolder, and/or folder"""
     try:
         video = Video.objects.get(id=video_id)
     except Video.DoesNotExist:
@@ -676,10 +732,29 @@ def move_video_view(request, video_id):
     else:
         return Response({'error': 'Video not found or not owned by you'}, status=404)
 
-    # Handle title update
-    title = request.data.get('title')
-    if title is not None:
-        video.title = title
+    # Handle folder update
+    folder_id = request.data.get('folder_id')
+    if folder_id is not None:
+        if folder_id:
+            try:
+                from .models import PostFolder
+                folder = PostFolder.objects.get(id=folder_id, user=video.user)
+                video.folder = folder
+            except PostFolder.DoesNotExist:
+                return Response({'error': 'Folder not found'}, status=404)
+        else:
+            # No folder selected, use default Videos folder
+            try:
+                from .models import PostFolder
+                folder = PostFolder.objects.get(
+                    user=video.user,
+                    name="Videos",
+                    parent__name="Posts",
+                    is_default=True
+                )
+                video.folder = folder
+            except PostFolder.DoesNotExist:
+                return Response({'error': 'Default Videos folder not found'}, status=404)
 
     privacy = request.data.get('privacy')
 
@@ -742,6 +817,30 @@ def move_photo_post_view(request, post_id):
         pass
     else:
         return Response({'error': 'Photo post not found or not owned by you'}, status=404)
+
+    # Handle folder update
+    folder_id = request.data.get('folder_id')
+    if folder_id is not None:
+        if folder_id:
+            try:
+                from .models import PostFolder
+                folder = PostFolder.objects.get(id=folder_id, user=post.user)
+                post.folder = folder
+            except PostFolder.DoesNotExist:
+                return Response({'error': 'Folder not found'}, status=404)
+        else:
+            # No folder selected, use default Images folder
+            try:
+                from .models import PostFolder
+                folder = PostFolder.objects.get(
+                    user=post.user,
+                    name="Images",
+                    parent__name="Posts",
+                    is_default=True
+                )
+                post.folder = folder
+            except PostFolder.DoesNotExist:
+                return Response({'error': 'Default Images folder not found'}, status=404)
 
     privacy = request.data.get('privacy')
 
@@ -3013,4 +3112,140 @@ def admin_unsuspend_post_view(request):
         'post_id': post.id,
         'post_type': post_type
     })
+
+
+# --- Folder Management Views ---
+
+class FolderListView(APIView):
+    """List all folders for the current user"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .models import PostFolder
+        from .serializers import PostFolderSerializer
+        
+        folders = PostFolder.objects.filter(user=request.user).order_by('parent_id', 'name')
+        serializer = PostFolderSerializer(folders, many=True)
+        return Response(serializer.data)
+
+
+class FolderCreateView(APIView):
+    """Create a new folder or subfolder"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from .models import PostFolder
+        from .serializers import PostFolderSerializer
+        
+        name = request.data.get('name', '').strip()
+        parent_id = request.data.get('parent_id', None)
+        
+        if not name:
+            return Response({'error': 'Folder name is required.'}, status=400)
+        
+        if len(name) > 100:
+            return Response({'error': 'Folder name too long (max 100 characters).'}, status=400)
+        
+        # Get parent if specified
+        parent = None
+        if parent_id:
+            try:
+                parent = PostFolder.objects.get(id=parent_id, user=request.user)
+                # Don't allow subsubfolders (max 2 levels)
+                if parent.parent:
+                    return Response({'error': 'Cannot create subfolders more than 2 levels deep.'}, status=400)
+            except PostFolder.DoesNotExist:
+                return Response({'error': 'Parent folder not found.'}, status=400)
+        
+        # Check for duplicate names in same parent
+        existing = PostFolder.objects.filter(
+            user=request.user,
+            name=name,
+            parent=parent
+        ).exists()
+        
+        if existing:
+            parent_name = parent.name if parent else 'root'
+            return Response({'error': f'A folder named "{name}" already exists in {parent_name}.'}, status=400)
+        
+        folder = PostFolder.objects.create(
+            user=request.user,
+            name=name,
+            parent=parent
+        )
+        
+        serializer = PostFolderSerializer(folder)
+        return Response(serializer.data, status=201)
+
+
+class FolderUpdateView(APIView):
+    """Update folder name (cannot move or delete default folders)"""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, folder_id):
+        from .models import PostFolder
+        from .serializers import PostFolderSerializer
+        
+        try:
+            folder = PostFolder.objects.get(id=folder_id, user=request.user)
+        except PostFolder.DoesNotExist:
+            return Response({'error': 'Folder not found.'}, status=404)
+        
+        if folder.is_default:
+            return Response({'error': 'Cannot modify default folders.'}, status=400)
+        
+        name = request.data.get('name', '').strip()
+        if not name:
+            return Response({'error': 'Folder name is required.'}, status=400)
+        
+        if len(name) > 100:
+            return Response({'error': 'Folder name too long (max 100 characters).'}, status=400)
+        
+        # Check for duplicate names in same parent
+        existing = PostFolder.objects.filter(
+            user=request.user,
+            name=name,
+            parent=folder.parent
+        ).exclude(id=folder.id).exists()
+        
+        if existing:
+            parent_name = folder.parent.name if folder.parent else 'root'
+            return Response({'error': f'A folder named "{name}" already exists in {parent_name}.'}, status=400)
+        
+        folder.name = name
+        folder.save()
+        
+        serializer = PostFolderSerializer(folder)
+        return Response(serializer.data)
+
+
+class FolderDeleteView(APIView):
+    """Delete a folder (cannot delete default folders or folders with content)"""
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, folder_id):
+        from .models import PostFolder
+        
+        try:
+            folder = PostFolder.objects.get(id=folder_id, user=request.user)
+        except PostFolder.DoesNotExist:
+            return Response({'error': 'Folder not found.'}, status=404)
+        
+        if folder.is_default:
+            return Response({'error': 'Cannot delete default folders.'}, status=400)
+        
+        # Check if folder has any content
+        video_count = folder.videos.count()
+        photo_count = folder.photo_posts.count()
+        subfolder_count = folder.subfolders.count()
+        
+        if video_count > 0 or photo_count > 0:
+            return Response({'error': 'Cannot delete folders that contain posts. Move the posts first.'}, status=400)
+        
+        if subfolder_count > 0:
+            return Response({'error': 'Cannot delete folders that contain subfolders. Delete the subfolders first.'}, status=400)
+        
+        folder.delete()
+        return Response({'message': 'Folder deleted successfully.'})
+
 

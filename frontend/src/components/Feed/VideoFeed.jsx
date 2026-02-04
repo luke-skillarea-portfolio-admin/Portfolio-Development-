@@ -513,6 +513,13 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 @{post.user_username || post.username || post.user}
               </div>
 
+              {/* Folder path information */}
+              {post.folder_path && (
+                <div className="feedFolder">
+                  📁 {post.folder_path}
+                </div>
+              )}
+
               {/* Description with Read More / Show Less functionality */}
               {(() => {
                 const fullText = post.description || "";

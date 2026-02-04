@@ -131,9 +131,9 @@ export default function Favorites({ onNavigateBack, onNavigate, onVideoSelect, o
                             <span className="favorite-username">
                                 @{fav.video_data?.user_username}
                             </span>
-                            {fav.video_data?.title && (
+                            {fav.video_data?.folder_path && (
                                 <span className="favorite-video-title">
-                                    {fav.video_data.title}
+                                    {fav.video_data.folder_path}
                                 </span>
                             )}
                         </div>
