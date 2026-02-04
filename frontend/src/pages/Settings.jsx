@@ -74,13 +74,6 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                             </button>
                         )}
                         <button 
-                            className="settings-button admin-button"
-                            onClick={onNavigateToAdmin}
-                        >
-                            Admin Analytics
-                        </button>
-                    
-                        <button 
                             className="settings-button logout-button"
                             onClick={handleLogout}
                         >

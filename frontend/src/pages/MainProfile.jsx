@@ -273,27 +273,40 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                         />
                                     </div>
 
-                                    <div className="videoEditField">
-                                        <label>Privacy</label>
-                                        <div className="privacyOptions">
-                                            <button
-                                                type="button"
-                                                className={`privacyOption ${editPrivacy === 'public' ? 'active' : ''}`}
-                                                onClick={() => setEditPrivacy('public')}
-                                            >
-                                                <FiGlobe size={18} />
-                                                <span>Public</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className={`privacyOption ${editPrivacy === 'private' ? 'active' : ''}`}
-                                                onClick={() => setEditPrivacy('private')}
-                                            >
-                                                <FiLock size={18} />
-                                                <span>Private</span>
-                                            </button>
+                                    {user?.account_type !== 'agency_talent' && (
+                                        <div className="videoEditField">
+                                            <label>Privacy</label>
+                                            <div className="privacyOptions">
+                                                <button
+                                                    type="button"
+                                                    className={`privacyOption ${editPrivacy === 'public' ? 'active' : ''}`}
+                                                    onClick={() => setEditPrivacy('public')}
+                                                >
+                                                    <FiGlobe size={18} />
+                                                    <span>Public</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`privacyOption ${editPrivacy === 'private' ? 'active' : ''}`}
+                                                    onClick={() => setEditPrivacy('private')}
+                                                >
+                                                    <FiLock size={18} />
+                                                    <span>Private</span>
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
+                                    )}
+
+                                    {user?.account_type === 'agency_talent' && (
+                                        <div className="videoEditField">
+                                            <div style={{ fontSize: '14px', color: '#888', padding: '12px', backgroundColor: '#2a2a2a', borderRadius: '6px' }}>
+                                                <strong>Privacy:</strong> {selectedVideo.privacy === 'public' ? 'Public' : 'Private'}
+                                                <div style={{ fontSize: '12px', color: '#aaa', marginTop: '4px' }}>
+                                                    Only your agency can change post privacy
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
 
                                     <div className="videoEditActions">
                                         <button

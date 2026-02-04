@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 
-from .views import VideoUploadView, MessageAttachmentUploadView, user_videos_view, feed_videos_view, video_stream_view, delete_video_view
+from .views import VideoUploadView, MessageAttachmentUploadView, user_videos_view, feed_videos_view, video_stream_view, delete_video_view, toggle_video_privacy_view, toggle_photo_privacy_view
 from .views import submit_post_report_view, admin_post_reports_view, update_post_report_status_view
 from .views import submit_message_report_view, admin_message_reports_view, update_message_report_status_view
 from .views import toggle_favorite_view, my_favorites_view, check_favorite_view
@@ -70,6 +70,7 @@ urlpatterns = [
     path('videos/feed/', feed_videos_view, name='feed_videos'),
     path('videos/<int:video_id>/stream/', video_stream_view, name='video_stream'),
     path('videos/<int:video_id>/', delete_video_view, name='delete_video'),
+    path('videos/<int:video_id>/privacy/', views.toggle_video_privacy_view, name='toggle_video_privacy'),
     # Content organization endpoints (simplified: public/private sections with optional subfolders)
     path('content/', my_content_view, name='my_content'),
     # Subfolder endpoints
@@ -95,6 +96,7 @@ urlpatterns = [
     # Photo endpoints
     path('photos/upload/', PhotoUploadView.as_view(), name='photo_upload'),
     path('photos/posts/<int:post_id>/', delete_photo_post_view, name='delete_photo_post'),
+    path('photos/posts/<int:post_id>/privacy/', views.toggle_photo_privacy_view, name='toggle_photo_privacy'),
     # Unified feed
     path('posts/feed/', posts_feed_view, name='posts_feed'),
     # Post Report endpoints
