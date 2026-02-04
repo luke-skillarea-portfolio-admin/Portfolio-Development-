@@ -113,15 +113,23 @@ export const authAPI = {
     });
   },
 
-  registerAgencyTalent: async (agencyId, email, password, passwordConfirm) => {
-    return apiRequest('/auth/register/agency-talent/', {
+  registerAgencyTalentViaInvite: async (inviteCode) => {
+    return apiRequest('/auth/register/agency-talent-invite/', {
       method: 'POST',
+      requireAuth: true,
       body: JSON.stringify({
-        agency_id: agencyId,
-        email,
-        password,
-        password_confirm: passwordConfirm,
+        invite_code: inviteCode,
       }),
+    });
+  },
+
+  getAgencyInviteLink: async () => {
+    return apiRequest('/auth/agency/invite-link/');
+  },
+
+  generateAgencyInviteLink: async () => {
+    return apiRequest('/auth/agency/invite-link/', {
+      method: 'POST',
     });
   },
 
@@ -159,10 +167,9 @@ export const authAPI = {
     return apiRequest('/auth/me/');
   },
 
-  switchAccountType: async (targetType) => {
+  switchAccountType: async () => {
     return apiRequest('/auth/account/switch/', {
-      method: 'POST',
-      body: JSON.stringify({ target_type: targetType })
+      method: 'POST'
     });
   },
 };
@@ -294,6 +301,14 @@ export const videosAPI = {
     return apiRequest(`/auth/videos/${videoId}/move/`, {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+  },
+
+  // Toggle video privacy
+  togglePrivacy: async (videoId, privacy) => {
+    return apiRequest(`/auth/videos/${videoId}/privacy/`, {
+      method: 'POST',
+      body: JSON.stringify({ privacy }),
     });
   },
 };
@@ -451,6 +466,14 @@ export const photosAPI = {
       throw err;
     }
     return true;
+  },
+
+  // Toggle photo post privacy
+  togglePrivacy: async (postId, privacy) => {
+    return apiRequest(`/auth/photos/posts/${postId}/privacy/`, {
+      method: 'POST',
+      body: JSON.stringify({ privacy }),
+    });
   },
 };
 
@@ -759,6 +782,23 @@ export const adminPostsAPI = {
         post_type: postType,
         post_id: postId,
       }),
+    });
+  },
+};
+
+// Settings API for invite codes and other settings
+export const settingsAPI = {
+  generateInviteCode: async () => {
+    return apiRequest('/auth/agency/invite-link/', {
+      method: 'POST',
+      requireAuth: true,
+    });
+  },
+
+  getInviteCode: async () => {
+    return apiRequest('/auth/agency/invite-link/', {
+      method: 'GET',
+      requireAuth: true,
     });
   },
 };
