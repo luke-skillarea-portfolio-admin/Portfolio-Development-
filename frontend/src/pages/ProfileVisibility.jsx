@@ -8,6 +8,7 @@ import {
 import "../styles/Settings.css";
 import "../styles/ProfileVisibility.css";
 import FooterLogo from "../assets/FooterLogo.png";
+import { SettingsLayout } from "../components/layout/SettingsLayout";
 
 export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate, onNavigateToFolder }) {
     const [privacySetting, setPrivacySetting] = useState('public');
@@ -101,128 +102,113 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
 
     return (
         <div className="appShell">
-            <div className="settings-page">
-                <div className="settings-top-bar">
-                    <button className="back-button" onClick={onNavigateToMainProfile}>
-                        <FiArrowLeft size={20} />
-                    </button>
+            <SettingsLayout 
+            onNavigateToMainProfile={onNavigateToMainProfile}
+            className="profile-visibility"
+            >
+                <div className="settings-header">
+                    <h1>Profile Visibility</h1>
                 </div>
 
-                <main className="settings-content">
-                    <div className="settings-header">
-                        <h1>Profile Visibility</h1>
+                {loading ? (
+                    <div className="privacy-loading">
+                        <FiLoader size={32} className="spin" />
+                        <p>Loading settings...</p>
                     </div>
+                ) : (
+                    <>
+                        {error && (
+                            <div className="privacy-error">{error}</div>
+                        )}
 
-                    {loading ? (
-                        <div className="privacy-loading">
-                            <FiLoader size={32} className="spin" />
-                            <p>Loading settings...</p>
+                        {success && (
+                            <div className="privacy-success">
+                                <FiCheck size={16} />
+                                <span>{success}</span>
+                            </div>
+                        )}
+
+                        {/* Profile Visibility Section */}
+                        <div className="privacy-section">
+                            <h2 className="privacy-section-title">Profile Discoverability</h2>
+                            <div className="privacy-options">
+                                {profilePrivacyOptions.map((option) => {
+                                    const Icon = option.icon;
+                                    const isSelected = privacySetting === option.value;
+
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            className={`privacy-option ${isSelected ? 'selected' : ''}`}
+                                            onClick={() => handleProfilePrivacyChange(option.value)}
+                                            disabled={saving}
+                                        >
+                                            <div className="privacy-option-icon">
+                                                <Icon size={24} />
+                                            </div>
+                                            <div className="privacy-option-content">
+                                                <span className="privacy-option-label">{option.label}</span>
+                                                <span className="privacy-option-description">{option.description}</span>
+                                            </div>
+                                            <div className={`privacy-option-radio ${isSelected ? 'checked' : ''}`}>
+                                                {isSelected && <div className="radio-dot" />}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
-                    ) : (
-                        <>
-                            {error && (
-                                <div className="privacy-error">{error}</div>
-                            )}
 
-                            {success && (
-                                <div className="privacy-success">
-                                    <FiCheck size={16} />
-                                    <span>{success}</span>
-                                </div>
-                            )}
+                        {/* Content Folders Section */}
+                        <div className="privacy-section">
+                            <h2 className="privacy-section-title">Content Organization</h2>
+                            <p className="privacy-section-desc">Manage your content in public and private folders</p>
 
-                            {/* Profile Visibility Section */}
-                            <div className="privacy-section">
-                                <h2 className="privacy-section-title">Profile Discoverability</h2>
-                                <div className="privacy-options">
-                                    {profilePrivacyOptions.map((option) => {
-                                        const Icon = option.icon;
-                                        const isSelected = privacySetting === option.value;
+                            <div className="main-folders">
+                                {/* Public Folder */}
+                                <button
+                                    className="main-folder-card public"
+                                    onClick={() => onNavigateToFolder('public')}
+                                >
+                                    <div className="main-folder-icon">
+                                        <FiGlobe size={28} />
+                                    </div>
+                                    <div className="main-folder-info">
+                                        <span className="main-folder-name">Public Folder</span>
+                                        <span className="main-folder-desc">Visible to everyone</span>
+                                        <span className="main-folder-count">{publicCount} items</span>
+                                    </div>
+                                    <FiChevronRight size={20} className="main-folder-arrow" />
+                                </button>
 
-                                        return (
-                                            <button
-                                                key={option.value}
-                                                className={`privacy-option ${isSelected ? 'selected' : ''}`}
-                                                onClick={() => handleProfilePrivacyChange(option.value)}
-                                                disabled={saving}
-                                            >
-                                                <div className="privacy-option-icon">
-                                                    <Icon size={24} />
-                                                </div>
-                                                <div className="privacy-option-content">
-                                                    <span className="privacy-option-label">{option.label}</span>
-                                                    <span className="privacy-option-description">{option.description}</span>
-                                                </div>
-                                                <div className={`privacy-option-radio ${isSelected ? 'checked' : ''}`}>
-                                                    {isSelected && <div className="radio-dot" />}
-                                                </div>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                {/* Private Folder */}
+                                <button
+                                    className="main-folder-card private"
+                                    onClick={() => onNavigateToFolder('private')}
+                                >
+                                    <div className="main-folder-icon">
+                                        <FiLock size={28} />
+                                    </div>
+                                    <div className="main-folder-info">
+                                        <span className="main-folder-name">Private Folder</span>
+                                        <span className="main-folder-desc">Only you and granted users</span>
+                                        <span className="main-folder-count">{privateCount} items</span>
+                                    </div>
+                                    <FiChevronRight size={20} className="main-folder-arrow" />
+                                </button>
                             </div>
+                        </div>
 
-                            {/* Content Folders Section */}
-                            <div className="privacy-section">
-                                <h2 className="privacy-section-title">Content Organization</h2>
-                                <p className="privacy-section-desc">Manage your content in public and private folders</p>
-
-                                <div className="main-folders">
-                                    {/* Public Folder */}
-                                    <button
-                                        className="main-folder-card public"
-                                        onClick={() => onNavigateToFolder('public')}
-                                    >
-                                        <div className="main-folder-icon">
-                                            <FiGlobe size={28} />
-                                        </div>
-                                        <div className="main-folder-info">
-                                            <span className="main-folder-name">Public Folder</span>
-                                            <span className="main-folder-desc">Visible to everyone</span>
-                                            <span className="main-folder-count">{publicCount} items</span>
-                                        </div>
-                                        <FiChevronRight size={20} className="main-folder-arrow" />
-                                    </button>
-
-                                    {/* Private Folder */}
-                                    <button
-                                        className="main-folder-card private"
-                                        onClick={() => onNavigateToFolder('private')}
-                                    >
-                                        <div className="main-folder-icon">
-                                            <FiLock size={28} />
-                                        </div>
-                                        <div className="main-folder-info">
-                                            <span className="main-folder-name">Private Folder</span>
-                                            <span className="main-folder-desc">Only you and granted users</span>
-                                            <span className="main-folder-count">{privateCount} items</span>
-                                        </div>
-                                        <FiChevronRight size={20} className="main-folder-arrow" />
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="privacy-note">
-                                <p>
-                                    <strong>Public:</strong> Visible to everyone<br />
-                                    <strong>Private:</strong> Only you and users you grant access can view
-                                </p>
-                            </div>
-                        </>
-                    )}
-
-                </main>
-
-                <hr className="footer-line" />
-                <div className="footer-logo-container">
-                    <img 
-                    src={FooterLogo}
-                    className="footer-logo" 
-                    />
-                </div>
-                
+                        <div className="privacy-note">
+                            <p>
+                                <strong>Public:</strong> Visible to everyone<br />
+                                <strong>Private:</strong> Only you and users you grant access can view
+                            </p>
+                        </div>
+                    </>
+                )}
                 <BottomNav onNavigate={onNavigate} />
-            </div>
+            </SettingsLayout>
         </div>
     );
 }

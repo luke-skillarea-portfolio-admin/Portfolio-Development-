@@ -1,41 +1,24 @@
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { FiArrowLeft } from "react-icons/fi";
-import FooterLogo from "../assets/FooterLogo.png";
+import { SettingsLayout } from "../components/layout/SettingsLayout";
 
 export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
     return (
         <div className="appShell">
-            <div className="settings-page">
-                <div className="settings-top-bar">
-                    <button className="back-button" onClick={onNavigateToMainProfile}>
-                        <FiArrowLeft size={20} />
-                    </button>
+            <SettingsLayout onNavigateToMainProfile={onNavigateToMainProfile}>
+                <div className="settings-header">
+                    <h1>Subscription</h1>
                 </div>
 
-                <main className="settings-content">
-                    <div className="settings-header">
-                        <h1>Subscription</h1>
-                    </div>
-
-                    {/* Empty for now */}
-                    <div className="settings-section">
-                        <p style={{ color: '#999', textAlign: 'center', marginTop: '40px' }}>
-                            Subscription options coming soon...
-                        </p>
-                    </div>
-                </main>
-
-                <hr className="footer-line" />
-                <div className="footer-logo-container">
-                    <img 
-                    src={FooterLogo}
-                    className="footer-logo" 
-                    />
+                {/* Empty for now */}
+                <div className="settings-section">
+                    <p style={{ color: '#999', textAlign: 'center', marginTop: '40px' }}>
+                        Subscription options coming soon...
+                    </p>
                 </div>
-
-                <BottomNav onNavigate={onNavigate} />
-            </div>
+            </SettingsLayout>
+            <BottomNav onNavigate={onNavigate} />
         </div>
     );
 }

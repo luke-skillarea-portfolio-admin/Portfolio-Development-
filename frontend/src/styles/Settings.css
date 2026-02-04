@@ -1,5 +1,4 @@
 .settings-page {
-    min-height: 100vh;
     height: 100vh;
     width: 390px;
     max-width: 100%;
@@ -7,20 +6,14 @@
     flex-direction: column;
     background: #1a1a1a;
     overflow: hidden;
-    color: #e0e0e0;
-}
-
-@media (min-width: 768px) {
-    .settings-page {
-        height: 92vh;
-        border-radius: 12px;
-    }
+    color: #1a1a1a;
+    position: relative;
 }
 
 .settings-top-bar {
+    margin: -20px;
+    margin-bottom: 16px;
     background: rgba(0, 0, 0, 0.3);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     padding: 15px 20px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
     z-index: 10;
@@ -48,11 +41,16 @@
     transform: scale(0.98);
 }
 
+/* 2. The Scrollable Area - Now holds content AND footer */
 .settings-content {
-    flex: 1;
+    flex: 1; 
+    overflow-y: auto; /* <--- THE SCROLLBAR LIVES HERE NOW */
+    
+    display: flex; /* These ensure footer sits at bottom if content is short */
+    flex-direction: column; 
+    
     padding: 20px;
-    overflow-y: auto;
-    padding-bottom: 80px;
+    padding-bottom: 40px; /* Adds space at the very bottom */
 }
 
 .settings-header {
@@ -168,29 +166,28 @@
     }
 }
 
-.footer-logo-container {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    width: 100%;
-    
+/* 1. The Main Container */
+.settings-page .footer-logo-container {
+    margin-left: -20px;
     margin-top: auto;
-    
-    padding-bottom: 65px;
-}
-
-.footer-line {
-    background: none;
-    width: 100%;
-    border: none;
-    border-top: 1px solid #333;
-    margin: 0;
-}
-
-.footer-logo {
-    background: none;
     display: flex;
-    align-items: flex-start;
-    height: 70px;
+    flex-direction: column;
+    align-items: flex-start; 
+    justify-content: center;
+    
+    width: 100%;
+    padding-bottom: 26px; 
+}
+
+.settings-page .footer-line {
+    width: 390px;
+    height: 1px;
+    background-color: #333;
+}
+
+.settings-page .footer-logo img {
+    height: 75px;
+    width: auto;
     object-fit: contain;
+    opacity: 0.8;
 }
