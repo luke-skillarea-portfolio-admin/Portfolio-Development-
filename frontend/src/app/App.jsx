@@ -113,10 +113,9 @@ function AppContent() {
         return () => clearTimeout(timer);
     }, []);
 
-    // 2. Logic: Show splash if external loading is true OR timer is still active
     const shouldShowLoading = loading || timerActive;
 
-    // Show loading state while checking authentication
+    // Show loading state while checking authentication or timer is active
     if (shouldShowLoading) {
         return (
             <div style={{
