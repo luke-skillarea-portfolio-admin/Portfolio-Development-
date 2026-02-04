@@ -147,37 +147,45 @@
     margin-bottom: 4px;
 }
 
-/* 1. The Container (Keeps text inside the 12px margin) */
 .feedDesc {
     position: relative;
+    max-height: 100px;
     z-index: 10;
     font-size: 14px;
-    opacity: 0.95;
+    overflow-y: auto;
+    overflow-x: hidden;
     overflow-wrap: break-word;
+    pointer-events: auto;
+    transition: max-height 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
+    background-color: rgba(255, 255, 255, 0);
+    box-shadow: 0 0 0 12px rgba(255, 255, 255, 0), 0 0 0 14px rgba(0, 217, 255, 0);
 }
 
-.feedDesc::before {
-    content: "";
-    position: absolute;
-    left: -12px;
-    right: -12px;
-    top: -20px; 
-    min-height: 100px;
-    bottom: -16px; 
-    z-index: -1;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    pointer-events: none;
-
-    background: linear-gradient(
-        to top, 
-        rgba(0, 0, 0, 1) 10%,
-        rgba(0, 0, 0, 1) 50%,
-        rgba(0, 0, 0, 0) 100%
-    );
+.feedDesc.expanded {
+    max-height: 200px;
+    background-color: black;
+    box-shadow: 0 -8px 0 24px black;
 }
 
-.feedDesc.vignette-active::before {
+.feedDesc::-webkit-scrollbar {
+    width: 3px;
+}
+
+.feedDesc::-webkit-scrollbar-track {
+    background: transparent; 
+}
+
+.feedDesc::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.3); /* Subtle white scrollbar */
+    border-radius: 10px;
+}
+
+.feedDesc.expanded {
+    max-height: 400;
+    overflow-y: auto;
+}
+
+.feedDesc.expanded::before {
     z-index: -1000;
     opacity: 1;
 }
@@ -209,6 +217,8 @@
 }
 
 .feedSub {
+    position: relative;
+    z-index: 1000;
     font-size: 12px;
     opacity: 0.85;
 }
