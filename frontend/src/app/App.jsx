@@ -34,6 +34,7 @@ function AppContent() {
     const [selectedSubfolder, setSelectedSubfolder] = useState(null);
     const [privateFolderInviteCode, setPrivateFolderInviteCode] = useState(null);
     const { user, loading } = useAuth();
+    const [timerActive, setTimerActive] = useState(true);
 
     // Check URL for group invite links and private folder invite links on mount
     useEffect(() => {
@@ -104,8 +105,19 @@ function AppContent() {
         }
     }, [currentPage, user, loading]);
 
+    useEffect(() => {
+        const timer = setTimeout(() => {
+        setTimerActive(false); // Disable the timer after 5 seconds
+        }, 5000);
+
+        return () => clearTimeout(timer);
+    }, []);
+
+    // 2. Logic: Show splash if external loading is true OR timer is still active
+    const shouldShowLoading = loading || timerActive;
+
     // Show loading state while checking authentication
-    if (loading) {
+    if (shouldShowLoading) {
         return (
             <div style={{
                 minHeight: '100vh',
