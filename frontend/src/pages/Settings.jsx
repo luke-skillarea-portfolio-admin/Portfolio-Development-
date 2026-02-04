@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
@@ -6,6 +7,10 @@ import FooterLogo from "../assets/FooterLogo.png";
 
 export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin }) {
     const { user, logout } = useAuth();
+
+    const isAdmin = user?.account_type === 'admin';
+
+
 
     const handleLogout = async () => {
         await logout();
@@ -29,8 +34,6 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
         }
         return "N/A";
     };
-
-    const isAdmin = user?.account_type === 'admin';
 
     return (
         <div className="appShell">
@@ -64,6 +67,8 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                             </div>
                         </div>
                     </div>
+
+
 
                     {/* Actions Section */}
                     <div className="settings-section">

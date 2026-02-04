@@ -17,7 +17,7 @@ from .serializers import (
     UserRegisterSerializer,
     TalentRegisterSerializer,
     AgencyRegisterSerializer,
-    AgencyTalentRegisterSerializer,
+    AgencyTalentInviteRegisterSerializer,
     LoginSerializer,
     UserSerializer,
     UserProfileSerializer,
@@ -1686,32 +1686,6 @@ def register_agency_view(request):
 
 
 @csrf_exempt
-@api_view(['POST'])
-@permission_classes([AllowAny])
-def register_agency_talent_view(request):
-    """Register a new agency talent account"""
-    serializer = AgencyTalentRegisterSerializer(data=request.data)
-    if serializer.is_valid():
-        user = serializer.save()
-
-        # Notify the agency that a new talent has been linked
-        if user.agency:
-            Notification.create_notification(
-                recipient=user.agency,
-                notification_type='agency_talent_linked',
-                message=f'New talent account "{user.username}" has been linked to your agency',
-                actor=user,
-                related_object_type='user',
-                related_object_id=user.id
-            )
-
-        return Response({
-            'user': UserSerializer(user).data,
-            'message': 'Registration successful'
-        }, status=status.HTTP_201_CREATED)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def agencies_list_view(request):
@@ -1720,6 +1694,82 @@ def agencies_list_view(request):
     return Response({
         'agencies': list(agencies)
     }, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def agency_invite_link_view(request):
+    """Get or generate agency invite link for talent registration"""
+    # Only agency accounts can access this
+    if not _is_agency(request.user):
+        return Response({'error': 'Only agency accounts can manage invite links.'}, status=status.HTTP_403_FORBIDDEN)
+    
+    if request.method == 'GET':
+        # Return existing invite code or None
+        return Response({
+            'invite_code': request.user.agency_invite_code,
+            'invite_link': f"{request.build_absolute_uri('/auth/register/agency-talent-invite/')}?invite_code={request.user.agency_invite_code}" if request.user.agency_invite_code else None
+        }, status=status.HTTP_200_OK)
+    
+    elif request.method == 'POST':
+        # Generate new invite code
+        invite_code = request.user.generate_agency_invite_code()
+        return Response({
+            'invite_code': invite_code,
+            'invite_link': f"{request.build_absolute_uri('/auth/register/agency-talent-invite/')}?invite_code={invite_code}"
+        }, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def register_agency_talent_invite_view(request):
+    """Register a new agency talent account via invite code - requires existing talent account"""
+    
+    # Check if user has a talent account
+    if request.user.account_type != 'talent':
+        return Response({
+            'error': 'You must have a talent account to create an agency talent account'
+        }, status=status.HTTP_403_FORBIDDEN)
+    
+    # Check if user already has an agency talent account
+    existing_agency_talent = User.objects.filter(
+        email=request.user.email, 
+        account_type='agency_talent'
+    ).first()
+    
+    if existing_agency_talent:
+        return Response({
+            'error': 'You already have an agency talent account'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Add user's email and password to the request data
+    data = request.data.copy()
+    data['email'] = request.user.email
+    data['password'] = request.user.password  # Use existing hashed password
+    data['password_confirm'] = request.user.password
+    
+    serializer = AgencyTalentInviteRegisterSerializer(data=data)
+    if serializer.is_valid():
+        user = serializer.save()
+
+        # Notify the agency that a new talent has been linked
+        if user.agency:
+            Notification.create_notification(
+                recipient=user.agency,
+                notification_type='agency_talent_linked',
+                message=f'New talent account "{user.username}" has been created via invite link',
+                actor=user,
+                related_object_type='user',
+                related_object_id=user.id
+            )
+
+        return Response({
+            'user': UserSerializer(user).data,
+            'message': 'Agency talent registration successful'
+        }, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 @api_view(['GET'])
@@ -1737,22 +1787,24 @@ def users_list_view(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def switch_account_type_view(request):
-    """Switch between 'user' and 'talent' account types for the current user."""
-    target_type = (request.data.get('target_type') or '').strip()
-    if target_type not in ('user', 'talent'):
-        return Response({'error': "target_type must be 'user' or 'talent'"}, status=status.HTTP_400_BAD_REQUEST)
+    """Switch between 'talent' and 'agency_talent' account types for the current user."""
+    # Check if user can switch accounts
+    if not request.user.can_switch_account_type():
+        return Response({'error': 'No switchable account found. You need both talent and agency_talent accounts with the same email.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    current_type = getattr(request.user, 'account_type', None)
-    if current_type not in ('user', 'talent'):
-        return Response({'error': 'Only user or talent accounts can switch between these types.'}, status=status.HTTP_403_FORBIDDEN)
+    # Get the other account to switch to
+    other_account = request.user.get_switchable_account()
+    if not other_account:
+        return Response({'error': 'Unable to find switchable account.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # No-op if already the target type
-    if current_type == target_type:
-        return Response({'message': 'Account type unchanged', 'user': UserSerializer(request.user).data}, status=status.HTTP_200_OK)
-
-    request.user.account_type = target_type
-    request.user.save(update_fields=['account_type'])
-    return Response({'message': 'Account type updated', 'user': UserSerializer(request.user).data}, status=status.HTTP_200_OK)
+    # Log the user into the other account
+    from django.contrib.auth import login
+    login(request, other_account)
+    
+    return Response({
+        'message': f'Switched from {request.user.account_type} to {other_account.account_type}', 
+        'user': UserSerializer(other_account).data
+    }, status=status.HTTP_200_OK)
 
 
 @csrf_exempt

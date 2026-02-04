@@ -19,7 +19,7 @@ class User(AbstractUser):
         ('private', 'Private'),    # Profile private, content requires access
     ]
 
-    email = models.EmailField(unique=True)
+    email = models.EmailField()  # Remove unique constraint to allow talent + agency_talent per email
     account_type = models.CharField(
         max_length=20,
         choices=ACCOUNT_TYPE_CHOICES,
@@ -32,6 +32,8 @@ class User(AbstractUser):
     )
     # Invite code for private folder access
     private_folder_invite_code = models.CharField(max_length=32, unique=True, blank=True, null=True)
+    # Invite code for agency talent registration (only for agency accounts)
+    agency_invite_code = models.CharField(max_length=32, unique=True, blank=True, null=True)
     agency = models.ForeignKey(
         'self',
         on_delete=models.CASCADE,
@@ -66,11 +68,41 @@ class User(AbstractUser):
     class Meta:
         db_table = 'users'
         constraints = [
+            # Only one admin account allowed
             models.UniqueConstraint(
                 fields=['account_type'],
                 condition=Q(account_type='admin'),
                 name='unique_admin_account_type',
-            )
+            ),
+            # Each email can only have one user account
+            models.UniqueConstraint(
+                fields=['email'],
+                condition=Q(account_type='user'),
+                name='unique_email_user',
+            ),
+            # Each email can only have one agency account
+            models.UniqueConstraint(
+                fields=['email'],
+                condition=Q(account_type='agency'),
+                name='unique_email_agency',
+            ),
+            # Each email can only have one talent account
+            models.UniqueConstraint(
+                fields=['email'],
+                condition=Q(account_type='talent'),
+                name='unique_email_talent',
+            ),
+            # Each email can only have one agency_talent account
+            models.UniqueConstraint(
+                fields=['email'],
+                condition=Q(account_type='agency_talent'),
+                name='unique_email_agency_talent',
+            ),
+            # Username must be unique across all account types
+            models.UniqueConstraint(
+                fields=['username'],
+                name='unique_username',
+            ),
         ]
     
     def __str__(self):
@@ -82,6 +114,52 @@ class User(AbstractUser):
         self.private_folder_invite_code = secrets.token_urlsafe(16)
         self.save(update_fields=['private_folder_invite_code'])
         return self.private_folder_invite_code
+
+    def generate_agency_invite_code(self):
+        """Generate a unique invite code for agency talent registration (agencies only)"""
+        if self.account_type != 'agency':
+            raise ValueError("Only agency accounts can generate agency invite codes")
+        import secrets
+        self.agency_invite_code = secrets.token_urlsafe(16)
+        self.save(update_fields=['agency_invite_code'])
+        return self.agency_invite_code
+
+    @classmethod
+    def get_agency_from_invite_code(cls, invite_code):
+        """Get agency from invite code"""
+        try:
+            return cls.objects.get(agency_invite_code=invite_code, account_type='agency')
+        except cls.DoesNotExist:
+            return None
+
+    def get_linked_talent_accounts(self):
+        """Get linked talent accounts for the same email (talent + agency_talent)"""
+        if self.account_type not in ['talent', 'agency_talent']:
+            return User.objects.none()
+        
+        return User.objects.filter(
+            email=self.email,
+            account_type__in=['talent', 'agency_talent']
+        ).exclude(id=self.id)
+
+    def can_switch_account_type(self):
+        """Check if user can switch between talent and agency_talent"""
+        if self.account_type not in ['talent', 'agency_talent']:
+            return False
+        
+        other_type = 'agency_talent' if self.account_type == 'talent' else 'talent'
+        return User.objects.filter(email=self.email, account_type=other_type).exists()
+
+    def get_switchable_account(self):
+        """Get the other talent account for switching"""
+        if not self.can_switch_account_type():
+            return None
+            
+        other_type = 'agency_talent' if self.account_type == 'talent' else 'talent'
+        try:
+            return User.objects.get(email=self.email, account_type=other_type)
+        except User.DoesNotExist:
+            return None
 
 
 class PrivateFolderAccess(models.Model):

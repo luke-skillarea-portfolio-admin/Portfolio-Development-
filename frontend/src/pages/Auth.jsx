@@ -6,37 +6,15 @@ import { FiArrowLeft } from "react-icons/fi";
 
 export default function Auth({onNavigate}) {
   const [isLogin, setIsLogin] = useState(true);
-  const [accountType, setAccountType] = useState('user'); // user, talent, agency, agency_talent
+  const [accountType, setAccountType] = useState('user'); // user, talent, agency
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
-  const [selectedAgency, setSelectedAgency] = useState('');
-  const [agencies, setAgencies] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loadingAgencies, setLoadingAgencies] = useState(false);
 
   const { login } = useAuth();
-
-  // Fetch agencies list when switching to agency_talent signup
-  useEffect(() => {
-    if (!isLogin && accountType === 'agency_talent') {
-      fetchAgencies();
-    }
-  }, [isLogin, accountType]);
-
-  const fetchAgencies = async () => {
-    setLoadingAgencies(true);
-    try {
-      const data = await authAPI.getAgencies();
-      setAgencies(data.agencies || []);
-    } catch (err) {
-      setError('Failed to load agencies. Please try again.');
-    } finally {
-      setLoadingAgencies(false);
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -63,13 +41,6 @@ export default function Auth({onNavigate}) {
           result = await registerTalent(username, email, password, passwordConfirm);
         } else if (accountType === 'agency') {
           result = await registerAgency(username, email, password, passwordConfirm);
-        } else if (accountType === 'agency_talent') {
-          if (!selectedAgency) {
-            setError('Please select an agency');
-            setLoading(false);
-            return;
-          }
-          result = await registerAgencyTalent(selectedAgency, email, password, passwordConfirm);
         }
       }
 
@@ -116,23 +87,12 @@ export default function Auth({onNavigate}) {
     }
   };
 
-  const registerAgencyTalent = async (agencyId, email, password, passwordConfirm) => {
-    try {
-      const data = await authAPI.registerAgencyTalent(agencyId, email, password, passwordConfirm);
-      // Auto-login after registration (use email since username is auto-generated)
-      const loginResult = await login(email, password);
-      return loginResult;
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  };
 
   const resetForm = () => {
     setUsername('');
     setEmail('');
     setPassword('');
     setPasswordConfirm('');
-    setSelectedAgency('');
     setError('');
   };
 
@@ -232,7 +192,6 @@ export default function Auth({onNavigate}) {
                 <option value="user">User</option>
                 <option value="talent">Talent</option>
                 <option value="agency">Agency</option>
-                <option value="agency_talent">Agency Talent</option>
               </select>
             </div>
           )}
@@ -253,93 +212,41 @@ export default function Auth({onNavigate}) {
           )}
 
           <form onSubmit={handleSubmit}>
-            {/* Username field (not for agency_talent signup) */}
-            {!(accountType === 'agency_talent' && !isLogin) && (
-              <div style={{ marginBottom: '20px' }}>
-                <label
-                  htmlFor="username"
-                  style={{
-                    display: 'block',
-                    marginBottom: '8px',
-                    fontSize: '14px',
-                    fontWeight: '500',
-                    color: '#b0b0b0',
-                  }}
-                >
-                  {isLogin ? 'Username or Email' : 'Username'}
-                </label>
-                <input
-                  id="username"
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    border: '1px solid #555',
-                    borderRadius: '6px',
-                    fontSize: '16px',
-                    boxSizing: 'border-box',
-                    backgroundColor: '#2a2a2a',
-                    color: '#e0e0e0',
-                  }}
-                  placeholder={isLogin ? 'Enter username or email' : 'Choose a username'}
-                />
-              </div>
-            )}
+            {/* Username field - show for both login and signup */}
+            <div style={{ marginBottom: '20px' }}>
+              <label
+                htmlFor="username"
+                style={{
+                  display: 'block',
+                  marginBottom: '8px',
+                  fontSize: '14px',
+                  fontWeight: '500',
+                  color: '#b0b0b0',
+                }}
+              >
+                {isLogin ? 'Username or Email' : 'Username'}
+              </label>
+              <input
+                id="username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  border: '1px solid #555',
+                  borderRadius: '6px',
+                  fontSize: '16px',
+                  boxSizing: 'border-box',
+                  backgroundColor: '#2a2a2a',
+                  color: '#e0e0e0',
+                }}
+                placeholder={isLogin ? 'Enter username or email' : 'Choose a username'}
+              />
+            </div>
 
-            {/* Agency selection (only for agency_talent signup) */}
-            {!isLogin && accountType === 'agency_talent' && (
-              <div style={{ marginBottom: '20px' }}>
-                <label
-                  htmlFor="agency"
-                  style={{
-                    display: 'block',
-                    marginBottom: '8px',
-                    fontSize: '14px',
-                    fontWeight: '500',
-                    color: '#b0b0b0',
-                  }}
-                >
-                  Select Agency
-                </label>
-                {loadingAgencies ? (
-                  <div style={{ color: '#b0b0b0', padding: '12px', textAlign: 'center' }}>
-                    Loading agencies...
-                  </div>
-                ) : (
-                  <select
-                    id="agency"
-                    value={selectedAgency}
-                    onChange={(e) => setSelectedAgency(e.target.value)}
-                    required
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '1px solid #555',
-                      borderRadius: '6px',
-                      fontSize: '16px',
-                      boxSizing: 'border-box',
-                      backgroundColor: '#2a2a2a',
-                      color: '#e0e0e0',
-                    }}
-                  >
-                    <option value="">Select an agency</option>
-                    {agencies.map((agency) => (
-                      <option key={agency.id} value={agency.id}>
-                        {agency.username} ({agency.email})
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {selectedAgency && (
-                  <div style={{ marginTop: '8px', fontSize: '12px', color: '#888', fontStyle: 'italic' }}>
-                    Your username will be auto-generated (e.g., Talent1, Talent2, etc.)
-                  </div>
-                )}
-              </div>
-            )}
+
 
             {/* Email field (only for signup) */}
             {!isLogin && (
@@ -449,7 +356,7 @@ export default function Auth({onNavigate}) {
 
             <button
               type="submit"
-              disabled={loading || loadingAgencies}
+              disabled={loading}
               style={{
                 width: '100%',
                 padding: '12px',

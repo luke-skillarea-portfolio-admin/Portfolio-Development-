@@ -126,11 +126,22 @@ class PhotoPostSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     """Serializer for user data"""
     account_type_display = serializers.CharField(source='get_account_type_display', read_only=True)
+    can_switch_account = serializers.SerializerMethodField()
+    switchable_account_type = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'date_joined', 'created_at']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type']
         read_only_fields = ['id', 'date_joined', 'created_at']
+
+    def get_can_switch_account(self, obj):
+        return obj.can_switch_account_type()
+
+    def get_switchable_account_type(self, obj):
+        if not obj.can_switch_account_type():
+            return None
+        other_account = obj.get_switchable_account()
+        return other_account.account_type if other_account else None
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -217,6 +228,17 @@ class TalentRegisterSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs['password'] != attrs['password_confirm']:
             raise serializers.ValidationError({"password": "Password fields didn't match."})
+        
+        email = attrs.get('email')
+        password = attrs.get('password')
+        
+        # Check if user already has an agency_talent account with this email
+        existing_agency_talent = User.objects.filter(email=email, account_type='agency_talent').first()
+        if existing_agency_talent:
+            # Verify password matches existing account
+            if not existing_agency_talent.check_password(password):
+                raise serializers.ValidationError({"password": "Password must match your existing agency talent account."})
+        
         return attrs
     
     def create(self, validated_data):
@@ -253,52 +275,61 @@ class AgencyRegisterSerializer(serializers.ModelSerializer):
         return user
 
 
-class AgencyTalentRegisterSerializer(serializers.ModelSerializer):
-    """Serializer for agency talent account registration"""
+
+class AgencyTalentInviteRegisterSerializer(serializers.ModelSerializer):
+    """Serializer for agency talent account registration via invite code"""
     password = serializers.CharField(write_only=True)
     password_confirm = serializers.CharField(write_only=True)
-    agency_id = serializers.IntegerField(write_only=True)
+    invite_code = serializers.CharField(write_only=True)
     
     class Meta:
         model = User
-        fields = ['email', 'password', 'password_confirm', 'agency_id']
+        fields = ['email', 'password', 'password_confirm', 'invite_code']
     
     def validate(self, attrs):
-        if attrs['password'] != attrs['password_confirm']:
-            raise serializers.ValidationError({"password": "Password fields didn't match."})
+        email = attrs.get('email')
+        password = attrs.get('password')
+        password_confirm = attrs.get('password_confirm')
         
-        # Validate agency exists and is an agency account
-        agency_id = attrs.get('agency_id')
-        try:
-            agency = User.objects.get(id=agency_id, account_type='agency')
-        except User.DoesNotExist:
-            raise serializers.ValidationError({"agency_id": "Invalid agency selected."})
+        # Since this is now only called from authenticated talent accounts,
+        # password validation is handled at the view level
+        # We just need to validate the invite code
         
+        # Validate invite code and get the associated agency
+        invite_code = attrs.get('invite_code')
+        agency = User.get_agency_from_invite_code(invite_code)
+        if not agency:
+            raise serializers.ValidationError({"invite_code": "Invalid invite code."})
+        
+        attrs['agency'] = agency
         return attrs
     
     def create(self, validated_data):
         validated_data.pop('password_confirm')
         password = validated_data.pop('password')
-        agency_id = validated_data.pop('agency_id')
-        agency = User.objects.get(id=agency_id, account_type='agency')
+        validated_data.pop('invite_code')  # Remove invite_code as it's not a model field
+        agency = validated_data.pop('agency')
         
-        # Generate username: Talent{N} where N is the count of agency talents for this agency + 1
+        # Generate username: {AgencyName}Talent{N} where N is the count of agency talents for this agency + 1
         talent_count = User.objects.filter(agency=agency, account_type='agency_talent').count()
-        username = f"Talent{talent_count + 1}"
+        base_username = f"{agency.username}Talent{talent_count + 1}"
+        username = base_username
         
         # Ensure username is unique (in case of edge cases)
-        base_username = username
         counter = 1
         while User.objects.filter(username=username).exists():
-            username = f"{base_username}{counter}"
+            username = f"{base_username}_{counter}"
             counter += 1
         
         validated_data['username'] = username
         validated_data['account_type'] = 'agency_talent'
         validated_data['agency'] = agency
         
-        user = User.objects.create_user(**validated_data)
-        user.set_password(password)
+        # Create user without password first
+        user = User(**validated_data)
+        
+        # Set password directly (it's already hashed from the existing account)
+        user.password = password
         user.save()
         return user
 
@@ -319,8 +350,19 @@ class LoginSerializer(serializers.Serializer):
             # If that fails, try to find user by email and authenticate
             if user is None:
                 try:
-                    user_obj = User.objects.get(email=username_or_email)
-                    user = authenticate(username=user_obj.username, password=password)
+                    # Handle multiple users with same email (talent + agency_talent)
+                    user_objects = User.objects.filter(email=username_or_email)
+                    
+                    if user_objects.count() == 1:
+                        user_obj = user_objects.first()
+                        user = authenticate(username=user_obj.username, password=password)
+                    elif user_objects.count() > 1:
+                        # Try to authenticate with each account that has this email
+                        for user_obj in user_objects:
+                            temp_user = authenticate(username=user_obj.username, password=password)
+                            if temp_user:
+                                user = temp_user
+                                break
                 except User.DoesNotExist:
                     pass
             

@@ -11,14 +11,14 @@ export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
-    const canSwitch = user && (user.account_type === 'user' || user.account_type === 'talent');
-    const targetType = user?.account_type === 'user' ? 'talent' : 'user';
+    const canSwitch = user?.can_switch_account;
+    const switchableType = user?.switchable_account_type;
 
     const handleSwitch = async () => {
         setError('');
         setLoading(true);
         try {
-            await authAPI.switchAccountType(targetType);
+            await authAPI.switchAccountType();
             await checkAuth();
         } catch (e) {
             setError(e?.message || 'Failed to switch account');
@@ -26,7 +26,16 @@ export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
         setLoading(false);
     };
 
-    const canPost = user && ['talent', 'agency_talent', 'admin'].includes(user.account_type);
+    const getAccountTypeDisplay = (accountType) => {
+        const typeMap = {
+            "user": "User",
+            "talent": "Talent", 
+            "agency": "Agency",
+            "agency_talent": "Agency Talent",
+            "admin": "Admin"
+        };
+        return typeMap[accountType] || accountType;
+    };
 
     return (
         <div className="appShell">
@@ -51,27 +60,58 @@ export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
                             </div>
                             <div className="user-info-item">
                                 <span className="user-info-label">Type</span>
-                                <span className="user-info-value">{user?.account_type}</span>
-                            </div>
-                            <div className="user-info-item">
-                                <span className="user-info-label">Can Post</span>
-                                <span className="user-info-value">{canPost ? 'Yes' : 'No'}</span>
+                                <span className="user-info-value">{getAccountTypeDisplay(user?.account_type)}</span>
                             </div>
                         </div>
                     </div>
 
                     <div className="settings-section">
-                        <h2 className="settings-section-title">Switch</h2>
+                        <h2 className="settings-section-title">Switch Account</h2>
                         {!canSwitch ? (
-                            <p style={{ color: '#999' }}>Only user or talent accounts can switch between these types.</p>
+                            <div style={{ 
+                                backgroundColor: '#2a2a2a', 
+                                padding: '16px', 
+                                borderRadius: '8px',
+                                color: '#b0b0b0' 
+                            }}>
+                                <p>You need both a Talent account and an Agency Talent account with the same email to use account switching.</p>
+                                <p style={{ marginTop: '8px', fontSize: '14px' }}>
+                                    Create additional accounts through the signup page with the same email and password.
+                                </p>
+                            </div>
                         ) : (
-                            <button 
-                                className="settings-button"
-                                onClick={handleSwitch}
-                                disabled={loading}
-                            >
-                                {loading ? 'Switching...' : `Switch to ${targetType}`}
-                            </button>
+                            <div>
+                                <div style={{ 
+                                    backgroundColor: '#2a2a2a', 
+                                    padding: '16px', 
+                                    borderRadius: '8px',
+                                    marginBottom: '16px'
+                                }}>
+                                    <p style={{ color: '#b0b0b0', marginBottom: '8px' }}>
+                                        Switch to your <strong>{getAccountTypeDisplay(switchableType)}</strong> account
+                                    </p>
+                                    <p style={{ color: '#888', fontSize: '14px' }}>
+                                        You can switch back anytime using this same feature.
+                                    </p>
+                                </div>
+                                <button 
+                                    className="settings-button"
+                                    onClick={handleSwitch}
+                                    disabled={loading}
+                                    style={{
+                                        backgroundColor: loading ? '#666' : '#007AFF',
+                                        color: 'white',
+                                        border: 'none',
+                                        borderRadius: '6px',
+                                        padding: '12px 24px',
+                                        fontSize: '16px',
+                                        cursor: loading ? 'not-allowed' : 'pointer',
+                                        fontWeight: 'bold'
+                                    }}
+                                >
+                                    {loading ? 'Switching...' : `Switch to ${getAccountTypeDisplay(switchableType)}`}
+                                </button>
+                            </div>
                         )}
                         {error && (
                             <div style={{

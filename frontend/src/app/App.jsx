@@ -20,6 +20,8 @@ import UserProfile from "../pages/UserProfile";
 import MainProfile from "../pages/MainProfile";
 import Notifications from "../pages/Notifications";
 import PrivateFolderJoin from "../pages/PrivateFolderJoin";
+import JoinAgencyTalent from "../pages/JoinAgencyTalent";
+import InviteTalent from "../pages/InviteTalent";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
@@ -184,7 +186,7 @@ function AppContent() {
 
     // Show auth page if not logged in
     if (currentPage === "auth") {
-        return <Auth onNavigate={() => setCurrentPage("feed")} />;
+        return <Auth onNavigate={(page) => setCurrentPage(page)} />;
     }
 
     if (currentPage === 'adminLogin') {
@@ -352,6 +354,22 @@ function AppContent() {
 
     if (currentPage === "referralEarnings") {
         return <ReferralEarnings onNavigateToMainProfile={() => setCurrentPage("mainProfile")} onNavigate={handleNavigation} />;
+    }
+
+    if (currentPage === "inviteTalent") {
+        return (
+            <InviteTalent
+                onBack={() => setCurrentPage("mainProfile")}
+            />
+        );
+    }
+
+    if (currentPage === "joinAgencyTalent") {
+        return (
+            <JoinAgencyTalent
+                onBack={() => setCurrentPage("mainProfile")}
+            />
+        );
     }
 
     if (currentPage === "support") {

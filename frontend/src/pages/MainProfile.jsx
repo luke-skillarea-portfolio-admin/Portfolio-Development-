@@ -378,6 +378,18 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                             <FiUsers size={18} />
                             <span>Switch Account</span>
                         </button>
+                        {user?.account_type === 'agency' && (
+                            <button className="sidebarItem" onClick={() => handleMenuItemClick("inviteTalent")}>
+                                <FiUsers size={18} style={{ color: '#10b981' }} />
+                                <span>Invite Talent</span>
+                            </button>
+                        )}
+                        {user?.account_type === 'talent' && !user?.can_switch_account && (
+                            <button className="sidebarItem" onClick={() => handleMenuItemClick("joinAgencyTalent")}>
+                                <FiUsers size={18} style={{ color: '#f59e0b' }} />
+                                <span>Join Agency Talent</span>
+                            </button>
+                        )}
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("referralEarnings")}>
                             <FiGift size={18} />
                             <span>Referral Earnings</span>
