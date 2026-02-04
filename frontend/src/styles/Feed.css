@@ -147,11 +147,39 @@
     margin-bottom: 4px;
 }
 
+/* 1. The Container (Keeps text inside the 12px margin) */
 .feedDesc {
+    position: relative;
+    z-index: 10;
     font-size: 14px;
     opacity: 0.95;
-    margin-bottom: 6px;
     overflow-wrap: break-word;
+}
+
+.feedDesc::before {
+    content: "";
+    position: absolute;
+    left: -12px;
+    right: -12px;
+    top: -20px; 
+    min-height: 100px;
+    bottom: -16px; 
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+
+    background: linear-gradient(
+        to top, 
+        rgba(0, 0, 0, 1) 10%,
+        rgba(0, 0, 0, 1) 50%,
+        rgba(0, 0, 0, 0) 100%
+    );
+}
+
+.feedDesc.vignette-active::before {
+    z-index: -1000;
+    opacity: 1;
 }
 
 .readMoreBtn {

@@ -4,7 +4,7 @@ import { FiArrowLeft } from "react-icons/fi";
 import { useAuth } from "../hooks/useAuth";
 import { authAPI } from "../services/api";
 import { useState } from "react";
-import FooterLogo from "../assets/FooterLogo.png";
+import { SettingsLayout } from "../components/layout/SettingsLayout";
 
 export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
     const { user, checkAuth } = useAuth();
@@ -39,14 +39,7 @@ export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
 
     return (
         <div className="appShell">
-            <div className="settings-page">
-                <div className="settings-top-bar">
-                    <button className="back-button" onClick={onNavigateToMainProfile}>
-                        <FiArrowLeft size={20} />
-                    </button>
-                </div>
-
-                <main className="settings-content">
+            <SettingsLayout onNavigateToMainProfile={onNavigateToMainProfile}>
                     <div className="settings-header">
                         <h1>Switch Account Type</h1>
                     </div>
@@ -126,18 +119,8 @@ export default function SwitchAccount({ onNavigateToMainProfile, onNavigate }) {
                             </div>
                         )}
                     </div>
-                </main>
-
-                <hr className="footer-line" />
-                <div className="footer-logo-container">
-                    <img 
-                    src={FooterLogo}
-                    className="footer-logo" 
-                    />
-                </div>
-
-                <BottomNav onNavigate={onNavigate} />
-            </div>
+                </SettingsLayout>
+            <BottomNav onNavigate={onNavigate} />
         </div>
     );
 }

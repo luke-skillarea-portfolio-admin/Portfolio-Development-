@@ -441,3 +441,11 @@
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
 }
+
+.app-download-section {
+    margin-top: 400px;
+    display: flex;
+    padding: 0 16px;
+    flex-direction: row;
+    gap: 12px;
+}

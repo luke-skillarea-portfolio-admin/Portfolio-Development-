@@ -3,7 +3,7 @@ import BottomNav from "../components/layout/BottomNav";
 import { favoritesAPI, talentFavoritesAPI } from "../services/api";
 import { FiArrowLeft, FiStar, FiPlay, FiLoader, FiUser } from "react-icons/fi";
 import "../styles/Favorites.css";
-import FooterLogo from "../assets/FooterLogo.png";
+import { SettingsLayout } from "../components/layout/SettingsLayout";
 
 export default function Favorites({ onNavigateBack, onNavigate, onVideoSelect, onProfileClick }) {
     const [activeTab, setActiveTab] = useState("posts"); 
@@ -223,15 +223,10 @@ export default function Favorites({ onNavigateBack, onNavigate, onVideoSelect, o
 
     return (
         <div className="appShell">
-            <div className="favorites-page">
-                <div className="favorites-top-bar">
-                    <button className="back-button" onClick={onNavigateBack}>
-                        <FiArrowLeft size={20} />
-                    </button>
-                    <span className="favorites-title">Favorites</span>
-                    <div style={{ width: 40 }} />
+            <SettingsLayout onNavigateToMainProfile={onNavigateBack}>
+                <div className="settings-header">
+                    <h1>Favorites</h1>
                 </div>
-
                 {/* Tabs */}
                 <div className="favorites-tabs">
                     <button
@@ -253,17 +248,8 @@ export default function Favorites({ onNavigateBack, onNavigate, onVideoSelect, o
                 <main className="favorites-content">
                     {activeTab === "posts" ? renderPostsContent() : renderTalentsContent()}
                 </main>
-
-                <hr className="footer-line" />
-                <div className="footer-logo-container">
-                    <img 
-                    src={FooterLogo}
-                    className="footer-logo" 
-                    />
-                </div>
-
-                <BottomNav onNavigate={onNavigate} />
-            </div>
+            </SettingsLayout>
+            <BottomNav onNavigate={onNavigate} />
         </div>
     );
 }

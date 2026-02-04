@@ -777,3 +777,16 @@
     border-color: rgba(59, 130, 246, 0.4);
     color: #3b82f6;
 }
+
+.settings-page.profile-visibility .footer-logo-container {
+    margin-left: -20px;
+    margin-top: auto;
+    padding-top: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start; 
+    justify-content: center;
+    
+    width: 100%;
+    padding-bottom: 10px; 
+}
