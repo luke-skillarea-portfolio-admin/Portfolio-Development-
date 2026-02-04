@@ -443,9 +443,9 @@
 }
 
 .app-download-section {
+    margin-top: 400px;
     display: flex;
     padding: 0 16px;
     flex-direction: row;
-    margin-bottom: 15px;
     gap: 12px;
 }
