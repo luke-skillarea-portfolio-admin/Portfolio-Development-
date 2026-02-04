@@ -4,7 +4,6 @@ import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader } from "react-icons/fi";
 import { videosAPI, postsAPI, foldersAPI } from "../services/api";
 import { MdHandshake } from "react-icons/md";
-import { videosAPI, postsAPI } from "../services/api";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 
