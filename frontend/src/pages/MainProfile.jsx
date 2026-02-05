@@ -67,6 +67,11 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
     // Long-press handlers for folders
     const handleFolderLongPressStart = (folder, isSubfolder) => {
+        // Agency talent cannot manage folders
+        if (user?.account_type === 'agency_talent') {
+            return;
+        }
+        
         longPressTimerRef.current = setTimeout(() => {
             setFolderOptionsModal({ folder, isSubfolder });
         }, longPressThreshold);
@@ -489,25 +494,26 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                 })
                                             })()}
                                             
-                                            {/* New Folder Button */}
-                                            <button
-                                                className="new-folder-btn"
-                                                onClick={() => setShowCreateFolder(true)}
-                                                style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    gap: '8px',
-                                                    width: '100%',
-                                                    padding: '12px',
-                                                    border: '2px dashed rgba(255, 255, 255, 0.3)',
-                                                    borderRadius: '6px',
-                                                    backgroundColor: 'transparent',
-                                                    color: 'rgba(255, 255, 255, 0.7)',
-                                                    cursor: 'pointer',
-                                                    fontSize: '14px',
-                                                    fontWeight: '500',
-                                                    transition: 'all 0.2s ease'
+                                            {/* New Folder Button - Only show for non-agency_talent accounts */}
+                                            {user?.account_type !== 'agency_talent' && (
+                                                <button
+                                                    className="new-folder-btn"
+                                                    onClick={() => setShowCreateFolder(true)}
+                                                    style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        gap: '8px',
+                                                        width: '100%',
+                                                        padding: '12px',
+                                                        border: '2px dashed rgba(255, 255, 255, 0.3)',
+                                                        borderRadius: '6px',
+                                                        backgroundColor: 'transparent',
+                                                        color: 'rgba(255, 255, 255, 0.7)',
+                                                        cursor: 'pointer',
+                                                        fontSize: '14px',
+                                                        fontWeight: '500',
+                                                        transition: 'all 0.2s ease'
                                                 }}
                                                 onMouseEnter={(e) => {
                                                     e.target.style.borderColor = 'rgba(255, 255, 255, 0.5)';
@@ -523,8 +529,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                 <FiPlus size={16} />
                                                 <span>New folder</span>
                                             </button>
+                                            )}
 
-                                            {showCreateFolder && (
+                                            {showCreateFolder && user?.account_type !== 'agency_talent' && (
                                                 <div className="create-folder-form" style={{
                                                     padding: '16px',
                                                     marginTop: '16px',
@@ -729,10 +736,12 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                             <FiCreditCard size={18} />
                             <span>Subscription</span>
                         </button>
-                        <button className="sidebarItem" onClick={() => handleMenuItemClick("switchAccount")}>
-                            <FiUsers size={18} />
-                            <span>Switch Account</span>
-                        </button>
+                        {(user?.account_type === 'talent' || user?.account_type === 'agency_talent') && (
+                            <button className="sidebarItem" onClick={() => handleMenuItemClick("switchAccount")}>
+                                <FiUsers size={18} />
+                                <span>Switch Account</span>
+                            </button>
+                        )}
                         {user?.account_type === 'agency' && (
                             <button className="sidebarItem" onClick={() => handleMenuItemClick("inviteTalent")}>
                                 <FiUsers size={18} style={{ color: '#10b981' }} />

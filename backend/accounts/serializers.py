@@ -216,13 +216,25 @@ class UserProfileSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if self._is_owner(obj):
             # Owner sees all videos from public folders only (for posts view)
-            # Filter out videos in private/hidden folders, or videos with no folder, or videos in public subfolders
             from django.db.models import Q
-            videos = obj.videos.filter(
-                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
-                Q(subfolder__privacy='public') |  # In public subfolder
-                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
-            )[:20]
+            from .models import Video
+            
+            # If the profile owner is an agency, include videos from agency_talent in agency folders
+            if obj.account_type == 'agency':
+                videos = Video.objects.filter(
+                    Q(user=obj) | Q(user__agency=obj)  # Videos by agency or their agency_talent
+                ).filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            else:
+                videos = obj.videos.filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            videos = videos[:20]
         else:
             # Others only see public, non-suspended videos from public folders
             from django.db.models import Q
@@ -241,11 +253,24 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if self._is_owner(obj):
             # Owner sees all photo posts from public folders only (for posts view)
             from django.db.models import Q
-            photo_posts = obj.photo_posts.filter(
-                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
-                Q(subfolder__privacy='public') |  # In public subfolder
-                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
-            )[:20]
+            from .models import PhotoPost
+            
+            # If the profile owner is an agency, include photo posts from agency_talent in agency folders
+            if obj.account_type == 'agency':
+                photo_posts = PhotoPost.objects.filter(
+                    Q(user=obj) | Q(user__agency=obj)  # Posts by agency or their agency_talent
+                ).filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            else:
+                photo_posts = obj.photo_posts.filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            photo_posts = photo_posts[:20]
         else:
             # Others only see public, non-suspended photo posts from public folders
             from django.db.models import Q

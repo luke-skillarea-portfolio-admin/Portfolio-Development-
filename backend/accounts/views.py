@@ -160,20 +160,26 @@ class VideoUploadView(APIView):
                 status=403,
             )
 
-        # Set privacy based on account type
-        if request.user.account_type == 'agency_talent':
-            privacy = 'private'  # Agency talent posts are always private by default
-        else:
-            privacy = 'public'   # Talent and admin posts are public by default
-
-        # Handle folder assignment
+        # Handle folder assignment and privacy
         subfolder = None
+        privacy = 'public'  # Default privacy
+        
         if folder_id:
             try:
                 from .models import Subfolder
-                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Agency talent can upload to folders owned by their agency
+                if request.user.account_type == 'agency_talent' and request.user.agency:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user.agency)
+                else:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Inherit privacy from folder
+                privacy = subfolder.privacy
             except Subfolder.DoesNotExist:
                 return Response({'error': 'Invalid folder selected.'}, status=400)
+        else:
+            # No folder selected - set default based on account type
+            if request.user.account_type == 'agency_talent':
+                privacy = 'private'
 
         # Save Video model
         video = Video.objects.create(
@@ -248,21 +254,27 @@ class PhotoUploadView(APIView):
             # Use public URL for simplicity; may be non-public depending on bucket settings
             urls.append(blob.public_url)
 
-        # Set privacy based on account type
-        if request.user.account_type == 'agency_talent':
-            privacy = 'private'  # Agency talent posts are always private by default
-        else:
-            privacy = 'public'   # Talent and admin posts are public by default
-
-        # Handle folder assignment
+        # Handle folder assignment and privacy
         folder = None
         subfolder = None
+        privacy = 'public'  # Default privacy
+        
         if folder_id:
             try:
                 from .models import Subfolder
-                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Agency talent can upload to folders owned by their agency
+                if request.user.account_type == 'agency_talent' and request.user.agency:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user.agency)
+                else:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Inherit privacy from folder
+                privacy = subfolder.privacy
             except Subfolder.DoesNotExist:
                 return Response({'error': 'Invalid folder selected.'}, status=400)
+        else:
+            # No folder selected - set default based on account type
+            if request.user.account_type == 'agency_talent':
+                privacy = 'private'
 
         post = PhotoPost.objects.create(
             user=request.user,
@@ -550,9 +562,9 @@ def my_content_view(request):
     if user.account_type == 'agency':
         agency_talents = User.objects.filter(account_type='agency_talent', agency=user)
         
-        # Get subfolders from all agency talents
-        public_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='public')
-        private_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='private')
+        # Get subfolders owned by the agency (not by the talents)
+        public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
+        private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
         
         # Get videos/posts from all agency talents
         public_videos = Video.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
@@ -565,13 +577,15 @@ def my_content_view(request):
         if user.agency:
             # Get all agency talents from the same agency (including self)
             agency_talents = User.objects.filter(account_type='agency_talent', agency=user.agency)
+            
+            # Get subfolders owned by the agency (not by the talents)
+            public_subfolders = Subfolder.objects.filter(user=user.agency, privacy_type='public')
+            private_subfolders = Subfolder.objects.filter(user=user.agency, privacy_type='private')
         else:
             # If no agency set, just show own content
             agency_talents = [user]
-        
-        # Get subfolders from all agency talents in same agency
-        public_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='public')
-        private_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='private')
+            public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
+            private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
         
         # Get videos/posts from all agency talents in same agency
         public_videos = Video.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
@@ -614,7 +628,11 @@ def my_content_view(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_subfolder_view(request):
-    """Create a subfolder in public or private section"""
+    """Create a subfolder in public or private section (agency only, not agency_talent)"""
+    # Agency talent cannot create subfolders
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot create folders. Only your agency can create folders.'}, status=403)
+    
     name = request.data.get('name', '').strip()
     description = request.data.get('description', '').strip()
     privacy_type = request.data.get('privacy_type', 'public')
@@ -698,7 +716,11 @@ def update_subfolder_view(request, subfolder_id):
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_subfolder_view(request, subfolder_id):
-    """Delete a subfolder and all its contents"""
+    """Delete a subfolder and all its contents (agency only, not agency_talent)"""
+    # Agency talent cannot delete subfolders
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot delete folders. Only your agency can delete folders.'}, status=403)
+    
     try:
         subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
     except Subfolder.DoesNotExist:
@@ -3489,27 +3511,43 @@ class FolderListView(APIView):
         from .models import PostFolder
         from .serializers import PostFolderSerializer
         
-        folders = PostFolder.objects.filter(user=request.user).order_by('parent_id', 'name')
+        user = request.user
+        
+        # Agency talent sees folders created by their agency
+        if user.account_type == 'agency_talent' and user.agency:
+            folders = PostFolder.objects.filter(user=user.agency).order_by('parent_id', 'name')
+        # Agency and others see their own folders
+        else:
+            folders = PostFolder.objects.filter(user=user).order_by('parent_id', 'name')
+        
         serializer = PostFolderSerializer(folders, many=True)
         return Response(serializer.data)
 
 
 class FolderCreateView(APIView):
-    """Create a new folder or subfolder"""
+    """Create a new folder or subfolder (agency only, not agency_talent)"""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         from .models import PostFolder
         from .serializers import PostFolderSerializer
         
+        # Agency talent cannot create folders
+        if request.user.account_type == 'agency_talent':
+            return Response({'error': 'Agency talent accounts cannot create folders. Only your agency can create folders.'}, status=403)
+        
         name = request.data.get('name', '').strip()
         parent_id = request.data.get('parent_id', None)
+        privacy = request.data.get('privacy', 'public')
         
         if not name:
             return Response({'error': 'Folder name is required.'}, status=400)
         
         if len(name) > 100:
             return Response({'error': 'Folder name too long (max 100 characters).'}, status=400)
+        
+        if privacy not in ['public', 'private', 'hidden']:
+            return Response({'error': 'Invalid privacy setting.'}, status=400)
         
         # Get parent if specified
         parent = None
@@ -3536,7 +3574,8 @@ class FolderCreateView(APIView):
         folder = PostFolder.objects.create(
             user=request.user,
             name=name,
-            parent=parent
+            parent=parent,
+            privacy=privacy
         )
         
         serializer = PostFolderSerializer(folder)
@@ -3544,12 +3583,16 @@ class FolderCreateView(APIView):
 
 
 class FolderUpdateView(APIView):
-    """Update folder name (cannot move or delete default folders)"""
+    """Update folder name (agency only, not agency_talent)"""
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, folder_id):
         from .models import PostFolder
         from .serializers import PostFolderSerializer
+        
+        # Agency talent cannot modify folders
+        if request.user.account_type == 'agency_talent':
+            return Response({'error': 'Agency talent accounts cannot modify folders. Only your agency can modify folders.'}, status=403)
         
         try:
             folder = PostFolder.objects.get(id=folder_id, user=request.user)
@@ -3585,11 +3628,15 @@ class FolderUpdateView(APIView):
 
 
 class FolderDeleteView(APIView):
-    """Delete a folder (cannot delete default folders or folders with subfolders)"""
+    """Delete a folder (agency only, not agency_talent)"""
     permission_classes = [IsAuthenticated]
 
     def delete(self, request, folder_id):
         from .models import PostFolder
+        
+        # Agency talent cannot delete folders
+        if request.user.account_type == 'agency_talent':
+            return Response({'error': 'Agency talent accounts cannot delete folders. Only your agency can delete folders.'}, status=403)
         
         try:
             folder = PostFolder.objects.get(id=folder_id, user=request.user)
@@ -3617,9 +3664,14 @@ class FolderDeleteView(APIView):
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
 def update_folder_privacy_view(request, folder_id):
-    """Update privacy setting for a PostFolder"""
+    """Update privacy setting for a PostFolder (agency only, not agency_talent)"""
     from .models import PostFolder
     from .serializers import PostFolderSerializer
+    
+    # Agency talent cannot modify folder privacy
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot modify folder privacy. Only your agency can modify folder privacy.'}, 
+                       status=status.HTTP_403_FORBIDDEN)
     
     try:
         folder = PostFolder.objects.get(id=folder_id, user=request.user)
@@ -3641,9 +3693,14 @@ def update_folder_privacy_view(request, folder_id):
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
 def update_subfolder_privacy_view(request, subfolder_id):
-    """Update privacy setting for a Subfolder"""
+    """Update privacy setting for a Subfolder (agency only, not agency_talent)"""
     from .models import Subfolder
     from .serializers import SubfolderSerializer
+    
+    # Agency talent cannot modify subfolder privacy
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot modify folder privacy. Only your agency can modify folder privacy.'}, 
+                       status=status.HTTP_403_FORBIDDEN)
     
     try:
         subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
