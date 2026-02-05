@@ -17,7 +17,7 @@ class SubfolderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Subfolder
-        fields = ['id', 'user', 'user_username', 'name', 'description', 'privacy_type',
+        fields = ['id', 'user', 'user_username', 'name', 'description', 'privacy', 'privacy_type',
                   'video_count', 'photo_post_count', 'created_at', 'updated_at']
         read_only_fields = ['id', 'user', 'created_at', 'updated_at']
 
@@ -109,7 +109,7 @@ class PostFolderSerializer(serializers.ModelSerializer):
     class Meta:
         model = PostFolder
         fields = ['id', 'name', 'parent', 'parent_name', 'full_path', 'is_subfolder', 
-                  'is_default', 'created_at']
+                  'privacy', 'is_default', 'created_at']
         read_only_fields = ['id', 'created_at', 'is_default']
 
 
@@ -215,21 +215,73 @@ class UserProfileSerializer(serializers.ModelSerializer):
     def get_videos(self, obj):
         request = self.context.get('request')
         if self._is_owner(obj):
-            # Owner sees all videos 
-            videos = obj.videos.all()[:20]
+            # Owner sees all videos from public folders only (for posts view)
+            from django.db.models import Q
+            from .models import Video
+            
+            # If the profile owner is an agency, include videos from agency_talent in agency folders
+            if obj.account_type == 'agency':
+                videos = Video.objects.filter(
+                    Q(user=obj) | Q(user__agency=obj)  # Videos by agency or their agency_talent
+                ).filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            else:
+                videos = obj.videos.filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            videos = videos[:20]
         else:
-            # Others only see public, non-suspended videos
-            videos = obj.videos.filter(is_suspended=False, privacy='public')[:20]
+            # Others only see public, non-suspended videos from public folders
+            from django.db.models import Q
+            videos = obj.videos.filter(
+                is_suspended=False,
+                privacy='public'
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         return VideoSerializer(videos, many=True, context={'request': request}).data
 
     def get_photo_posts(self, obj):
         request = self.context.get('request')
         if self._is_owner(obj):
-            # Owner sees all photo posts
-            photo_posts = obj.photo_posts.all()[:20]
+            # Owner sees all photo posts from public folders only (for posts view)
+            from django.db.models import Q
+            from .models import PhotoPost
+            
+            # If the profile owner is an agency, include photo posts from agency_talent in agency folders
+            if obj.account_type == 'agency':
+                photo_posts = PhotoPost.objects.filter(
+                    Q(user=obj) | Q(user__agency=obj)  # Posts by agency or their agency_talent
+                ).filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            else:
+                photo_posts = obj.photo_posts.filter(
+                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                    Q(subfolder__privacy='public') |  # In public subfolder
+                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+                )
+            photo_posts = photo_posts[:20]
         else:
-            # Others only see public, non-suspended photo posts
-            photo_posts = obj.photo_posts.filter(is_suspended=False, privacy='public')[:20]
+            # Others only see public, non-suspended photo posts from public folders
+            from django.db.models import Q
+            photo_posts = obj.photo_posts.filter(
+                is_suspended=False,
+                privacy='public'
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         return PhotoPostSerializer(photo_posts, many=True, context={'request': request}).data
 
 
@@ -372,6 +424,76 @@ class AgencyTalentInviteRegisterSerializer(serializers.ModelSerializer):
         # Set password directly (it's already hashed from the existing account)
         user.password = password
         user.save()
+        return user
+
+
+class AgencyTalentRegisterSerializer(serializers.ModelSerializer):
+    """Serializer for direct agency talent account registration with invite code"""
+    username = serializers.CharField(required=False, allow_blank=True)  # Optional, will be auto-generated
+    password = serializers.CharField(write_only=True, min_length=8)
+    password_confirm = serializers.CharField(write_only=True)
+    invite_code = serializers.CharField(write_only=True)
+    
+    class Meta:
+        model = User
+        fields = ['username', 'email', 'password', 'password_confirm', 'invite_code']
+    
+    def validate(self, attrs):
+        username = attrs.get('username', '')
+        email = attrs.get('email')
+        password = attrs.get('password')
+        password_confirm = attrs.get('password_confirm')
+        invite_code = attrs.get('invite_code')
+        
+        # Validate passwords match
+        if password != password_confirm:
+            raise serializers.ValidationError({"password": "Password fields didn't match."})
+        
+        # Validate invite code and get the associated agency
+        agency = User.get_agency_from_invite_code(invite_code)
+        if not agency:
+            raise serializers.ValidationError({"invite_code": "Invalid invite code."})
+        
+        # If username is provided, validate it's unique
+        if username and User.objects.filter(username=username).exists():
+            raise serializers.ValidationError({"username": "A user with that username already exists."})
+        
+        # Validate email is unique
+        if User.objects.filter(email=email).exists():
+            raise serializers.ValidationError({"email": "A user with that email already exists."})
+        
+        attrs['agency'] = agency
+        return attrs
+    
+    def create(self, validated_data):
+        validated_data.pop('password_confirm')
+        password = validated_data.pop('password')
+        validated_data.pop('invite_code')  # Remove invite_code as it's not a model field
+        agency = validated_data.pop('agency')
+        
+        # Auto-generate username if not provided
+        username = validated_data.get('username')
+        if not username:
+            # Generate username: {AgencyName}Talent{N} where N is the count of agency talents for this agency + 1
+            talent_count = User.objects.filter(agency=agency, account_type='agency_talent').count()
+            base_username = f"{agency.username}Talent{talent_count + 1}"
+            username = base_username
+            
+            # Ensure username is unique (in case of edge cases)
+            counter = 1
+            while User.objects.filter(username=username).exists():
+                username = f"{base_username}_{counter}"
+                counter += 1
+                
+        validated_data['username'] = username
+        validated_data['account_type'] = 'agency_talent'
+        validated_data['agency'] = agency
+        
+        # Create user with password
+        user = User(**validated_data)
+        user.set_password(password)
+        user.save()
+        
         return user
 
 

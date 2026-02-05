@@ -42,6 +42,14 @@ class User(AbstractUser):
         related_name='agency_talents',
         limit_choices_to={'account_type': 'agency'}
     )
+    # Account linking for switching between talent and agency_talent accounts
+    linked_account = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='linked_accounts'
+    )
     bio = models.TextField(blank=True, default='')
     genre = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -150,19 +158,15 @@ class User(AbstractUser):
         if self.account_type not in ['talent', 'agency_talent']:
             return False
         
-        other_type = 'agency_talent' if self.account_type == 'talent' else 'talent'
-        return User.objects.filter(email=self.email, account_type=other_type).exists()
+        # Check if there's a linked account
+        return self.linked_account is not None
 
     def get_switchable_account(self):
-        """Get the other talent account for switching"""
+        """Get the linked account for switching"""
         if not self.can_switch_account_type():
             return None
             
-        other_type = 'agency_talent' if self.account_type == 'talent' else 'talent'
-        try:
-            return User.objects.get(email=self.email, account_type=other_type)
-        except User.DoesNotExist:
-            return None
+        return self.linked_account
 
 
 class PrivateFolderAccess(models.Model):
@@ -353,15 +357,17 @@ class Message(models.Model):
 
 class Subfolder(models.Model):
     """Subfolder within a user's public or private section"""
-    PRIVACY_TYPE_CHOICES = [
-        ('public', 'Public'),      # Subfolder in public section
-        ('private', 'Private'),    # Subfolder in private section
+    PRIVACY_CHOICES = [
+        ('public', 'Public'),      # Visible to everyone
+        ('private', 'Private'),    # Visible only with permission
+        ('hidden', 'Hidden'),      # Unlisted, accessible only via direct link
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='subfolders')
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
-    privacy_type = models.CharField(max_length=10, choices=PRIVACY_TYPE_CHOICES, default='public')
+    privacy = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')
+    privacy_type = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')  # Deprecated, keeping for migration
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -375,8 +381,17 @@ class Subfolder(models.Model):
 
     def can_view(self, viewing_user):
         """Check if a user can view this subfolder and its contents"""
-        if self.privacy_type == 'public':
+        privacy = self.privacy or self.privacy_type  # Use new privacy field, fallback to old
+        if privacy == 'public':
             return True
+        if privacy == 'hidden':
+            # Hidden folders are accessible if you have the link
+            # For now, treat as accessible if you're the owner or have been granted access
+            if not viewing_user:
+                return False
+            if viewing_user == self.user:
+                return True
+            return SubfolderAccessPermission.objects.filter(subfolder=self, granted_to=viewing_user).exists()
         # Private subfolder
         if not viewing_user:
             return False
@@ -957,9 +972,16 @@ class Notification(models.Model):
 
 class PostFolder(models.Model):
     """User's custom folder for organizing posts"""
+    PRIVACY_CHOICES = [
+        ('public', 'Public'),      # Visible to everyone
+        ('private', 'Private'),    # Visible only with permission
+        ('hidden', 'Hidden'),      # Unlisted, accessible only via direct link
+    ]
+    
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='post_folders')
     name = models.CharField(max_length=100)
     parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='subfolders')
+    privacy = models.CharField(max_length=10, choices=PRIVACY_CHOICES, default='public')
     is_default = models.BooleanField(default=False)  # For "Posts", "Videos", "Images" defaults
     created_at = models.DateTimeField(auto_now_add=True)
     

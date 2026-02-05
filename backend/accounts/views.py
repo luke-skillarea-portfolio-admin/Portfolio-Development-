@@ -19,6 +19,7 @@ from .serializers import (
     TalentRegisterSerializer,
     AgencyRegisterSerializer,
     AgencyTalentInviteRegisterSerializer,
+    AgencyTalentRegisterSerializer,
     LoginSerializer,
     UserSerializer,
     UserProfileSerializer,
@@ -159,20 +160,26 @@ class VideoUploadView(APIView):
                 status=403,
             )
 
-        # Set privacy based on account type
-        if request.user.account_type == 'agency_talent':
-            privacy = 'private'  # Agency talent posts are always private by default
-        else:
-            privacy = 'public'   # Talent and admin posts are public by default
-
-        # Handle folder assignment
+        # Handle folder assignment and privacy
         subfolder = None
+        privacy = 'public'  # Default privacy
+        
         if folder_id:
             try:
                 from .models import Subfolder
-                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Agency talent can upload to folders owned by their agency
+                if request.user.account_type == 'agency_talent' and request.user.agency:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user.agency)
+                else:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Inherit privacy from folder
+                privacy = subfolder.privacy
             except Subfolder.DoesNotExist:
                 return Response({'error': 'Invalid folder selected.'}, status=400)
+        else:
+            # No folder selected - set default based on account type
+            if request.user.account_type == 'agency_talent':
+                privacy = 'private'
 
         # Save Video model
         video = Video.objects.create(
@@ -247,21 +254,27 @@ class PhotoUploadView(APIView):
             # Use public URL for simplicity; may be non-public depending on bucket settings
             urls.append(blob.public_url)
 
-        # Set privacy based on account type
-        if request.user.account_type == 'agency_talent':
-            privacy = 'private'  # Agency talent posts are always private by default
-        else:
-            privacy = 'public'   # Talent and admin posts are public by default
-
-        # Handle folder assignment
+        # Handle folder assignment and privacy
         folder = None
         subfolder = None
+        privacy = 'public'  # Default privacy
+        
         if folder_id:
             try:
                 from .models import Subfolder
-                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Agency talent can upload to folders owned by their agency
+                if request.user.account_type == 'agency_talent' and request.user.agency:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user.agency)
+                else:
+                    subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+                # Inherit privacy from folder
+                privacy = subfolder.privacy
             except Subfolder.DoesNotExist:
                 return Response({'error': 'Invalid folder selected.'}, status=400)
+        else:
+            # No folder selected - set default based on account type
+            if request.user.account_type == 'agency_talent':
+                privacy = 'private'
 
         post = PhotoPost.objects.create(
             user=request.user,
@@ -356,30 +369,43 @@ class MessageAttachmentUploadView(APIView):
 @permission_classes([IsAuthenticated])
 def user_videos_view(request):
     """List videos visible to the current user"""
+    from django.db.models import Q
     user = request.user
     
-    # Agency accounts see videos from all their agency talents
+    # Define folder privacy filter for posts view
+    public_folder_filter = (
+        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+        Q(subfolder__privacy='public') |  # In public subfolder
+        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+    )
+    
+    # Agency accounts see videos from all their agency talents (from public folders only for posts view)
     if user.account_type == 'agency':
         agency_talents = User.objects.filter(account_type='agency_talent', agency=user)
-        videos = Video.objects.filter(user__in=agency_talents).order_by('-created_at')
+        videos = Video.objects.filter(user__in=agency_talents).filter(public_folder_filter).order_by('-created_at')
     
     # Agency talent accounts see videos from their own + other agency talents from same agency
     elif user.account_type == 'agency_talent':
         if user.agency:
             # Get all agency talents from the same agency (including self)
             agency_talents = User.objects.filter(account_type='agency_talent', agency=user.agency)
-            videos = Video.objects.filter(user__in=agency_talents).order_by('-created_at')
+            videos = Video.objects.filter(user__in=agency_talents).filter(public_folder_filter).order_by('-created_at')
         else:
-            # If no agency set, just show own videos
-            videos = Video.objects.filter(user=user).order_by('-created_at')
+            # If no agency set, just show own videos from public folders
+            videos = Video.objects.filter(user=user).filter(public_folder_filter).order_by('-created_at')
 
-    # Admin sees all videos
+    # Admin sees all videos (no folder filtering for admin)
     elif user.account_type == 'admin':
         videos = Video.objects.all().order_by('-created_at')
 
-    # Regular talent accounts see only their own videos
+    # Regular talent accounts see only their own videos from public folders
     else:
-        videos = Video.objects.filter(user=user).order_by('-created_at')
+        from django.db.models import Q
+        videos = Video.objects.filter(user=user).filter(
+            Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+            Q(subfolder__privacy='public') |  # In public subfolder
+            Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+        ).order_by('-created_at')
     
     serializer = VideoSerializer(videos, many=True, context={'request': request})
     return Response({'videos': serializer.data})
@@ -404,8 +430,26 @@ def posts_feed_view(request):
     """Unified feed: recent videos and photo posts ordered by created_at desc."""
     # Only show public posts in the main feed (private posts are only for specific viewers)
     # Filter out suspended posts - they should not appear in the feed
-    videos = Video.objects.filter(is_suspended=False, privacy='public').order_by('-created_at')[:100]
-    photos = PhotoPost.objects.filter(is_suspended=False, privacy='public').order_by('-created_at')[:100]
+    # Also filter out posts in private/hidden folders
+    from django.db.models import Q
+    
+    videos = Video.objects.filter(
+        is_suspended=False, 
+        privacy='public'
+    ).filter(
+        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+        Q(subfolder__privacy='public') |  # In public subfolder
+        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+    ).order_by('-created_at')[:100]
+    
+    photos = PhotoPost.objects.filter(
+        is_suspended=False, 
+        privacy='public'
+    ).filter(
+        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+        Q(subfolder__privacy='public') |  # In public subfolder
+        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+    ).order_by('-created_at')[:100]
 
     v_items = []
     for v in videos:
@@ -518,9 +562,9 @@ def my_content_view(request):
     if user.account_type == 'agency':
         agency_talents = User.objects.filter(account_type='agency_talent', agency=user)
         
-        # Get subfolders from all agency talents
-        public_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='public')
-        private_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='private')
+        # Get subfolders owned by the agency (not by the talents)
+        public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
+        private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
         
         # Get videos/posts from all agency talents
         public_videos = Video.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
@@ -533,13 +577,15 @@ def my_content_view(request):
         if user.agency:
             # Get all agency talents from the same agency (including self)
             agency_talents = User.objects.filter(account_type='agency_talent', agency=user.agency)
+            
+            # Get subfolders owned by the agency (not by the talents)
+            public_subfolders = Subfolder.objects.filter(user=user.agency, privacy_type='public')
+            private_subfolders = Subfolder.objects.filter(user=user.agency, privacy_type='private')
         else:
             # If no agency set, just show own content
             agency_talents = [user]
-        
-        # Get subfolders from all agency talents in same agency
-        public_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='public')
-        private_subfolders = Subfolder.objects.filter(user__in=agency_talents, privacy_type='private')
+            public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
+            private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
         
         # Get videos/posts from all agency talents in same agency
         public_videos = Video.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
@@ -582,7 +628,11 @@ def my_content_view(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_subfolder_view(request):
-    """Create a subfolder in public or private section"""
+    """Create a subfolder in public or private section (agency only, not agency_talent)"""
+    # Agency talent cannot create subfolders
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot create folders. Only your agency can create folders.'}, status=403)
+    
     name = request.data.get('name', '').strip()
     description = request.data.get('description', '').strip()
     privacy_type = request.data.get('privacy_type', 'public')
@@ -666,21 +716,23 @@ def update_subfolder_view(request, subfolder_id):
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_subfolder_view(request, subfolder_id):
-    """Delete a subfolder"""
+    """Delete a subfolder and all its contents (agency only, not agency_talent)"""
+    # Agency talent cannot delete subfolders
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot delete folders. Only your agency can delete folders.'}, status=403)
+    
     try:
         subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
     except Subfolder.DoesNotExist:
         return Response({'error': 'Subfolder not found or not owned by you'}, status=404)
 
-    delete_contents = request.data.get('delete_contents', False)
+    # Delete all videos and photo posts in this subfolder
+    Video.objects.filter(subfolder=subfolder).delete()
+    PhotoPost.objects.filter(subfolder=subfolder).delete()
 
-    if not delete_contents:
-        # Move contents out of subfolder (keep same privacy)
-        Video.objects.filter(subfolder=subfolder).update(subfolder=None)
-        PhotoPost.objects.filter(subfolder=subfolder).update(subfolder=None)
-
+    # Delete the subfolder
     subfolder.delete()
-    return Response({'message': 'Subfolder deleted successfully'}, status=204)
+    return Response({'message': 'Subfolder and its contents deleted successfully'}, status=204)
 
 
 @api_view(['POST'])
@@ -2011,6 +2063,42 @@ def register_agency_view(request):
 
 
 @csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def register_agency_talent_view(request):
+    """Register a new agency talent account directly with invite code"""
+    serializer = AgencyTalentRegisterSerializer(data=request.data)
+    if serializer.is_valid():
+        user = serializer.save()
+        
+        # Notify the agency that a new talent has been created
+        if user.agency:
+            Notification.create_notification(
+                recipient=user.agency,
+                notification_type='agency_talent_linked',
+                message=f'New talent account "{user.username}" has been created via invite link',
+                actor=user,
+                related_object_type='user',
+                related_object_id=user.id
+            )
+        
+        # Notify admins of new agency talent signup
+        Notification.notify_admins(
+            notification_type='admin_new_agency_talent',
+            message=f'New agency talent signed up: @{user.username}',
+            actor=user,
+            related_object_type='user',
+            related_object_id=user.id
+        )
+        
+        return Response({
+            'user': UserSerializer(user).data,
+            'message': 'Agency talent registration successful'
+        }, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@csrf_exempt
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def agencies_list_view(request):
@@ -2111,11 +2199,71 @@ def users_list_view(request):
 @csrf_exempt
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+def link_account_view(request):
+    """Link two accounts for switching between talent and agency_talent"""
+    username_or_email = request.data.get('username_or_email')
+    password = request.data.get('password')
+    
+    if not username_or_email or not password:
+        return Response({'error': 'Username/email and password are required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Authenticate the account to be linked
+    try:
+        # Try to find user by username first
+        target_user = User.objects.filter(username=username_or_email).first()
+        
+        # If not found by username, try by email
+        if not target_user:
+            target_user = User.objects.filter(email=username_or_email).first()
+        
+        if not target_user:
+            return Response({'error': 'Account not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Check password
+        if not target_user.check_password(password):
+            return Response({'error': 'Invalid password'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Validate that accounts can be linked
+        current_user = request.user
+        
+        # Check account types are compatible (talent <-> agency_talent)
+        valid_combinations = [
+            (current_user.account_type == 'talent' and target_user.account_type == 'agency_talent'),
+            (current_user.account_type == 'agency_talent' and target_user.account_type == 'talent')
+        ]
+        
+        if not any(valid_combinations):
+            return Response({
+                'error': 'Can only link talent and agency_talent accounts'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Check if either account is already linked
+        if current_user.linked_account or target_user.linked_account:
+            return Response({'error': 'One or both accounts are already linked to another account'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Create bidirectional link
+        current_user.linked_account = target_user
+        target_user.linked_account = current_user
+        current_user.save()
+        target_user.save()
+        
+        return Response({
+            'message': f'Successfully linked accounts: {current_user.username} <-> {target_user.username}',
+            'linked_account': UserSerializer(target_user).data
+        }, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def switch_account_type_view(request):
     """Switch between 'talent' and 'agency_talent' account types for the current user."""
     # Check if user can switch accounts
     if not request.user.can_switch_account_type():
-        return Response({'error': 'No switchable account found. You need both talent and agency_talent accounts with the same email.'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'error': 'No linked account found. Use the link account feature to connect your talent and agency talent accounts.'}, status=status.HTTP_400_BAD_REQUEST)
 
     # Get the other account to switch to
     other_account = request.user.get_switchable_account()
@@ -3363,27 +3511,43 @@ class FolderListView(APIView):
         from .models import PostFolder
         from .serializers import PostFolderSerializer
         
-        folders = PostFolder.objects.filter(user=request.user).order_by('parent_id', 'name')
+        user = request.user
+        
+        # Agency talent sees folders created by their agency
+        if user.account_type == 'agency_talent' and user.agency:
+            folders = PostFolder.objects.filter(user=user.agency).order_by('parent_id', 'name')
+        # Agency and others see their own folders
+        else:
+            folders = PostFolder.objects.filter(user=user).order_by('parent_id', 'name')
+        
         serializer = PostFolderSerializer(folders, many=True)
         return Response(serializer.data)
 
 
 class FolderCreateView(APIView):
-    """Create a new folder or subfolder"""
+    """Create a new folder or subfolder (agency only, not agency_talent)"""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         from .models import PostFolder
         from .serializers import PostFolderSerializer
         
+        # Agency talent cannot create folders
+        if request.user.account_type == 'agency_talent':
+            return Response({'error': 'Agency talent accounts cannot create folders. Only your agency can create folders.'}, status=403)
+        
         name = request.data.get('name', '').strip()
         parent_id = request.data.get('parent_id', None)
+        privacy = request.data.get('privacy', 'public')
         
         if not name:
             return Response({'error': 'Folder name is required.'}, status=400)
         
         if len(name) > 100:
             return Response({'error': 'Folder name too long (max 100 characters).'}, status=400)
+        
+        if privacy not in ['public', 'private', 'hidden']:
+            return Response({'error': 'Invalid privacy setting.'}, status=400)
         
         # Get parent if specified
         parent = None
@@ -3410,7 +3574,8 @@ class FolderCreateView(APIView):
         folder = PostFolder.objects.create(
             user=request.user,
             name=name,
-            parent=parent
+            parent=parent,
+            privacy=privacy
         )
         
         serializer = PostFolderSerializer(folder)
@@ -3418,12 +3583,16 @@ class FolderCreateView(APIView):
 
 
 class FolderUpdateView(APIView):
-    """Update folder name (cannot move or delete default folders)"""
+    """Update folder name (agency only, not agency_talent)"""
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, folder_id):
         from .models import PostFolder
         from .serializers import PostFolderSerializer
+        
+        # Agency talent cannot modify folders
+        if request.user.account_type == 'agency_talent':
+            return Response({'error': 'Agency talent accounts cannot modify folders. Only your agency can modify folders.'}, status=403)
         
         try:
             folder = PostFolder.objects.get(id=folder_id, user=request.user)
@@ -3459,11 +3628,15 @@ class FolderUpdateView(APIView):
 
 
 class FolderDeleteView(APIView):
-    """Delete a folder (cannot delete default folders or folders with content)"""
+    """Delete a folder (agency only, not agency_talent)"""
     permission_classes = [IsAuthenticated]
 
     def delete(self, request, folder_id):
         from .models import PostFolder
+        
+        # Agency talent cannot delete folders
+        if request.user.account_type == 'agency_talent':
+            return Response({'error': 'Agency talent accounts cannot delete folders. Only your agency can delete folders.'}, status=403)
         
         try:
             folder = PostFolder.objects.get(id=folder_id, user=request.user)
@@ -3473,19 +3646,78 @@ class FolderDeleteView(APIView):
         if folder.is_default:
             return Response({'error': 'Cannot delete default folders.'}, status=400)
         
-        # Check if folder has any content
-        video_count = folder.videos.count()
-        photo_count = folder.photo_posts.count()
-        subfolder_count = folder.subfolders.count()
+        # Check if this is a root folder (parent=None) with subfolders
+        if folder.parent is None:
+            subfolder_count = PostFolder.objects.filter(parent=folder).count()
+            if subfolder_count > 0:
+                return Response({'error': 'Cannot delete root folders that contain subfolders. Delete the subfolders first.'}, status=400)
         
-        if video_count > 0 or photo_count > 0:
-            return Response({'error': 'Cannot delete folders that contain posts. Move the posts first.'}, status=400)
+        # Delete all videos and photo posts in this folder
+        folder.videos.all().delete()
+        folder.photo_posts.all().delete()
         
-        if subfolder_count > 0:
-            return Response({'error': 'Cannot delete folders that contain subfolders. Delete the subfolders first.'}, status=400)
-        
+        # Delete the folder
         folder.delete()
-        return Response({'message': 'Folder deleted successfully.'})
+        return Response({'message': 'Folder and its contents deleted successfully.'})
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_folder_privacy_view(request, folder_id):
+    """Update privacy setting for a PostFolder (agency only, not agency_talent)"""
+    from .models import PostFolder
+    from .serializers import PostFolderSerializer
+    
+    # Agency talent cannot modify folder privacy
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot modify folder privacy. Only your agency can modify folder privacy.'}, 
+                       status=status.HTTP_403_FORBIDDEN)
+    
+    try:
+        folder = PostFolder.objects.get(id=folder_id, user=request.user)
+    except PostFolder.DoesNotExist:
+        return Response({'error': 'Folder not found.'}, status=status.HTTP_404_NOT_FOUND)
+    
+    privacy = request.data.get('privacy')
+    if privacy not in ['public', 'private', 'hidden']:
+        return Response({'error': 'Invalid privacy setting. Must be public, private, or hidden.'}, 
+                       status=status.HTTP_400_BAD_REQUEST)
+    
+    folder.privacy = privacy
+    folder.save()
+    
+    serializer = PostFolderSerializer(folder)
+    return Response(serializer.data)
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_subfolder_privacy_view(request, subfolder_id):
+    """Update privacy setting for a Subfolder (agency only, not agency_talent)"""
+    from .models import Subfolder
+    from .serializers import SubfolderSerializer
+    
+    # Agency talent cannot modify subfolder privacy
+    if request.user.account_type == 'agency_talent':
+        return Response({'error': 'Agency talent accounts cannot modify folder privacy. Only your agency can modify folder privacy.'}, 
+                       status=status.HTTP_403_FORBIDDEN)
+    
+    try:
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found.'}, status=status.HTTP_404_NOT_FOUND)
+    
+    privacy = request.data.get('privacy')
+    if privacy not in ['public', 'private', 'hidden']:
+        return Response({'error': 'Invalid privacy setting. Must be public, private, or hidden.'}, 
+                       status=status.HTTP_400_BAD_REQUEST)
+    
+    subfolder.privacy = privacy
+    subfolder.privacy_type = privacy  # Keep old field in sync for now
+    subfolder.save()
+    
+    serializer = SubfolderSerializer(subfolder)
+    return Response(serializer.data)
 
 
 # Admin Password Change

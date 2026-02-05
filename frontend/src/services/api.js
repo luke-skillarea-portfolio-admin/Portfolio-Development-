@@ -13,6 +13,15 @@ async function apiRequest(endpoint, options = {}) {
   };
 
   const response = await fetch(url, config);
+  
+  // Handle 204 No Content responses (no JSON body)
+  if (response.status === 204) {
+    if (!response.ok) {
+      throw new Error('Request failed');
+    }
+    return { success: true };
+  }
+  
   const data = await response.json();
 
   if (!response.ok) {
@@ -113,6 +122,25 @@ export const authAPI = {
     });
   },
 
+  registerAgencyTalent: async (username, email, password, passwordConfirm, inviteCode) => {
+    const body = {
+      email,
+      password,
+      password_confirm: passwordConfirm,
+      invite_code: inviteCode,
+    };
+    
+    // Only include username if provided (for agency talent it will be auto-generated)
+    if (username) {
+      body.username = username;
+    }
+    
+    return apiRequest('/auth/register/agency-talent/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
   registerAgencyTalentViaInvite: async (inviteCode) => {
     return apiRequest('/auth/register/agency-talent-invite/', {
       method: 'POST',
@@ -170,6 +198,16 @@ export const authAPI = {
   switchAccountType: async () => {
     return apiRequest('/auth/account/switch/', {
       method: 'POST'
+    });
+  },
+
+  linkAccount: async (usernameOrEmail, password) => {
+    return apiRequest('/auth/link-account/', {
+      method: 'POST',
+      body: JSON.stringify({
+        username_or_email: usernameOrEmail,
+        password: password,
+      }),
     });
   },
 };
@@ -971,8 +1009,8 @@ export const foldersAPI = {
   },
 
   // Create a new folder or subfolder
-  createFolder: async (name, parentId = null) => {
-    const data = { name };
+  createFolder: async (name, parentId = null, privacy = 'public') => {
+    const data = { name, privacy };
     if (parentId) {
       data.parent_id = parentId;
     }
@@ -987,6 +1025,22 @@ export const foldersAPI = {
     return apiRequest(`/auth/folders/${folderId}/update/`, {
       method: 'PATCH',
       body: JSON.stringify({ name }),
+    });
+  },
+
+  // Update folder privacy
+  updateFolderPrivacy: async (folderId, privacy) => {
+    return apiRequest(`/auth/folders/${folderId}/privacy/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ privacy }),
+    });
+  },
+
+  // Update subfolder privacy
+  updateSubfolderPrivacy: async (subfolderId, privacy) => {
+    return apiRequest(`/auth/subfolders/${subfolderId}/privacy/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ privacy }),
     });
   },
 
