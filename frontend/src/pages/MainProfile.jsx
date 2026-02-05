@@ -283,10 +283,38 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
                     {/* Content Grid */}
                     <div className="content-section">
-                        <div className="content-tabs">
-                            <button className="content-tab active" onClick={toggleViewMode}>
+                        <div className="content-tabs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
+                            <div className="content-tab active">
                                 <FiGrid size={18} />
                                 <span>{viewMode === 'posts' ? 'Posts' : 'Folders'}</span>
+                            </div>
+                            <button 
+                                className="toggle-view-btn" 
+                                onClick={toggleViewMode}
+                                style={{
+                                    background: 'rgba(74, 158, 255, 0.2)',
+                                    border: '1px solid rgba(74, 158, 255, 0.4)',
+                                    borderRadius: '12px',
+                                    padding: '4px',
+                                    cursor: 'pointer',
+                                    color: '#74a0ff',
+                                    transition: 'all 0.2s ease',
+                                    width: '50px',
+                                    height: '50px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                }}
+                                onMouseEnter={(e) => {
+                                    e.target.style.backgroundColor = 'rgba(74, 158, 255, 0.3)';
+                                    e.target.style.borderColor = 'rgba(74, 158, 255, 0.6)';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.target.style.backgroundColor = 'rgba(74, 158, 255, 0.2)';
+                                    e.target.style.borderColor = 'rgba(74, 158, 255, 0.4)';
+                                }}
+                            >
+                                <FiFolder size={16} />
                             </button>
                         </div>
 
