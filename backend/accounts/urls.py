@@ -15,7 +15,7 @@ from .views import (
 )
 from .views import PhotoUploadView, posts_feed_view, delete_photo_post_view
 from .views import get_privacy_settings_view, update_privacy_settings_view
-# Content organization imports 
+# Content organization imports
 from .views import (
     my_content_view, create_subfolder_view, subfolder_detail_view, update_subfolder_view, delete_subfolder_view,
     move_video_view, move_photo_post_view,
@@ -24,12 +24,15 @@ from .views import (
     # Private folder access
     private_folder_invite_link_view, request_private_folder_access_view,
     my_private_folder_access_requests_view, respond_to_private_folder_access_request_view,
-    private_folder_access_list_view, revoke_private_folder_access_view, check_private_folder_access_view
+    private_folder_access_list_view, revoke_private_folder_access_view, check_private_folder_access_view,
+    # Profile access
+    request_profile_access_view, my_profile_access_requests_view, respond_to_profile_access_request_view,
+    profile_access_list_view, revoke_profile_access_view, check_profile_access_view
 )
 # Admin analytics imports
 from .views import (
     admin_analytics_stats_view, admin_users_list_view, admin_talents_list_view,
-    admin_agencies_list_view, admin_suspended_accounts_view, admin_recent_signups_view
+    admin_agencies_list_view, admin_suspended_accounts_view, admin_suspended_posts_view, admin_recent_signups_view
 )
 # User notifications imports
 from .views import (
@@ -38,8 +41,14 @@ from .views import (
 )
 # Admin post suspension imports
 from .views import admin_suspend_post_view, admin_unsuspend_post_view
+# Admin account suspension imports
+from .views import admin_suspend_account_view, admin_unsuspend_account_view
+# Admin password change
+from .views import admin_change_password_view
 # Folder management imports
 from .views import FolderListView, FolderCreateView, FolderUpdateView, FolderDeleteView
+# Search imports
+from .views import search_accounts_view, search_posts_view
 
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
@@ -95,6 +104,13 @@ urlpatterns = [
     path('private-folder/access-list/', private_folder_access_list_view, name='private_folder_access_list'),
     path('private-folder/revoke/<int:user_id>/', revoke_private_folder_access_view, name='revoke_private_folder_access'),
     path('private-folder/check-access/<str:username>/', check_private_folder_access_view, name='check_private_folder_access'),
+    # Profile access endpoints (for private profiles)
+    path('profile-access/request/', request_profile_access_view, name='request_profile_access'),
+    path('profile-access/requests/', my_profile_access_requests_view, name='my_profile_access_requests'),
+    path('profile-access/requests/<int:request_id>/respond/', respond_to_profile_access_request_view, name='respond_to_profile_access_request'),
+    path('profile-access/list/', profile_access_list_view, name='profile_access_list'),
+    path('profile-access/revoke/<int:user_id>/', revoke_profile_access_view, name='revoke_profile_access'),
+    path('profile-access/check/<str:username>/', check_profile_access_view, name='check_profile_access'),
     # Photo endpoints
     path('photos/upload/', PhotoUploadView.as_view(), name='photo_upload'),
     path('photos/posts/<int:post_id>/', delete_photo_post_view, name='delete_photo_post'),
@@ -139,6 +155,7 @@ urlpatterns = [
     path('admin/analytics/talents/', admin_talents_list_view, name='admin_talents_list'),
     path('admin/analytics/agencies/', admin_agencies_list_view, name='admin_agencies_list'),
     path('admin/analytics/suspended/', admin_suspended_accounts_view, name='admin_suspended_accounts'),
+    path('admin/analytics/suspended-posts/', admin_suspended_posts_view, name='admin_suspended_posts'),
     path('admin/analytics/notifications/', admin_recent_signups_view, name='admin_recent_signups'),
     # User notifications endpoints
     path('notifications/', user_notifications_view, name='user_notifications'),
@@ -150,9 +167,17 @@ urlpatterns = [
     # Admin post suspension endpoints
     path('admin/posts/suspend/', admin_suspend_post_view, name='admin_suspend_post'),
     path('admin/posts/unsuspend/', admin_unsuspend_post_view, name='admin_unsuspend_post'),
+    # Admin account suspension endpoints
+    path('admin/accounts/suspend/', admin_suspend_account_view, name='admin_suspend_account'),
+    path('admin/accounts/unsuspend/', admin_unsuspend_account_view, name='admin_unsuspend_account'),
+    # Admin password change
+    path('admin/change-password/', admin_change_password_view, name='admin_change_password'),
     # Folder management endpoints
     path('folders/', FolderListView.as_view(), name='folder_list'),
     path('folders/create/', FolderCreateView.as_view(), name='folder_create'),
     path('folders/<int:folder_id>/update/', FolderUpdateView.as_view(), name='folder_update'),
     path('folders/<int:folder_id>/delete/', FolderDeleteView.as_view(), name='folder_delete'),
+    # Search endpoints
+    path('search/accounts/', search_accounts_view, name='search_accounts'),
+    path('search/posts/', search_posts_view, name='search_posts'),
 ]

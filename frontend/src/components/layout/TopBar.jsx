@@ -1,20 +1,27 @@
 import "../../styles/TopBar.css";
-import { FiMenu } from "react-icons/fi";
+import { FiMenu, FiSearch } from "react-icons/fi";
 
-export default function TopBar({ showAdminButton = false, onMenuClick }) {
+export default function TopBar({ showAdminButton = false, onMenuClick, onSearchClick }) {
     return (
         <header className="topBar">
-            <div className="searchBar">
+            <div
+                className="searchBar"
+                onClick={onSearchClick}
+                style={{ cursor: onSearchClick ? 'pointer' : 'default' }}
+            >
+                <FiSearch size={16} className="searchIcon" />
                 <input
                     type="text"
-                    placeholder="Search"
+                    placeholder="Search accounts & posts..."
                     aria-label="Search"
+                    readOnly={!!onSearchClick}
+                    style={{ cursor: onSearchClick ? 'pointer' : 'text' }}
                 />
             </div>
             {showAdminButton && (
-                <button 
-                    className="menuButton" 
-                    onClick={onMenuClick} 
+                <button
+                    className="menuButton"
+                    onClick={onMenuClick}
                     title="Menu"
                 >
                     <FiMenu size={20} />

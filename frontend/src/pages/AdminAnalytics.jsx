@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift, FiUserX } from "react-icons/fi";
+import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift, FiUserX, FiFileText } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
 import NotificationsList from "../components/analytics/NotificationsList";
@@ -7,6 +7,7 @@ import CustomerSupportPanel from "../components/analytics/CustomerSupportPanel";
 import UserList from "../components/analytics/UserList";
 import ReferralsStats from "../components/analytics/ReferralsStats";
 import SuspendedAccountsList from "../components/analytics/SuspendedAccountsList";
+import SuspendedPostsList from "../components/analytics/SuspendedPostsList";
 import { adminAnalyticsAPI } from "../services/api";
 import "../styles/AdminAnalytics.css";
 
@@ -19,6 +20,7 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
         total_collabs: 0,
         total_groups: 0,
         total_suspended: 0,
+        total_suspended_posts: 0,
     });
     const [referralBreakdown, setReferralBreakdown] = useState({
         user_referrals: 0,
@@ -30,6 +32,7 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
     const [talents, setTalents] = useState([]);
     const [agencies, setAgencies] = useState([]);
     const [suspendedAccounts, setSuspendedAccounts] = useState([]);
+    const [suspendedPosts, setSuspendedPosts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [currentView, setCurrentView] = useState("dashboard");
 
@@ -62,6 +65,10 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
                 // Fetch suspended accounts
                 const suspendedRes = await adminAnalyticsAPI.getSuspendedAccounts();
                 setSuspendedAccounts(suspendedRes.suspended_accounts || []);
+
+                // Fetch suspended posts
+                const suspendedPostsRes = await adminAnalyticsAPI.getSuspendedPosts();
+                setSuspendedPosts(suspendedPostsRes.suspended_posts || []);
             } catch (error) {
                 console.error("Error fetching admin analytics:", error);
             } finally {
@@ -87,6 +94,9 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
     }
     if (currentView === "suspended") {
         return <SuspendedAccountsList suspendedAccounts={suspendedAccounts} onBack={() => setCurrentView("dashboard")} />;
+    }
+    if (currentView === "suspendedPosts") {
+        return <SuspendedPostsList suspendedPosts={suspendedPosts} onBack={() => setCurrentView("dashboard")} />;
     }
 
     return (
@@ -144,6 +154,13 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
                                 value={stats.total_suspended}
                                 color="red"
                                 onClick={() => setCurrentView("suspended")}
+                            />
+                            <StatCard
+                                icon={FiFileText}
+                                label="Suspended Posts"
+                                value={stats.total_suspended_posts}
+                                color="pink"
+                                onClick={() => setCurrentView("suspendedPosts")}
                             />
                             <StatCard
                                 icon={FiLink2}

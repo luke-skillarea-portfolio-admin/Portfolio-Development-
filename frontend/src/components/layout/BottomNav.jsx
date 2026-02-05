@@ -17,6 +17,7 @@ export default function BottomNav({ onNavigate }) {
             const data = await notificationsAPI.getNotifications({ unread_only: true });
             setUnreadCount(data.unread_count || 0);
         } catch (error) {
+            // Silently fail
         }
     };
 

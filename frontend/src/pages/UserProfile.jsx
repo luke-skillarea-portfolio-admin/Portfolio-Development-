@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
-import { usersAPI, talentFavoritesAPI } from "../services/api";
+import { usersAPI, talentFavoritesAPI, profileAccessAPI } from "../services/api";
 import "../styles/UserProfile.css";
 
 export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser, initialSubfolder }) {
@@ -13,6 +13,10 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
     const [favoriteLoading, setFavoriteLoading] = useState(false);
     const [selectedPost, setSelectedPost] = useState(null);
     const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
+
+    // Private profile access state
+    const [accessRequestLoading, setAccessRequestLoading] = useState(false);
+    const [accessStatus, setAccessStatus] = useState(null); // 'pending', 'denied', null
 
     // Folder functionality
     const [viewMode, setViewMode] = useState('posts'); // 'posts' or 'folders'
@@ -32,6 +36,11 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                 setError(null);
                 const data = await usersAPI.getUserProfile(username);
                 setProfile(data.profile);
+
+                // Check if this is a private profile and set access status
+                if (data.profile?.is_private && data.profile?.access_status) {
+                    setAccessStatus(data.profile.access_status);
+                }
 
                 // Check if this talent is favorited
                 if (data.profile?.id && currentUser && data.profile.id !== currentUser.id) {
@@ -84,6 +93,21 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
             console.error('Failed to toggle favorite:', err.message);
         } finally {
             setFavoriteLoading(false);
+        }
+    };
+
+    const handleRequestAccess = async () => {
+        if (!profile?.username || accessRequestLoading) return;
+
+        setAccessRequestLoading(true);
+        try {
+            await profileAccessAPI.requestAccess(profile.username);
+            setAccessStatus('pending');
+        } catch (err) {
+            console.error('Failed to request access:', err.message);
+            alert(err.message || 'Failed to send access request');
+        } finally {
+            setAccessRequestLoading(false);
         }
     };
 
@@ -209,6 +233,66 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                     <div className="profile-not-found">
                         <p>{error || 'User not found'}</p>
                     </div>
+                    <BottomNav onNavigate={onNavigate} />
+                </div>
+            </div>
+        );
+    }
+
+    // Private profile view - user doesn't have access
+    if (profile.is_private && !profile.has_access) {
+        return (
+            <div className="appShell">
+                <div className="user-profile-page">
+                    <div className="profile-top-bar">
+                        <button className="back-button" onClick={onBack}>
+                            <FiArrowLeft size={20} />
+                        </button>
+                        <span className="profile-title">@{profile.username}</span>
+                        <div style={{ width: 40 }} />
+                    </div>
+
+                    <div className="profile-content">
+                        <div className="private-profile-view">
+                            <div className="private-profile-icon">
+                                <FiLock size={48} />
+                            </div>
+                            <h2 className="private-profile-title">This Account is Private</h2>
+                            <p className="private-profile-message">
+                                Request access to see their posts and content.
+                            </p>
+
+                            {accessStatus === 'pending' ? (
+                                <div className="access-status pending">
+                                    <FiClock size={20} />
+                                    <span>Access Request Pending</span>
+                                </div>
+                            ) : accessStatus === 'denied' ? (
+                                <div className="access-status denied">
+                                    <FiXCircle size={20} />
+                                    <span>Access Request Denied</span>
+                                    <button
+                                        className="request-access-btn retry"
+                                        onClick={handleRequestAccess}
+                                        disabled={accessRequestLoading}
+                                    >
+                                        {accessRequestLoading ? 'Sending...' : 'Request Again'}
+                                    </button>
+                                </div>
+                            ) : currentUser ? (
+                                <button
+                                    className="request-access-btn"
+                                    onClick={handleRequestAccess}
+                                    disabled={accessRequestLoading}
+                                >
+                                    {accessRequestLoading ? 'Sending...' : 'Request Access'}
+                                </button>
+                            ) : (
+                                <p className="login-prompt">Log in to request access</p>
+                            )}
+                        </div>
+                    </div>
+
                     <BottomNav onNavigate={onNavigate} />
                 </div>
             </div>

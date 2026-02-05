@@ -3,11 +3,13 @@ import { ArrowUp, Image, X, Loader } from 'lucide-react';
 import '../../styles/Messages.css';
 
 const MAX_MESSAGE_LENGTH = 2000;
+const MAX_ATTACHMENT_SIZE_MB = 300;
+const MAX_ATTACHMENT_SIZE_BYTES = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024; // 300MB
 
-export default function MessageInput({ onSendMessage, onUploadAttachment }) {
+export default function MessageInput({ onSendMessage, onUploadAttachment, replyingTo, onCancelReply }) {
     const [content, setContent] = useState('');
     const [sending, setSending] = useState(false);
-    const [attachment, setAttachment] = useState(null); 
+    const [attachment, setAttachment] = useState(null);
     const [uploading, setUploading] = useState(false);
     const fileInputRef = useRef(null);
 
@@ -25,10 +27,12 @@ export default function MessageInput({ onSendMessage, onUploadAttachment }) {
             await onSendMessage(
                 content.trim(),
                 attachment?.type || 'none',
-                attachment?.url || null
+                attachment?.url || null,
+                replyingTo?.id || null
             );
             setContent('');
             setAttachment(null);
+            // Reply is cleared by parent after successful send
         } catch (err) {
             // Error handling is done in parent
         } finally {
@@ -45,6 +49,16 @@ export default function MessageInput({ onSendMessage, onUploadAttachment }) {
 
         if (!isImage && !isVideo) {
             alert('Only images and videos are allowed');
+            return;
+        }
+
+        // Check file size (300MB max)
+        if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+            const fileSizeMB = (file.size / (1024 * 1024)).toFixed(1);
+            alert(`File too large. Maximum size is ${MAX_ATTACHMENT_SIZE_MB}MB. Your file is ${fileSizeMB}MB.`);
+            if (fileInputRef.current) {
+                fileInputRef.current.value = '';
+            }
             return;
         }
 
@@ -97,6 +111,29 @@ export default function MessageInput({ onSendMessage, onUploadAttachment }) {
 
     return (
         <form className="message-input-form" onSubmit={handleSubmit}>
+            {/* Reply Preview */}
+            {replyingTo && (
+                <div className="reply-input-preview">
+                    <div className="reply-input-bar"></div>
+                    <div className="reply-input-content">
+                        <span className="reply-input-label">Replying to @{replyingTo.sender_username}</span>
+                        <span className="reply-input-text">
+                            {replyingTo.attachment_type && replyingTo.attachment_type !== 'none'
+                                ? `[${replyingTo.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                : ''}
+                            {replyingTo.content ? ` ${replyingTo.content.substring(0, 50)}${replyingTo.content.length > 50 ? '...' : ''}` : ''}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        className="reply-input-cancel"
+                        onClick={onCancelReply}
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+            )}
+
             {/* Attachment Preview */}
             {attachment && (
                 <div className="attachment-preview">
