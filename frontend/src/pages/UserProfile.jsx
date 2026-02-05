@@ -5,7 +5,7 @@ import { MdHandshake } from "react-icons/md";
 import { usersAPI, talentFavoritesAPI } from "../services/api";
 import "../styles/UserProfile.css";
 
-export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser }) {
+export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser, initialSubfolder }) {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -51,6 +51,27 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
 
         fetchProfile();
     }, [username, currentUser]);
+
+    // Handle initial subfolder selection from feed
+    useEffect(() => {
+        if (initialSubfolder?.fromFeed && profile) {
+            // Auto-switch to folder view when coming from a feed folder click
+            setViewMode('folders');
+            
+            // Wait for contentData to load, then handle the folder click
+            if (contentData.public?.subfolders) {
+                if (initialSubfolder.type === 'subfolder') {
+                    const subfolder = contentData.public.subfolders.find(f => f.id === initialSubfolder.id);
+                    if (subfolder) {
+                        handleFolderClick(subfolder, true);
+                    }
+                } else {
+                    // For regular folders, we might need to handle them differently
+                    // For now, just switch to folder view which shows all folders
+                }
+            }
+        }
+    }, [initialSubfolder, profile, contentData.public?.subfolders]);
 
     const handleToggleFavorite = async () => {
         if (!profile?.id || favoriteLoading) return;

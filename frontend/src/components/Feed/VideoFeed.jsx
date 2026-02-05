@@ -14,7 +14,7 @@ const REPORT_REASONS = [
   { id: "other", label: "Other" },
 ];
 
-const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, onProfileClick }) => {
+const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, onProfileClick, onFolderClick }) => {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -513,10 +513,25 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 @{post.user_username || post.username || post.user}
               </div>
 
-              {/* Folder path information */}
-              {post.folder_path && (
-                <div className="feedFolder">
-                  📁 {post.folder_path}
+              {/* Folder path information - clickable */}
+              {(post.subfolder_name || post.folder_path) && (
+                <div 
+                  className="feedFolder feedFolderClickable"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onFolderClick) {
+                      const folderInfo = {
+                        id: post.subfolder || post.folder,
+                        name: post.subfolder_name || post.folder_name,
+                        type: post.subfolder ? 'subfolder' : 'folder',
+                        user: post.user_username || post.username || post.user,
+                        path: post.folder_path
+                      };
+                      onFolderClick(folderInfo);
+                    }
+                  }}
+                >
+                  📁 {post.subfolder_name || post.folder_path}
                 </div>
               )}
 

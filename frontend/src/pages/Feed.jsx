@@ -4,7 +4,7 @@ import VideoFeed from "../components/Feed/VideoFeed";
 
 import "../styles/Feed.css";
 
-function Feed({ onNavigate, scrollToVideoId, onScrollToVideoComplete, onProfileClick }) {
+function Feed({ onNavigate, scrollToVideoId, onScrollToVideoComplete, onProfileClick, onFolderClick }) {
   return (
     <div className="appShell">
       <div className="feedViewport">
@@ -15,6 +15,7 @@ function Feed({ onNavigate, scrollToVideoId, onScrollToVideoComplete, onProfileC
           scrollToVideoId={scrollToVideoId}
           onScrollToVideoComplete={onScrollToVideoComplete}
           onProfileClick={onProfileClick}
+          onFolderClick={onFolderClick}
         />
       </div>
       <BottomNav onNavigate={onNavigate} />

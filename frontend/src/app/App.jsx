@@ -178,6 +178,28 @@ function AppContent() {
         setCurrentPage("userProfile");
     };
 
+    // Handle folder click from feed
+    const handleFolderClick = (folderInfo) => {
+        if (!user) {
+            setCurrentPage('auth');
+            return;
+        }
+
+        // Navigate to the user's profile first, then to the specific folder
+        setSelectedProfile(folderInfo.user);
+        
+        // Set folder info for both regular folders and subfolders
+        setSelectedSubfolder({ 
+            id: folderInfo.id, 
+            name: folderInfo.name,
+            user: folderInfo.user,
+            type: folderInfo.type,
+            fromFeed: true  // Flag to indicate this came from a feed click
+        });
+        
+        setCurrentPage("userProfile");
+    };
+
     // Handle report submission
     const handleReportSubmit = (report) => {
         setUserReports(prev => [report, ...prev]);
@@ -236,11 +258,16 @@ function AppContent() {
         return (
             <UserProfile
                 username={selectedProfile}
-                onBack={() => setCurrentPage("feed")}
+                onBack={() => {
+                    setSelectedProfile(null);
+                    setSelectedSubfolder(null);
+                    setCurrentPage("feed");
+                }}
                 onNavigate={handleNavigation}
                 onReportSubmit={handleReportSubmit}
                 onMessage={handleMessageFromProfile}
                 currentUser={user}
+                initialSubfolder={selectedSubfolder}
             />
         );
     }
@@ -422,6 +449,7 @@ function AppContent() {
             onNavigate={handleNavigation}
             onMenuNavigate={handleMenuNavigation}
             onProfileClick={handleProfileClick}
+            onFolderClick={handleFolderClick}
             scrollToVideoId={scrollToVideoId}
             onScrollToVideoComplete={() => setScrollToVideoId(null)}
         />
