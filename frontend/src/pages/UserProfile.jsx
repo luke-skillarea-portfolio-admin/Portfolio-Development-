@@ -331,7 +331,7 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                     <div className="collab-container">
                         <MdHandshake size={22}/>
                         <div className="num-collabs">
-                            1.3k
+                            {formatNumber(profile.collaboration_count || 0)}
                         </div>
                     </div>
                     {/* Avatar & Info */}

@@ -65,6 +65,9 @@ class User(AbstractUser):
         related_name='referrals_made'
     )
     
+    # Collaboration count
+    collaboration_count = models.PositiveIntegerField(default=0)
+    
     class Meta:
         db_table = 'users'
         constraints = [
@@ -1018,3 +1021,27 @@ def create_default_folders_for_new_user(sender, instance, created, **kwargs):
     """Create default folder structure when a new user is created"""
     if created:
         PostFolder.create_default_structure(instance)
+        
+# Signal to update User's collaboration_count
+@receiver(post_save, sender=Message)
+def update_collab_count(sender, instance, created, **kwargs):
+    if created and instance.conversation.messages.count() == 1:
+        
+        conversation = instance.conversation
+        
+        # Get the Sender OBJECT
+        sender_obj = instance.sender 
+        
+        # Get the Participant OBJECTS
+        p1_obj = conversation.participant1
+        p2_obj = conversation.participant2
+        
+        # Compare Objects to find the recipient
+        if sender_obj == p1_obj:
+            recipient = p2_obj
+        else:
+            recipient = p1_obj
+            
+        # Now 'recipient' is a User Object, so we can save it.
+        recipient.collaboration_count += 1
+        recipient.save(update_fields=['collaboration_count'])

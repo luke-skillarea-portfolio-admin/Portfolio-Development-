@@ -260,7 +260,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                     <div className="collab-container">
                         <MdHandshake size={22}/>
                         <div className="num-collabs">
-                            1.3k
+                            {formatNumber(user.collaboration_count || 0)}
                         </div>
                     </div>
                     {/* Avatar & Info */}

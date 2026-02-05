@@ -194,7 +194,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'post_count', 'videos', 'photo_posts', 'date_joined', 'created_at']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'post_count', 'videos', 'photo_posts', 'date_joined', 'created_at', 'collaboration_count']
         read_only_fields = ['id', 'date_joined', 'created_at']
 
     def _is_owner(self, obj):
