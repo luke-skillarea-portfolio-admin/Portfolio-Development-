@@ -42,6 +42,14 @@ class User(AbstractUser):
         related_name='agency_talents',
         limit_choices_to={'account_type': 'agency'}
     )
+    # Account linking for switching between talent and agency_talent accounts
+    linked_account = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='linked_accounts'
+    )
     bio = models.TextField(blank=True, default='')
     genre = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -150,19 +158,15 @@ class User(AbstractUser):
         if self.account_type not in ['talent', 'agency_talent']:
             return False
         
-        other_type = 'agency_talent' if self.account_type == 'talent' else 'talent'
-        return User.objects.filter(email=self.email, account_type=other_type).exists()
+        # Check if there's a linked account
+        return self.linked_account is not None
 
     def get_switchable_account(self):
-        """Get the other talent account for switching"""
+        """Get the linked account for switching"""
         if not self.can_switch_account_type():
             return None
             
-        other_type = 'agency_talent' if self.account_type == 'talent' else 'talent'
-        try:
-            return User.objects.get(email=self.email, account_type=other_type)
-        except User.DoesNotExist:
-            return None
+        return self.linked_account
 
 
 class PrivateFolderAccess(models.Model):

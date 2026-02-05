@@ -402,6 +402,76 @@ class AgencyTalentInviteRegisterSerializer(serializers.ModelSerializer):
         return user
 
 
+class AgencyTalentRegisterSerializer(serializers.ModelSerializer):
+    """Serializer for direct agency talent account registration with invite code"""
+    username = serializers.CharField(required=False, allow_blank=True)  # Optional, will be auto-generated
+    password = serializers.CharField(write_only=True, min_length=8)
+    password_confirm = serializers.CharField(write_only=True)
+    invite_code = serializers.CharField(write_only=True)
+    
+    class Meta:
+        model = User
+        fields = ['username', 'email', 'password', 'password_confirm', 'invite_code']
+    
+    def validate(self, attrs):
+        username = attrs.get('username', '')
+        email = attrs.get('email')
+        password = attrs.get('password')
+        password_confirm = attrs.get('password_confirm')
+        invite_code = attrs.get('invite_code')
+        
+        # Validate passwords match
+        if password != password_confirm:
+            raise serializers.ValidationError({"password": "Password fields didn't match."})
+        
+        # Validate invite code and get the associated agency
+        agency = User.get_agency_from_invite_code(invite_code)
+        if not agency:
+            raise serializers.ValidationError({"invite_code": "Invalid invite code."})
+        
+        # If username is provided, validate it's unique
+        if username and User.objects.filter(username=username).exists():
+            raise serializers.ValidationError({"username": "A user with that username already exists."})
+        
+        # Validate email is unique
+        if User.objects.filter(email=email).exists():
+            raise serializers.ValidationError({"email": "A user with that email already exists."})
+        
+        attrs['agency'] = agency
+        return attrs
+    
+    def create(self, validated_data):
+        validated_data.pop('password_confirm')
+        password = validated_data.pop('password')
+        validated_data.pop('invite_code')  # Remove invite_code as it's not a model field
+        agency = validated_data.pop('agency')
+        
+        # Auto-generate username if not provided
+        username = validated_data.get('username')
+        if not username:
+            # Generate username: {AgencyName}Talent{N} where N is the count of agency talents for this agency + 1
+            talent_count = User.objects.filter(agency=agency, account_type='agency_talent').count()
+            base_username = f"{agency.username}Talent{talent_count + 1}"
+            username = base_username
+            
+            # Ensure username is unique (in case of edge cases)
+            counter = 1
+            while User.objects.filter(username=username).exists():
+                username = f"{base_username}_{counter}"
+                counter += 1
+                
+        validated_data['username'] = username
+        validated_data['account_type'] = 'agency_talent'
+        validated_data['agency'] = agency
+        
+        # Create user with password
+        user = User(**validated_data)
+        user.set_password(password)
+        user.save()
+        
+        return user
+
+
 class LoginSerializer(serializers.Serializer):
     """Serializer for user login - accepts username or email"""
     username_or_email = serializers.CharField()

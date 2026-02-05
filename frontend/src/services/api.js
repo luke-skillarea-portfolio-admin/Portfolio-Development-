@@ -122,6 +122,25 @@ export const authAPI = {
     });
   },
 
+  registerAgencyTalent: async (username, email, password, passwordConfirm, inviteCode) => {
+    const body = {
+      email,
+      password,
+      password_confirm: passwordConfirm,
+      invite_code: inviteCode,
+    };
+    
+    // Only include username if provided (for agency talent it will be auto-generated)
+    if (username) {
+      body.username = username;
+    }
+    
+    return apiRequest('/auth/register/agency-talent/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
   registerAgencyTalentViaInvite: async (inviteCode) => {
     return apiRequest('/auth/register/agency-talent-invite/', {
       method: 'POST',
@@ -179,6 +198,16 @@ export const authAPI = {
   switchAccountType: async () => {
     return apiRequest('/auth/account/switch/', {
       method: 'POST'
+    });
+  },
+
+  linkAccount: async (usernameOrEmail, password) => {
+    return apiRequest('/auth/link-account/', {
+      method: 'POST',
+      body: JSON.stringify({
+        username_or_email: usernameOrEmail,
+        password: password,
+      }),
     });
   },
 };

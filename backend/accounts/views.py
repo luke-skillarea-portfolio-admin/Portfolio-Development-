@@ -19,6 +19,7 @@ from .serializers import (
     TalentRegisterSerializer,
     AgencyRegisterSerializer,
     AgencyTalentInviteRegisterSerializer,
+    AgencyTalentRegisterSerializer,
     LoginSerializer,
     UserSerializer,
     UserProfileSerializer,
@@ -2040,6 +2041,42 @@ def register_agency_view(request):
 
 
 @csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def register_agency_talent_view(request):
+    """Register a new agency talent account directly with invite code"""
+    serializer = AgencyTalentRegisterSerializer(data=request.data)
+    if serializer.is_valid():
+        user = serializer.save()
+        
+        # Notify the agency that a new talent has been created
+        if user.agency:
+            Notification.create_notification(
+                recipient=user.agency,
+                notification_type='agency_talent_linked',
+                message=f'New talent account "{user.username}" has been created via invite link',
+                actor=user,
+                related_object_type='user',
+                related_object_id=user.id
+            )
+        
+        # Notify admins of new agency talent signup
+        Notification.notify_admins(
+            notification_type='admin_new_agency_talent',
+            message=f'New agency talent signed up: @{user.username}',
+            actor=user,
+            related_object_type='user',
+            related_object_id=user.id
+        )
+        
+        return Response({
+            'user': UserSerializer(user).data,
+            'message': 'Agency talent registration successful'
+        }, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@csrf_exempt
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def agencies_list_view(request):
@@ -2140,11 +2177,71 @@ def users_list_view(request):
 @csrf_exempt
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+def link_account_view(request):
+    """Link two accounts for switching between talent and agency_talent"""
+    username_or_email = request.data.get('username_or_email')
+    password = request.data.get('password')
+    
+    if not username_or_email or not password:
+        return Response({'error': 'Username/email and password are required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Authenticate the account to be linked
+    try:
+        # Try to find user by username first
+        target_user = User.objects.filter(username=username_or_email).first()
+        
+        # If not found by username, try by email
+        if not target_user:
+            target_user = User.objects.filter(email=username_or_email).first()
+        
+        if not target_user:
+            return Response({'error': 'Account not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Check password
+        if not target_user.check_password(password):
+            return Response({'error': 'Invalid password'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Validate that accounts can be linked
+        current_user = request.user
+        
+        # Check account types are compatible (talent <-> agency_talent)
+        valid_combinations = [
+            (current_user.account_type == 'talent' and target_user.account_type == 'agency_talent'),
+            (current_user.account_type == 'agency_talent' and target_user.account_type == 'talent')
+        ]
+        
+        if not any(valid_combinations):
+            return Response({
+                'error': 'Can only link talent and agency_talent accounts'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Check if either account is already linked
+        if current_user.linked_account or target_user.linked_account:
+            return Response({'error': 'One or both accounts are already linked to another account'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Create bidirectional link
+        current_user.linked_account = target_user
+        target_user.linked_account = current_user
+        current_user.save()
+        target_user.save()
+        
+        return Response({
+            'message': f'Successfully linked accounts: {current_user.username} <-> {target_user.username}',
+            'linked_account': UserSerializer(target_user).data
+        }, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def switch_account_type_view(request):
     """Switch between 'talent' and 'agency_talent' account types for the current user."""
     # Check if user can switch accounts
     if not request.user.can_switch_account_type():
-        return Response({'error': 'No switchable account found. You need both talent and agency_talent accounts with the same email.'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'error': 'No linked account found. Use the link account feature to connect your talent and agency talent accounts.'}, status=status.HTTP_400_BAD_REQUEST)
 
     # Get the other account to switch to
     other_account = request.user.get_switchable_account()

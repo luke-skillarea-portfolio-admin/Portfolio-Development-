@@ -6,11 +6,12 @@ import { FiArrowLeft } from "react-icons/fi";
 
 export default function Auth({onNavigate}) {
   const [isLogin, setIsLogin] = useState(true);
-  const [accountType, setAccountType] = useState('user'); // user, talent, agency
+  const [accountType, setAccountType] = useState('user'); // user, talent, agency, agency_talent
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [inviteCode, setInviteCode] = useState(''); // For agency_talent registration
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -41,6 +42,8 @@ export default function Auth({onNavigate}) {
           result = await registerTalent(username, email, password, passwordConfirm);
         } else if (accountType === 'agency') {
           result = await registerAgency(username, email, password, passwordConfirm);
+        } else if (accountType === 'agency_talent') {
+          result = await registerAgencyTalent(username, email, password, passwordConfirm, inviteCode);
         }
       }
 
@@ -87,12 +90,25 @@ export default function Auth({onNavigate}) {
     }
   };
 
+  const registerAgencyTalent = async (username, email, password, passwordConfirm, inviteCode) => {
+    try {
+      // Don't send username for agency talent - it will be auto-generated
+      const data = await authAPI.registerAgencyTalent(null, email, password, passwordConfirm, inviteCode);
+      // Auto-login after registration
+      const loginResult = await login(email, password);
+      return loginResult;
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
 
   const resetForm = () => {
     setUsername('');
     setEmail('');
     setPassword('');
     setPasswordConfirm('');
+    setInviteCode('');
     setError('');
   };
 
@@ -192,6 +208,7 @@ export default function Auth({onNavigate}) {
                 <option value="user">User</option>
                 <option value="talent">Talent</option>
                 <option value="agency">Agency</option>
+                <option value="agency_talent">Agency Talent</option>
               </select>
             </div>
           )}
@@ -213,38 +230,50 @@ export default function Auth({onNavigate}) {
 
           <form onSubmit={handleSubmit}>
             {/* Username field - show for both login and signup */}
-            <div style={{ marginBottom: '20px' }}>
-              <label
-                htmlFor="username"
-                style={{
-                  display: 'block',
-                  marginBottom: '8px',
-                  fontSize: '14px',
-                  fontWeight: '500',
-                  color: '#b0b0b0',
-                }}
-              >
-                {isLogin ? 'Username or Email' : 'Username'}
-              </label>
-              <input
-                id="username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                style={{
-                  width: '100%',
-                  padding: '12px',
-                  border: '1px solid #555',
-                  borderRadius: '6px',
-                  fontSize: '16px',
-                  boxSizing: 'border-box',
-                  backgroundColor: '#2a2a2a',
-                  color: '#e0e0e0',
-                }}
-                placeholder={isLogin ? 'Enter username or email' : 'Choose a username'}
-              />
-            </div>
+            {/* Username field (for login or non-agency-talent signup) */}
+            {(isLogin || accountType !== 'agency_talent') && (
+              <div style={{ marginBottom: '20px' }}>
+                <label
+                  htmlFor="username"
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    fontSize: '14px',
+                    fontWeight: '500',
+                    color: '#b0b0b0',
+                  }}
+                >
+                  {isLogin ? 'Username or Email' : 'Username'}
+                </label>
+                <input
+                  id="username"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  style={{
+                    width: '100%',
+                    padding: '12px',
+                    border: '1px solid #555',
+                    borderRadius: '6px',
+                    fontSize: '16px',
+                    boxSizing: 'border-box',
+                    backgroundColor: '#2a2a2a',
+                    color: '#e0e0e0',
+                  }}
+                  placeholder={isLogin ? 'Enter username or email' : 'Choose a username'}
+                />
+              </div>
+            )}
+
+            {/* Agency Talent Username Info */}
+            {!isLogin && accountType === 'agency_talent' && (
+              <div style={{ marginBottom: '20px', padding: '12px', backgroundColor: '#2a2a2a', borderRadius: '6px' }}>
+                <p style={{ margin: 0, fontSize: '14px', color: '#b0b0b0' }}>
+                  <strong>Username:</strong> Will be auto-generated (e.g., AgencyNameTalent1)
+                </p>
+              </div>
+            )}
 
 
 
@@ -350,6 +379,41 @@ export default function Auth({onNavigate}) {
                     color: '#e0e0e0',
                   }}
                   placeholder="Confirm your password"
+                />
+              </div>
+            )}
+
+            {/* Agency Talent Invite Code (only for signup) */}
+            {!isLogin && accountType === 'agency_talent' && (
+              <div style={{ marginBottom: '20px' }}>
+                <label
+                  htmlFor="inviteCode"
+                  style={{
+                    display: 'block',
+                    marginBottom: '6px',
+                    fontWeight: '500',
+                    color: '#b0b0b0',
+                  }}
+                >
+                  Agency Invite Code
+                </label>
+                <input
+                  id="inviteCode"
+                  type="text"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  required
+                  style={{
+                    width: '100%',
+                    padding: '12px',
+                    border: '1px solid #555',
+                    borderRadius: '6px',
+                    fontSize: '16px',
+                    boxSizing: 'border-box',
+                    backgroundColor: '#2a2a2a',
+                    color: '#e0e0e0',
+                  }}
+                  placeholder="Enter your agency invite code"
                 />
               </div>
             )}
