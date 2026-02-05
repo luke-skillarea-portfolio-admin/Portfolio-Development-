@@ -109,8 +109,8 @@ function AppContent() {
 
     useEffect(() => {
         const timer = setTimeout(() => {
-        setTimerActive(false); // Disable the timer after 5 seconds
-        }, 5000);
+        setTimerActive(false); // Disable the timer after 3 seconds
+        }, 3000);
 
         return () => clearTimeout(timer);
     }, []);
