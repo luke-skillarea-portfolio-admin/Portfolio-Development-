@@ -163,38 +163,19 @@ class VideoUploadView(APIView):
             privacy = 'public'   # Talent and admin posts are public by default
 
         # Handle folder assignment
-        folder = None
+        subfolder = None
         if folder_id:
             try:
-                from .models import PostFolder
-                folder = PostFolder.objects.get(id=folder_id, user=request.user)
-            except PostFolder.DoesNotExist:
+                from .models import Subfolder
+                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+            except Subfolder.DoesNotExist:
                 return Response({'error': 'Invalid folder selected.'}, status=400)
-        else:
-            # Default to Videos subfolder if no folder specified
-            from .models import PostFolder
-            try:
-                folder = PostFolder.objects.get(
-                    user=request.user,
-                    name="Videos",
-                    parent__name="Posts",
-                    is_default=True
-                )
-            except PostFolder.DoesNotExist:
-                # Create default structure if it doesn't exist
-                posts_folder = PostFolder.create_default_structure(request.user)
-                folder = PostFolder.objects.get(
-                    user=request.user,
-                    name="Videos",
-                    parent=posts_folder,
-                    is_default=True
-                )
 
         # Save Video model
         video = Video.objects.create(
             user=request.user,
             video_url=video_url,
-            folder=folder,
+            subfolder=subfolder,  # Use subfolder instead of folder
             description=description,
             privacy=privacy,
             duration=None,
@@ -271,35 +252,17 @@ class PhotoUploadView(APIView):
 
         # Handle folder assignment
         folder = None
+        subfolder = None
         if folder_id:
             try:
-                from .models import PostFolder
-                folder = PostFolder.objects.get(id=folder_id, user=request.user)
-            except PostFolder.DoesNotExist:
+                from .models import Subfolder
+                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+            except Subfolder.DoesNotExist:
                 return Response({'error': 'Invalid folder selected.'}, status=400)
-        else:
-            # Default to Images subfolder if no folder specified
-            from .models import PostFolder
-            try:
-                folder = PostFolder.objects.get(
-                    user=request.user,
-                    name="Images",
-                    parent__name="Posts",
-                    is_default=True
-                )
-            except PostFolder.DoesNotExist:
-                # Create default structure if it doesn't exist
-                posts_folder = PostFolder.create_default_structure(request.user)
-                folder = PostFolder.objects.get(
-                    user=request.user,
-                    name="Images",
-                    parent=posts_folder,
-                    is_default=True
-                )
 
         post = PhotoPost.objects.create(
             user=request.user,
-            folder=folder,
+            subfolder=subfolder,  # Use subfolder instead of folder
             description=description,
             privacy=privacy,
         )

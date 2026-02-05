@@ -440,6 +440,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                                     <FiFolder size={16} color="#747474" />
                                                                     <span style={{ fontSize: '16px', fontWeight: '500' }}>{folder.name}</span>
+                                                                    <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
+                                                                        ({(folder.video_count || 0) + (folder.photo_post_count || 0)} items)
+                                                                    </span>
                                                                 </div>
                                                                 <FiFolder size={14} color="#747474" />
                                                             </button>
@@ -475,6 +478,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                                         <FiFolder size={14} color="#999" />
                                                                         <span style={{ fontSize: '14px', fontWeight: '400' }}>
                                                                             {subfolder.name.split(' > ').pop()}
+                                                                        </span>
+                                                                        <span style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.5)' }}>
+                                                                            ({(subfolder.video_count || 0) + (subfolder.photo_post_count || 0)} items)
                                                                         </span>
                                                                     </div>
                                                                     <FiFolder size={12} color="#999" />
