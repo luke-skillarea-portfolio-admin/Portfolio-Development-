@@ -17,7 +17,7 @@ class SubfolderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Subfolder
-        fields = ['id', 'user', 'user_username', 'name', 'description', 'privacy_type',
+        fields = ['id', 'user', 'user_username', 'name', 'description', 'privacy', 'privacy_type',
                   'video_count', 'photo_post_count', 'created_at', 'updated_at']
         read_only_fields = ['id', 'user', 'created_at', 'updated_at']
 
@@ -109,7 +109,7 @@ class PostFolderSerializer(serializers.ModelSerializer):
     class Meta:
         model = PostFolder
         fields = ['id', 'name', 'parent', 'parent_name', 'full_path', 'is_subfolder', 
-                  'is_default', 'created_at']
+                  'privacy', 'is_default', 'created_at']
         read_only_fields = ['id', 'created_at', 'is_default']
 
 
@@ -215,21 +215,48 @@ class UserProfileSerializer(serializers.ModelSerializer):
     def get_videos(self, obj):
         request = self.context.get('request')
         if self._is_owner(obj):
-            # Owner sees all videos 
-            videos = obj.videos.all()[:20]
+            # Owner sees all videos from public folders only (for posts view)
+            # Filter out videos in private/hidden folders, or videos with no folder, or videos in public subfolders
+            from django.db.models import Q
+            videos = obj.videos.filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         else:
-            # Others only see public, non-suspended videos
-            videos = obj.videos.filter(is_suspended=False, privacy='public')[:20]
+            # Others only see public, non-suspended videos from public folders
+            from django.db.models import Q
+            videos = obj.videos.filter(
+                is_suspended=False,
+                privacy='public'
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         return VideoSerializer(videos, many=True, context={'request': request}).data
 
     def get_photo_posts(self, obj):
         request = self.context.get('request')
         if self._is_owner(obj):
-            # Owner sees all photo posts
-            photo_posts = obj.photo_posts.all()[:20]
+            # Owner sees all photo posts from public folders only (for posts view)
+            from django.db.models import Q
+            photo_posts = obj.photo_posts.filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         else:
-            # Others only see public, non-suspended photo posts
-            photo_posts = obj.photo_posts.filter(is_suspended=False, privacy='public')[:20]
+            # Others only see public, non-suspended photo posts from public folders
+            from django.db.models import Q
+            photo_posts = obj.photo_posts.filter(
+                is_suspended=False,
+                privacy='public'
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         return PhotoPostSerializer(photo_posts, many=True, context={'request': request}).data
 
 

@@ -176,7 +176,9 @@ urlpatterns = [
     path('folders/', FolderListView.as_view(), name='folder_list'),
     path('folders/create/', FolderCreateView.as_view(), name='folder_create'),
     path('folders/<int:folder_id>/update/', FolderUpdateView.as_view(), name='folder_update'),
+    path('folders/<int:folder_id>/privacy/', views.update_folder_privacy_view, name='update_folder_privacy'),
     path('folders/<int:folder_id>/delete/', FolderDeleteView.as_view(), name='folder_delete'),
+    path('subfolders/<int:subfolder_id>/privacy/', views.update_subfolder_privacy_view, name='update_subfolder_privacy'),
     # Search endpoints
     path('search/accounts/', search_accounts_view, name='search_accounts'),
     path('search/posts/', search_posts_view, name='search_posts'),

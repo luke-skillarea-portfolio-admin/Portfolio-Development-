@@ -13,6 +13,15 @@ async function apiRequest(endpoint, options = {}) {
   };
 
   const response = await fetch(url, config);
+  
+  // Handle 204 No Content responses (no JSON body)
+  if (response.status === 204) {
+    if (!response.ok) {
+      throw new Error('Request failed');
+    }
+    return { success: true };
+  }
+  
   const data = await response.json();
 
   if (!response.ok) {
@@ -971,8 +980,8 @@ export const foldersAPI = {
   },
 
   // Create a new folder or subfolder
-  createFolder: async (name, parentId = null) => {
-    const data = { name };
+  createFolder: async (name, parentId = null, privacy = 'public') => {
+    const data = { name, privacy };
     if (parentId) {
       data.parent_id = parentId;
     }
@@ -987,6 +996,22 @@ export const foldersAPI = {
     return apiRequest(`/auth/folders/${folderId}/update/`, {
       method: 'PATCH',
       body: JSON.stringify({ name }),
+    });
+  },
+
+  // Update folder privacy
+  updateFolderPrivacy: async (folderId, privacy) => {
+    return apiRequest(`/auth/folders/${folderId}/privacy/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ privacy }),
+    });
+  },
+
+  // Update subfolder privacy
+  updateSubfolderPrivacy: async (subfolderId, privacy) => {
+    return apiRequest(`/auth/subfolders/${subfolderId}/privacy/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ privacy }),
     });
   },
 

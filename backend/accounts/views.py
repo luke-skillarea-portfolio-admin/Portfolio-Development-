@@ -356,30 +356,43 @@ class MessageAttachmentUploadView(APIView):
 @permission_classes([IsAuthenticated])
 def user_videos_view(request):
     """List videos visible to the current user"""
+    from django.db.models import Q
     user = request.user
     
-    # Agency accounts see videos from all their agency talents
+    # Define folder privacy filter for posts view
+    public_folder_filter = (
+        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+        Q(subfolder__privacy='public') |  # In public subfolder
+        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+    )
+    
+    # Agency accounts see videos from all their agency talents (from public folders only for posts view)
     if user.account_type == 'agency':
         agency_talents = User.objects.filter(account_type='agency_talent', agency=user)
-        videos = Video.objects.filter(user__in=agency_talents).order_by('-created_at')
+        videos = Video.objects.filter(user__in=agency_talents).filter(public_folder_filter).order_by('-created_at')
     
     # Agency talent accounts see videos from their own + other agency talents from same agency
     elif user.account_type == 'agency_talent':
         if user.agency:
             # Get all agency talents from the same agency (including self)
             agency_talents = User.objects.filter(account_type='agency_talent', agency=user.agency)
-            videos = Video.objects.filter(user__in=agency_talents).order_by('-created_at')
+            videos = Video.objects.filter(user__in=agency_talents).filter(public_folder_filter).order_by('-created_at')
         else:
-            # If no agency set, just show own videos
-            videos = Video.objects.filter(user=user).order_by('-created_at')
+            # If no agency set, just show own videos from public folders
+            videos = Video.objects.filter(user=user).filter(public_folder_filter).order_by('-created_at')
 
-    # Admin sees all videos
+    # Admin sees all videos (no folder filtering for admin)
     elif user.account_type == 'admin':
         videos = Video.objects.all().order_by('-created_at')
 
-    # Regular talent accounts see only their own videos
+    # Regular talent accounts see only their own videos from public folders
     else:
-        videos = Video.objects.filter(user=user).order_by('-created_at')
+        from django.db.models import Q
+        videos = Video.objects.filter(user=user).filter(
+            Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+            Q(subfolder__privacy='public') |  # In public subfolder
+            Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+        ).order_by('-created_at')
     
     serializer = VideoSerializer(videos, many=True, context={'request': request})
     return Response({'videos': serializer.data})
@@ -404,8 +417,26 @@ def posts_feed_view(request):
     """Unified feed: recent videos and photo posts ordered by created_at desc."""
     # Only show public posts in the main feed (private posts are only for specific viewers)
     # Filter out suspended posts - they should not appear in the feed
-    videos = Video.objects.filter(is_suspended=False, privacy='public').order_by('-created_at')[:100]
-    photos = PhotoPost.objects.filter(is_suspended=False, privacy='public').order_by('-created_at')[:100]
+    # Also filter out posts in private/hidden folders
+    from django.db.models import Q
+    
+    videos = Video.objects.filter(
+        is_suspended=False, 
+        privacy='public'
+    ).filter(
+        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+        Q(subfolder__privacy='public') |  # In public subfolder
+        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+    ).order_by('-created_at')[:100]
+    
+    photos = PhotoPost.objects.filter(
+        is_suspended=False, 
+        privacy='public'
+    ).filter(
+        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+        Q(subfolder__privacy='public') |  # In public subfolder
+        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+    ).order_by('-created_at')[:100]
 
     v_items = []
     for v in videos:
@@ -666,21 +697,19 @@ def update_subfolder_view(request, subfolder_id):
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_subfolder_view(request, subfolder_id):
-    """Delete a subfolder"""
+    """Delete a subfolder and all its contents"""
     try:
         subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
     except Subfolder.DoesNotExist:
         return Response({'error': 'Subfolder not found or not owned by you'}, status=404)
 
-    delete_contents = request.data.get('delete_contents', False)
+    # Delete all videos and photo posts in this subfolder
+    Video.objects.filter(subfolder=subfolder).delete()
+    PhotoPost.objects.filter(subfolder=subfolder).delete()
 
-    if not delete_contents:
-        # Move contents out of subfolder (keep same privacy)
-        Video.objects.filter(subfolder=subfolder).update(subfolder=None)
-        PhotoPost.objects.filter(subfolder=subfolder).update(subfolder=None)
-
+    # Delete the subfolder
     subfolder.delete()
-    return Response({'message': 'Subfolder deleted successfully'}, status=204)
+    return Response({'message': 'Subfolder and its contents deleted successfully'}, status=204)
 
 
 @api_view(['POST'])
@@ -3459,7 +3488,7 @@ class FolderUpdateView(APIView):
 
 
 class FolderDeleteView(APIView):
-    """Delete a folder (cannot delete default folders or folders with content)"""
+    """Delete a folder (cannot delete default folders or folders with subfolders)"""
     permission_classes = [IsAuthenticated]
 
     def delete(self, request, folder_id):
@@ -3473,19 +3502,68 @@ class FolderDeleteView(APIView):
         if folder.is_default:
             return Response({'error': 'Cannot delete default folders.'}, status=400)
         
-        # Check if folder has any content
-        video_count = folder.videos.count()
-        photo_count = folder.photo_posts.count()
-        subfolder_count = folder.subfolders.count()
+        # Check if this is a root folder (parent=None) with subfolders
+        if folder.parent is None:
+            subfolder_count = PostFolder.objects.filter(parent=folder).count()
+            if subfolder_count > 0:
+                return Response({'error': 'Cannot delete root folders that contain subfolders. Delete the subfolders first.'}, status=400)
         
-        if video_count > 0 or photo_count > 0:
-            return Response({'error': 'Cannot delete folders that contain posts. Move the posts first.'}, status=400)
+        # Delete all videos and photo posts in this folder
+        folder.videos.all().delete()
+        folder.photo_posts.all().delete()
         
-        if subfolder_count > 0:
-            return Response({'error': 'Cannot delete folders that contain subfolders. Delete the subfolders first.'}, status=400)
-        
+        # Delete the folder
         folder.delete()
-        return Response({'message': 'Folder deleted successfully.'})
+        return Response({'message': 'Folder and its contents deleted successfully.'})
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_folder_privacy_view(request, folder_id):
+    """Update privacy setting for a PostFolder"""
+    from .models import PostFolder
+    from .serializers import PostFolderSerializer
+    
+    try:
+        folder = PostFolder.objects.get(id=folder_id, user=request.user)
+    except PostFolder.DoesNotExist:
+        return Response({'error': 'Folder not found.'}, status=status.HTTP_404_NOT_FOUND)
+    
+    privacy = request.data.get('privacy')
+    if privacy not in ['public', 'private', 'hidden']:
+        return Response({'error': 'Invalid privacy setting. Must be public, private, or hidden.'}, 
+                       status=status.HTTP_400_BAD_REQUEST)
+    
+    folder.privacy = privacy
+    folder.save()
+    
+    serializer = PostFolderSerializer(folder)
+    return Response(serializer.data)
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_subfolder_privacy_view(request, subfolder_id):
+    """Update privacy setting for a Subfolder"""
+    from .models import Subfolder
+    from .serializers import SubfolderSerializer
+    
+    try:
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=request.user)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found.'}, status=status.HTTP_404_NOT_FOUND)
+    
+    privacy = request.data.get('privacy')
+    if privacy not in ['public', 'private', 'hidden']:
+        return Response({'error': 'Invalid privacy setting. Must be public, private, or hidden.'}, 
+                       status=status.HTTP_400_BAD_REQUEST)
+    
+    subfolder.privacy = privacy
+    subfolder.privacy_type = privacy  # Keep old field in sync for now
+    subfolder.save()
+    
+    serializer = SubfolderSerializer(subfolder)
+    return Response(serializer.data)
 
 
 # Admin Password Change

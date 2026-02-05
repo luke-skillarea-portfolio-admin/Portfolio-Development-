@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus } from "react-icons/fi";
 import { videosAPI, postsAPI, foldersAPI, contentAPI } from "../services/api";
 import { MdHandshake } from "react-icons/md";
 import FolderPopup from "../components/FolderPopup";
+import FolderOptionsModal from "../components/FolderOptionsModal";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 
@@ -18,10 +19,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     const [videosError, setVideosError] = useState("");
     const [selectedVideo, setSelectedVideo] = useState(null);
 
-    const [isEditing, setIsEditing] = useState(false);
+    // Remove post-level privacy editing - now folder-level only
     const [editFolderId, setEditFolderId] = useState("");
     const [folders, setFolders] = useState([]);
-    const [editPrivacy, setEditPrivacy] = useState("public");
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState("");
     const [saveSuccess, setSaveSuccess] = useState(false);
@@ -34,9 +34,14 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     const [showCreateFolder, setShowCreateFolder] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
     const [newFolderParent, setNewFolderParent] = useState('root');
-    const [newFolderType, setNewFolderType] = useState('public');
+    const [newFolderPrivacy, setNewFolderPrivacy] = useState('public');
     const [creatingFolder, setCreatingFolder] = useState(false);
     const [folderCreateError, setFolderCreateError] = useState('');
+
+    // Folder options modal state
+    const [folderOptionsModal, setFolderOptionsModal] = useState(null);
+    const longPressTimerRef = useRef(null);
+    const longPressThreshold = 500; // 500ms for long press
 
     // Sidebar state
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -60,21 +65,43 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
         return num;
     };
 
-    const openEditMode = () => {
-        if (selectedVideo) {
-            setEditFolderId(selectedVideo.folder ? selectedVideo.folder.toString() : "");
-            setEditPrivacy(selectedVideo.privacy || "public");
-            setIsEditing(true);
-            setSaveError("");
-            setSaveSuccess(false);
+    // Long-press handlers for folders
+    const handleFolderLongPressStart = (folder, isSubfolder) => {
+        longPressTimerRef.current = setTimeout(() => {
+            setFolderOptionsModal({ folder, isSubfolder });
+        }, longPressThreshold);
+    };
+
+    const handleFolderLongPressEnd = () => {
+        if (longPressTimerRef.current) {
+            clearTimeout(longPressTimerRef.current);
+            longPressTimerRef.current = null;
         }
     };
 
-    const closeEditMode = () => {
-        setIsEditing(false);
-        setEditFolderId("");
-        setSaveError("");
-        setSaveSuccess(false);
+    const handleUpdateFolderPrivacy = async (folderId, privacy, isSubfolder) => {
+        if (isSubfolder) {
+            await foldersAPI.updateSubfolderPrivacy(folderId, privacy);
+        } else {
+            await foldersAPI.updateFolderPrivacy(folderId, privacy);
+        }
+        // Reload content to reflect changes
+        await loadContent();
+    };
+
+    const handleDeleteFolder = async (folderId, isSubfolder) => {
+        // Delete via the existing API
+        if (isSubfolder) {
+            await contentAPI.deleteSubfolder(folderId);
+        } else {
+            await foldersAPI.deleteFolder(folderId);
+        }
+        // Reload content to reflect changes
+        await loadContent();
+        // Close folder view if it's open
+        if (selectedFolder && selectedFolder.id === folderId) {
+            setSelectedFolder(null);
+        }
     };
 
     const handleCreateFolder = async () => {
@@ -98,14 +125,14 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                 }
             }
             
-            await contentAPI.createSubfolder(folderName, newFolderType);
+            await contentAPI.createSubfolder(folderName, newFolderPrivacy);
             
             // Reload content
             await loadContent();
             
             // Reset form
             setNewFolderName('');
-            setNewFolderType('public');
+            setNewFolderPrivacy('public');
             setNewFolderParent('root');
             setShowCreateFolder(false);
         } catch (error) {
@@ -118,7 +145,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     const cancelCreateFolder = () => {
         setShowCreateFolder(false);
         setNewFolderName('');
-        setNewFolderType('public');
+        setNewFolderPrivacy('public');
         setNewFolderParent('root');
         setFolderCreateError('');
     };
@@ -162,47 +189,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
         }
     };
 
-    const handleSaveVideo = async () => {
-        if (!selectedVideo || saving) return;
-
-        setSaving(true);
-        setSaveError("");
-        setSaveSuccess(false);
-
-        try {
-            const result = await videosAPI.updateVideo(selectedVideo.id, {
-                folderId: editFolderId || null,
-                privacy: editPrivacy,
-            });
-
-            // Update the video in local state
-            setMyVideos((prev) =>
-                prev.map((v) =>
-                    v.id === selectedVideo.id ? { ...v, ...result.video } : v
-                )
-            );
-
-            // Update selectedVideo with new data
-            setSelectedVideo({ ...selectedVideo, ...result.video });
-            setSaveSuccess(true);
-
-            // Close edit mode after brief success indication
-            setTimeout(() => {
-                setIsEditing(false);
-                setSaveSuccess(false);
-            }, 1000);
-        } catch (err) {
-            setSaveError(err.message || "Failed to save changes");
-        } finally {
-            setSaving(false);
-        }
-    };
-
     const closeVideoModal = () => {
         setSelectedVideo(null);
-        setIsEditing(false);
-        setSaveError("");
-        setSaveSuccess(false);
     };
 
     useEffect(() => {
@@ -417,6 +405,11 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                             <button
                                                                 className="main-folder-button"
                                                                 onClick={() => handleFolderClick(folder, true)}
+                                                                onMouseDown={() => handleFolderLongPressStart(folder, true)}
+                                                                onMouseUp={handleFolderLongPressEnd}
+                                                                onMouseLeave={handleFolderLongPressEnd}
+                                                                onTouchStart={() => handleFolderLongPressStart(folder, true)}
+                                                                onTouchEnd={handleFolderLongPressEnd}
                                                                 style={{
                                                                     display: 'flex',
                                                                     alignItems: 'center',
@@ -453,6 +446,11 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                                     key={`subfolder-${subfolder.id}`}
                                                                     className="subfolder-button"
                                                                     onClick={() => handleFolderClick(subfolder, true)}
+                                                                    onMouseDown={() => handleFolderLongPressStart(subfolder, true)}
+                                                                    onMouseUp={handleFolderLongPressEnd}
+                                                                    onMouseLeave={handleFolderLongPressEnd}
+                                                                    onTouchStart={() => handleFolderLongPressStart(subfolder, true)}
+                                                                    onTouchEnd={handleFolderLongPressEnd}
                                                                     style={{
                                                                         display: 'flex',
                                                                         alignItems: 'center',
@@ -580,8 +578,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                         }}
                                                     />
                                                     <select
-                                                        value={newFolderType}
-                                                        onChange={(e) => setNewFolderType(e.target.value)}
+                                                        value={newFolderPrivacy}
+                                                        onChange={(e) => setNewFolderPrivacy(e.target.value)}
                                                         style={{
                                                             width: '100%',
                                                             padding: '8px 12px',
@@ -596,6 +594,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                     >
                                                         <option value="public" style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>Public</option>
                                                         <option value="private" style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>Private</option>
+                                                        <option value="hidden" style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>Hidden (Unlisted)</option>
                                                     </select>
                                                     {folderCreateError && (
                                                         <div style={{ color: '#ff6b6b', fontSize: '12px', marginBottom: '12px' }}>
@@ -652,7 +651,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
                 {selectedVideo ? (
                     <div className="profileModalOverlay" onClick={closeVideoModal}>
-                        <div className="profileModal profileModal--withEdit" onClick={(e) => e.stopPropagation()}>
+                        <div className="profileModal" onClick={(e) => e.stopPropagation()}>
                             <div className="profileModalHeader">
                                 <button
                                     type="button"
@@ -662,16 +661,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                 >
                                     <FiX size={20} />
                                 </button>
-                                {!isEditing && (
-                                    <button
-                                        type="button"
-                                        className="profileModalEdit"
-                                        onClick={openEditMode}
-                                        aria-label="Edit video"
-                                    >
-                                        <FiEdit size={18} />
-                                    </button>
-                                )}
                             </div>
 
                             <video
@@ -682,110 +671,23 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                 playsInline
                             />
 
-                            {isEditing ? (
-                                <div className="videoEditPanel">
-                                    <h3 className="videoEditTitle">Edit Video</h3>
-
-                                    {saveError && (
-                                        <div className="videoEditError">{saveError}</div>
-                                    )}
-
-                                    {saveSuccess && (
-                                        <div className="videoEditSuccess">
-                                            <FiCheck size={16} />
-                                            <span>Saved!</span>
-                                        </div>
-                                    )}
-
-                                    <div className="videoEditField">
-                                        <label htmlFor="editFolder">Folder</label>
-                                        <select
-                                            id="editFolder"
-                                            value={editFolderId}
-                                            onChange={(e) => setEditFolderId(e.target.value)}
-                                        >
-                                            <option value="">Select folder...</option>
-                                            {folders.filter(f => f.is_subfolder).map(folder => (
-                                                <option key={folder.id} value={folder.id}>
-                                                    {folder.full_path}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-
-                                    {user?.account_type !== 'agency_talent' && (
-                                        <div className="videoEditField">
-                                            <label>Privacy</label>
-                                            <div className="privacyOptions">
-                                                <button
-                                                    type="button"
-                                                    className={`privacyOption ${editPrivacy === 'public' ? 'active' : ''}`}
-                                                    onClick={() => setEditPrivacy('public')}
-                                                >
-                                                    <FiGlobe size={18} />
-                                                    <span>Public</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`privacyOption ${editPrivacy === 'private' ? 'active' : ''}`}
-                                                    onClick={() => setEditPrivacy('private')}
-                                                >
-                                                    <FiLock size={18} />
-                                                    <span>Private</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {user?.account_type === 'agency_talent' && (
-                                        <div className="videoEditField">
-                                            <div style={{ fontSize: '14px', color: '#888', padding: '12px', backgroundColor: '#2a2a2a', borderRadius: '6px' }}>
-                                                <strong>Privacy:</strong> {selectedVideo.privacy === 'public' ? 'Public' : 'Private'}
-                                                <div style={{ fontSize: '12px', color: '#aaa', marginTop: '4px' }}>
-                                                    Only your agency can change post privacy
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    <div className="videoEditActions">
-                                        <button
-                                            type="button"
-                                            className="videoEditCancel"
-                                            onClick={closeEditMode}
-                                            disabled={saving}
-                                        >
-                                            Cancel
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="videoEditSave"
-                                            onClick={handleSaveVideo}
-                                            disabled={saving}
-                                        >
-                                            {saving ? (
-                                                <>
-                                                    <FiLoader className="spin" size={16} />
-                                                    <span>Saving...</span>
-                                                </>
-                                            ) : (
-                                                <span>Save Changes</span>
-                                            )}
-                                        </button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="videoInfoPanel">
-                                    <h3 className="videoInfoTitle">{selectedVideo.folder_path || "No folder"}</h3>
-                                    <div className="videoInfoPrivacy">
-                                        {selectedVideo.privacy === 'public' && <><FiGlobe size={14} /> <span>Public</span></>}
-                                        {selectedVideo.privacy === 'private' && <><FiLock size={14} /> <span>Private</span></>}
-                                    </div>
-                                </div>
-                            )}
+                            <div className="videoInfoPanel">
+                                <h3 className="videoInfoTitle">{selectedVideo.folder_path || "No folder"}</h3>
+                            </div>
                         </div>
                     </div>
                 ) : null}
+
+                {/* Folder Options Modal */}
+                {folderOptionsModal && (
+                    <FolderOptionsModal
+                        folder={folderOptionsModal.folder}
+                        isSubfolder={folderOptionsModal.isSubfolder}
+                        onClose={() => setFolderOptionsModal(null)}
+                        onUpdate={handleUpdateFolderPrivacy}
+                        onDelete={handleDeleteFolder}
+                    />
+                )}
 
                 {/* Sidebar Overlay */}
                 {sidebarOpen && (
