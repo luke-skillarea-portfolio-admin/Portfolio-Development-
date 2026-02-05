@@ -2,10 +2,9 @@ import { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
-import { FiArrowLeft } from "react-icons/fi";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
 
-export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin }) {
+export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin, onNavigateToBio }) {
     const { user, logout } = useAuth();
 
     const isAdmin = user?.account_type === 'admin';
@@ -57,6 +56,15 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                         <div className="user-info-item">
                             <span className="user-info-label">Account Type</span>
                             <span className="user-info-value">{getAccountTypeDisplay()}</span>
+                        </div>
+                        <div className="user-info-item">
+                            <span className="user-info-label">Bio</span>
+                            <button 
+                            className="edit-bio-button"
+                            onClick={onNavigateToBio}
+                            >
+                                Edit
+                            </button>
                         </div>
                     </div>
                 </div>

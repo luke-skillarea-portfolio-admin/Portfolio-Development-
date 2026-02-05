@@ -191,3 +191,11 @@
     object-fit: contain;
     opacity: 0.8;
 }
+
+.edit-bio-button {
+    width: 90px;
+}
+
+.edit-bio-button:hover {
+    width: 90px;
+}

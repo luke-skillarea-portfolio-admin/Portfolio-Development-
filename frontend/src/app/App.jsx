@@ -22,7 +22,9 @@ import Notifications from "../pages/Notifications";
 import PrivateFolderJoin from "../pages/PrivateFolderJoin";
 import JoinAgencyTalent from "../pages/JoinAgencyTalent";
 import InviteTalent from "../pages/InviteTalent";
+import BioEdit from "../pages/BioEdit";
 import PrehomeLogo from "../assets/preHome.png";
+import PreHomeAnimated from "../assets/preHome.gif";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
@@ -128,7 +130,7 @@ function AppContent() {
                 maxWidth: '390px',
             }}>
                 <img 
-                src={PrehomeLogo}
+                src={PreHomeAnimated}
                 className="prehome-logo" 
                 style={{ width: '390px', height: 'auto'}}
                 />
@@ -257,6 +259,15 @@ function AppContent() {
         );
     }
 
+    if (currentPage === "bioEdit") {
+        return (
+            <BioEdit
+                onNavigateToMainProfile={() => setCurrentPage("mainProfile")}
+                onNavigate={handleNavigation}
+            />
+        );
+    }
+
     // Show main app if logged in
     if (currentPage === "admin") {
         if (!user || user.account_type !== 'admin') {
@@ -283,6 +294,7 @@ function AppContent() {
         return (
             <Settings 
                 onNavigate={handleNavigation}
+                onNavigateToBio={() => setCurrentPage("bioEdit")}
                 onNavigateToMainProfile={() => setCurrentPage("mainProfile")} 
                 onNavigateToAdmin={() => setCurrentPage("admin")}
             />
