@@ -179,6 +179,84 @@ export const usersAPI = {
   getUserProfile: async (username) => {
     return apiRequest(`/auth/profile/${username}/`);
   },
+
+  getUserSubfolders: async (username) => {
+    // For now, we'll extract from profile, but this should ideally be a separate endpoint
+    const profile = await apiRequest(`/auth/profile/${username}/`);
+    
+    // Get all posts to find subfolders that have content
+    const allVideos = profile.profile?.videos || [];
+    const allPhotos = profile.profile?.photo_posts || [];
+    const publicVideos = allVideos.filter(v => v.privacy === 'public');
+    const publicPhotos = allPhotos.filter(p => p.privacy === 'public');
+    
+    // Extract all unique subfolders from posts (this will miss empty ones)
+    const subfolderMap = new Map();
+    
+    // Process videos
+    publicVideos.forEach(video => {
+      if (video.subfolder && video.subfolder_name) {
+        if (!subfolderMap.has(video.subfolder)) {
+          subfolderMap.set(video.subfolder, {
+            id: video.subfolder,
+            name: video.subfolder_name,
+            privacy_type: 'public',
+            video_count: 0,
+            photo_post_count: 0
+          });
+        }
+        subfolderMap.get(video.subfolder).video_count++;
+      }
+    });
+    
+    // Process photos
+    publicPhotos.forEach(photo => {
+      if (photo.subfolder && photo.subfolder_name) {
+        if (!subfolderMap.has(photo.subfolder)) {
+          subfolderMap.set(photo.subfolder, {
+            id: photo.subfolder,
+            name: photo.subfolder_name,
+            privacy_type: 'public',
+            video_count: 0,
+            photo_post_count: 0
+          });
+        }
+        subfolderMap.get(photo.subfolder).photo_post_count++;
+      }
+    });
+    
+    return Array.from(subfolderMap.values());
+  },
+
+  getUserContent: async (username) => {
+    const profile = await apiRequest(`/auth/profile/${username}/`);
+    
+    // Get all posts
+    const allVideos = profile.profile?.videos || [];
+    const allPhotos = profile.profile?.photo_posts || [];
+    
+    // Filter for public content
+    const publicVideos = allVideos.filter(v => v.privacy === 'public');
+    const publicPhotos = allPhotos.filter(p => p.privacy === 'public');
+    
+    // Use the public_subfolders data from backend
+    const subfolders = profile.profile?.public_subfolders || [];
+    
+    // For the "Default" folder, we want videos/photos that are NOT in subfolders
+    const defaultVideos = publicVideos.filter(v => !v.subfolder);
+    const defaultPhotos = publicPhotos.filter(p => !p.subfolder);
+    
+    return {
+      profile: profile.profile,
+      content: {
+        public: {
+          videos: defaultVideos,
+          photo_posts: defaultPhotos,
+          subfolders: subfolders
+        }
+      }
+    };
+  },
 };
 
 // Privacy Settings API functions

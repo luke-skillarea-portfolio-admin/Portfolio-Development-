@@ -2145,9 +2145,36 @@ def user_profile_view(request, username):
     except User.DoesNotExist:
         return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
 
+    # Get all user subfolders
+    from .models import Subfolder
+    all_subfolders = Subfolder.objects.filter(user=user)
+
     serializer = UserProfileSerializer(user, context={'request': request})
+    profile_data = serializer.data
+    
+    # Add public subfolders to the profile data
+    public_subfolders = all_subfolders.filter(privacy_type='public')
+    subfolder_data = []
+    for folder in public_subfolders:
+        # Count posts in this subfolder
+        video_count = user.videos.filter(subfolder=folder, privacy='public').count()
+        photo_count = user.photo_posts.filter(subfolder=folder, privacy='public').count()
+        
+        subfolder_data.append({
+            'id': folder.id,
+            'name': folder.name,
+            'privacy_type': folder.privacy_type,
+            'video_count': video_count,
+            'photo_post_count': photo_count
+        })
+    
+    profile_data['public_subfolders'] = subfolder_data
+    
+    print(f"[Backend] Serialized profile videos count: {len(profile_data.get('videos', []))}")
+    print(f"[Backend] Serialized profile photos count: {len(profile_data.get('photo_posts', []))}")
+    
     return Response({
-        'profile': serializer.data
+        'profile': profile_data
     }, status=status.HTTP_200_OK)
 
 
