@@ -19,6 +19,7 @@ import Favorites from "../pages/Favorites";
 import UserProfile from "../pages/UserProfile";
 import MainProfile from "../pages/MainProfile";
 import Notifications from "../pages/Notifications";
+import Search from "../pages/Search";
 import PrivateFolderJoin from "../pages/PrivateFolderJoin";
 import JoinAgencyTalent from "../pages/JoinAgencyTalent";
 import InviteTalent from "../pages/InviteTalent";
@@ -162,6 +163,8 @@ function AppContent() {
             } else {
                 setCurrentPage("notifications");
             }
+        } else if (key === "search") {
+            setCurrentPage("search");
         } else if (key === "feed") {
             setCurrentPage("feed");
         }
@@ -248,6 +251,17 @@ function AppContent() {
             <Notifications
                 onNavigate={handleNavigation}
                 onBack={() => setCurrentPage("feed")}
+                currentUser={user}
+            />
+        );
+    }
+
+    // Show search page
+    if (currentPage === "search") {
+        return (
+            <Search
+                onNavigate={handleNavigation}
+                onProfileClick={handleProfileClick}
                 currentUser={user}
             />
         );

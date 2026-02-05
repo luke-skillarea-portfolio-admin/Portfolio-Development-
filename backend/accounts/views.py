@@ -11,7 +11,8 @@ from .models import (
     User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
     Subfolder, SubfolderAccessPermission, SubfolderAccessRequest,
-    PrivateFolderAccess, PrivateFolderAccessRequest, Notification
+    PrivateFolderAccess, PrivateFolderAccessRequest, Notification,
+    ProfileAccess, ProfileAccessRequest
 )
 from .serializers import (
     UserRegisterSerializer,
@@ -45,6 +46,8 @@ from .serializers import (
     PrivateFolderAccessSerializer,
     PrivateFolderAccessRequestSerializer,
     NotificationSerializer,
+    ProfileAccessSerializer,
+    ProfileAccessRequestSerializer,
 )
 import os
 import uuid
@@ -282,6 +285,15 @@ class MessageAttachmentUploadView(APIView):
         file_obj = request.FILES.get('file')
         if not file_obj:
             return Response({'error': 'No file provided.'}, status=400)
+
+        # Check file size (300MB max)
+        max_size = getattr(settings, 'MAX_MESSAGE_ATTACHMENT_SIZE', 314572800)  # 300MB default
+        if file_obj.size > max_size:
+            max_size_mb = max_size / (1024 * 1024)
+            file_size_mb = file_obj.size / (1024 * 1024)
+            return Response({
+                'error': f'File too large. Maximum size is {max_size_mb:.0f}MB. Your file is {file_size_mb:.1f}MB.'
+            }, status=400)
 
         content_type = getattr(file_obj, 'content_type', '') or ''
 
@@ -1410,15 +1422,38 @@ def send_group_message_view(request, group_id):
     if content and len(content) > GroupMessage.MAX_CONTENT_LENGTH:
         return Response({'error': f'Message exceeds {GroupMessage.MAX_CONTENT_LENGTH} characters'}, status=status.HTTP_400_BAD_REQUEST)
 
+    # Handle reply_to
+    reply_to_id = request.data.get('reply_to')
+    reply_to_message = None
+    if reply_to_id:
+        try:
+            reply_to_message = GroupMessage.objects.get(id=reply_to_id, group=group)
+        except GroupMessage.DoesNotExist:
+            pass  # Ignore invalid reply_to
+
     message = GroupMessage.objects.create(
         group=group,
         sender=user,
         content=content,
         attachment_type=attachment_type,
         attachment_url=attachment_url,
+        reply_to=reply_to_message,
     )
     # Update group's updated_at
     group.save()
+
+    # Create notifications for all group members (except sender)
+    msg_preview = content[:50] if content else '[Attachment]'
+    members = group.members.exclude(user=user).exclude(role='pending').select_related('user')
+    for membership in members:
+        Notification.create_notification(
+            recipient=membership.user,
+            notification_type='new_group_message',
+            message=f'@{user.username} in {group.name}: "{msg_preview}"',
+            actor=user,
+            related_object_type='group',
+            related_object_id=group.id,
+        )
 
     serializer = GroupMessageSerializer(message)
     return Response({
@@ -1542,7 +1577,17 @@ def admit_member_view(request, group_id, user_id):
     
     membership.role = 'member'
     membership.save()
-    
+
+    # Notify the user that their request was approved
+    Notification.create_notification(
+        recipient=membership.user,
+        notification_type='group_invite',
+        message=f'Your request to join "{group.name}" was approved!',
+        actor=admin_user,
+        related_object_type='group',
+        related_object_id=group.id
+    )
+
     return Response({
         'message': f'{membership.user.username} has been admitted to the group'
     }, status=status.HTTP_200_OK)
@@ -1698,6 +1743,16 @@ def add_members_to_group_view(request, group_id):
             role='member'
         )
         added_users.append(user_to_add.username)
+
+        # Send notification to the added user
+        Notification.create_notification(
+            recipient=user_to_add,
+            notification_type='group_invite',
+            message=f'{admin_user.username} added you to the group "{group.name}"',
+            actor=admin_user,
+            related_object_type='group',
+            related_object_id=group.id
+        )
     
     return Response({
         'message': f'Added {len(added_users)} member(s) to the group',
@@ -2145,13 +2200,51 @@ def user_profile_view(request, username):
     except User.DoesNotExist:
         return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
 
-    # Get all user subfolders
+    viewing_user = request.user if request.user.is_authenticated else None
+    is_own_profile = viewing_user and viewing_user.id == user.id
+
+    # Check profile privacy
+    if user.privacy_setting == 'private' and not is_own_profile:
+        # Check if viewer has access
+        has_access = False
+        access_status = None
+
+        if viewing_user:
+            # Check if granted access
+            has_access = ProfileAccess.objects.filter(
+                profile_owner=user, granted_to=viewing_user
+            ).exists()
+
+            if not has_access:
+                # Check if there's a pending request
+                access_request = ProfileAccessRequest.objects.filter(
+                    profile_owner=user, requester=viewing_user
+                ).first()
+                if access_request:
+                    access_status = access_request.status
+
+        if not has_access:
+            # Return limited profile info for private profiles
+            return Response({
+                'profile': {
+                    'id': user.id,
+                    'username': user.username,
+                    'account_type': user.account_type,
+                    'privacy_setting': user.privacy_setting,
+                    'is_private': True,
+                    'has_access': False,
+                    'access_status': access_status,  # 'pending', 'denied', or None
+                },
+                'message': 'This profile is private. Request access to view.'
+            }, status=status.HTTP_200_OK)
+
+    # Full profile access (owner, public profile, or has access)
     from .models import Subfolder
     all_subfolders = Subfolder.objects.filter(user=user)
 
     serializer = UserProfileSerializer(user, context={'request': request})
     profile_data = serializer.data
-    
+
     # Add public subfolders to the profile data
     public_subfolders = all_subfolders.filter(privacy_type='public')
     subfolder_data = []
@@ -2159,7 +2252,7 @@ def user_profile_view(request, username):
         # Count posts in this subfolder
         video_count = user.videos.filter(subfolder=folder, privacy='public').count()
         photo_count = user.photo_posts.filter(subfolder=folder, privacy='public').count()
-        
+
         subfolder_data.append({
             'id': folder.id,
             'name': folder.name,
@@ -2167,12 +2260,11 @@ def user_profile_view(request, username):
             'video_count': video_count,
             'photo_post_count': photo_count
         })
-    
+
     profile_data['public_subfolders'] = subfolder_data
-    
-    print(f"[Backend] Serialized profile videos count: {len(profile_data.get('videos', []))}")
-    print(f"[Backend] Serialized profile photos count: {len(profile_data.get('photo_posts', []))}")
-    
+    profile_data['is_private'] = user.privacy_setting == 'private'
+    profile_data['has_access'] = True
+
     return Response({
         'profile': profile_data
     }, status=status.HTTP_200_OK)
@@ -2326,15 +2418,37 @@ def send_message_view(request, conversation_id):
 
     serializer = CreateMessageSerializer(data=request.data)
     if serializer.is_valid():
+        # Handle reply_to
+        reply_to_id = request.data.get('reply_to')
+        reply_to_message = None
+        if reply_to_id:
+            try:
+                reply_to_message = Message.objects.get(id=reply_to_id, conversation=conversation)
+            except Message.DoesNotExist:
+                pass  # Ignore invalid reply_to
+
         message = Message.objects.create(
             conversation=conversation,
             sender=user,
             content=serializer.validated_data.get('content', ''),
             attachment_type=serializer.validated_data.get('attachment_type', 'none'),
             attachment_url=serializer.validated_data.get('attachment_url'),
+            reply_to=reply_to_message,
         )
         # Update conversation's updated_at
         conversation.save()
+
+        # Create notification for the recipient
+        recipient = conversation.participant2 if conversation.participant1 == user else conversation.participant1
+        msg_preview = serializer.validated_data.get('content', '')[:50] or '[Attachment]'
+        Notification.create_notification(
+            recipient=recipient,
+            notification_type='new_message',
+            message=f'@{user.username} sent you a message: "{msg_preview}"',
+            actor=user,
+            related_object_type='conversation',
+            related_object_id=conversation.id,
+        )
 
         response_serializer = MessageSerializer(message)
         return Response({
@@ -2394,12 +2508,12 @@ def submit_post_report_view(request):
         if report.video:
             post_type = 'Video'
             post_id = report.video.id
-            post_title = report.video.title or 'Untitled'
+            post_title = report.video.description[:50] if report.video.description else f'Video #{report.video.id}'
             post_owner = report.video.user
         else:
             post_type = 'Photo Post'
             post_id = report.photo_post.id
-            post_title = report.photo_post.title or 'Untitled'
+            post_title = report.photo_post.description[:50] if report.photo_post.description else f'Photo #{report.photo_post.id}'
             post_owner = report.photo_post.user
 
         try:
@@ -2689,6 +2803,11 @@ def admin_analytics_stats_view(request):
     # Suspended accounts - count users with is_suspended=True
     total_suspended = User.objects.filter(is_suspended=True).count()
 
+    # Suspended posts - count videos and photos with is_suspended=True
+    suspended_videos = Video.objects.filter(is_suspended=True).count()
+    suspended_photos = PhotoPost.objects.filter(is_suspended=True).count()
+    total_suspended_posts = suspended_videos + suspended_photos
+
     return Response({
         'stats': {
             'total_users': total_users,
@@ -2698,6 +2817,7 @@ def admin_analytics_stats_view(request):
             'total_collabs': total_collabs,
             'total_groups': total_groups,
             'total_suspended': total_suspended,
+            'total_suspended_posts': total_suspended_posts,
         },
         'referral_breakdown': {
             'user_referrals': user_referrals,
@@ -2844,6 +2964,59 @@ def admin_suspended_accounts_view(request):
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
+def admin_suspended_posts_view(request):
+    """Get list of all suspended posts (videos and photos) - admin only"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    # Filter by post type if provided
+    post_type = request.query_params.get('type', None)
+
+    suspended_posts = []
+
+    # Get suspended videos
+    if post_type is None or post_type == 'video':
+        suspended_videos = Video.objects.filter(is_suspended=True).select_related('user').order_by('-suspended_at')
+        for video in suspended_videos:
+            suspended_posts.append({
+                'id': video.id,
+                'post_type': 'video',
+                'owner_id': video.user.id,
+                'owner_username': video.user.username,
+                'description': video.description[:100] + '...' if len(video.description) > 100 else video.description,
+                'suspended_at': video.suspended_at.isoformat() if video.suspended_at else None,
+                'suspension_reason': video.suspension_reason or '',
+                'video_url': video.video_url,
+            })
+
+    # Get suspended photo posts
+    if post_type is None or post_type == 'photo':
+        suspended_photos = PhotoPost.objects.filter(is_suspended=True).select_related('user').order_by('-suspended_at')
+        for photo in suspended_photos:
+            # Get the first image URL for preview
+            first_image = photo.images.first()
+            suspended_posts.append({
+                'id': photo.id,
+                'post_type': 'photo',
+                'owner_id': photo.user.id,
+                'owner_username': photo.user.username,
+                'description': photo.description[:100] + '...' if len(photo.description) > 100 else photo.description,
+                'suspended_at': photo.suspended_at.isoformat() if photo.suspended_at else None,
+                'suspension_reason': photo.suspension_reason or '',
+                'image_url': first_image.image_url if first_image else None,
+            })
+
+    # Sort by suspended_at date descending
+    suspended_posts.sort(key=lambda x: x['suspended_at'] or '', reverse=True)
+
+    return Response({
+        'suspended_posts': suspended_posts,
+        'total': len(suspended_posts)
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def admin_recent_signups_view(request):
     """Get recent signups as notifications (admin only)"""
     if not _is_admin(request.user):
@@ -2864,7 +3037,7 @@ def admin_recent_signups_view(request):
         notifications.append({
             'id': f'talent_{talent.id}',
             'type': 'new_talent',
-            'message': f'{talent.username} joined as a {talent.genre or "content"} creator',
+            'message': f'{talent.username} joined as a {talent.genre} creator' if talent.genre else f'{talent.username} joined as a talent',
             'timestamp': talent.date_joined.isoformat(),
             'read': True,  # Mark as read by default
         })
@@ -3104,6 +3277,82 @@ def admin_unsuspend_post_view(request):
     })
 
 
+# Account Suspension Views 
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_suspend_account_view(request):
+    """Suspend a user account (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    user_id = request.data.get('user_id')
+    reason = request.data.get('reason', '')
+
+    if not user_id:
+        return Response({'error': 'User ID is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        user = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Don't allow suspending admin accounts
+    if user.account_type == 'admin':
+        return Response({'error': 'Cannot suspend admin accounts'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Already suspended check
+    if user.is_suspended:
+        return Response({'error': 'Account is already suspended'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Suspend the account
+    from django.utils import timezone
+    user.is_suspended = True
+    user.suspended_date = timezone.now()
+    user.suspension_note = reason
+    user.save()
+
+    return Response({
+        'message': 'Account suspended successfully',
+        'user_id': user.id,
+        'username': user.username
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_unsuspend_account_view(request):
+    """Unsuspend a user account (admin only)"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    user_id = request.data.get('user_id')
+
+    if not user_id:
+        return Response({'error': 'User ID is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        user = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Not suspended check
+    if not user.is_suspended:
+        return Response({'error': 'Account is not suspended'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Unsuspend the account
+    user.is_suspended = False
+    user.suspended_date = None
+    user.suspension_note = None
+    user.save()
+
+    return Response({
+        'message': 'Account unsuspended successfully',
+        'user_id': user.id,
+        'username': user.username
+    })
+
+
 # --- Folder Management Views ---
 
 class FolderListView(APIView):
@@ -3239,3 +3488,372 @@ class FolderDeleteView(APIView):
         return Response({'message': 'Folder deleted successfully.'})
 
 
+# Admin Password Change
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_change_password_view(request):
+    """Allow admin to change their password"""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    current_password = request.data.get('current_password', '')
+    new_password = request.data.get('new_password', '')
+    confirm_password = request.data.get('confirm_password', '')
+
+    # Validate inputs
+    if not current_password or not new_password or not confirm_password:
+        return Response(
+            {'error': 'All fields are required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if new_password != confirm_password:
+        return Response(
+            {'error': 'New passwords do not match'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if len(new_password) < 6:
+        return Response(
+            {'error': 'Password must be at least 6 characters'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Check current password
+    if not request.user.check_password(current_password):
+        return Response(
+            {'error': 'Current password is incorrect'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # Set new password
+    request.user.set_password(new_password)
+    request.user.save()
+
+    return Response({'message': 'Password changed successfully'})
+
+
+# Profile Access Views
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def request_profile_access_view(request):
+    """Request access to view a private profile"""
+    username = request.data.get('username')
+    message = request.data.get('message', '')
+
+    if not username:
+        return Response({'error': 'username is required'}, status=400)
+
+    try:
+        profile_owner = User.objects.get(username=username)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)
+
+    if profile_owner == request.user:
+        return Response({'error': 'You cannot request access to your own profile'}, status=400)
+
+    # Check if profile is public (no need to request)
+    if profile_owner.privacy_setting == 'public':
+        return Response({'error': 'This profile is public, no access request needed'}, status=400)
+
+    # Check if already has access
+    if ProfileAccess.objects.filter(profile_owner=profile_owner, granted_to=request.user).exists():
+        return Response({'error': 'You already have access to this profile'}, status=400)
+
+    # Check if already requested
+    existing_request = ProfileAccessRequest.objects.filter(profile_owner=profile_owner, requester=request.user).first()
+    if existing_request:
+        if existing_request.status == 'pending':
+            return Response({'error': 'You already have a pending request'}, status=400)
+        elif existing_request.status == 'denied':
+            # Allow re-request if previously denied
+            existing_request.status = 'pending'
+            existing_request.message = message
+            existing_request.save()
+            return Response({
+                'message': 'Access request re-submitted',
+                'request': ProfileAccessRequestSerializer(existing_request).data
+            })
+
+    # Create new request
+    access_request = ProfileAccessRequest.objects.create(
+        profile_owner=profile_owner,
+        requester=request.user,
+        message=message
+    )
+
+    # Create notification for the profile owner
+    Notification.create_notification(
+        recipient=profile_owner,
+        notification_type='profile_access_request',
+        message=f'{request.user.username} requested access to view your profile',
+        actor=request.user,
+        related_object_type='profile_access_request',
+        related_object_id=access_request.id
+    )
+
+    return Response({
+        'message': f'Access request sent to {profile_owner.username}',
+        'request': ProfileAccessRequestSerializer(access_request).data
+    }, status=201)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_profile_access_requests_view(request):
+    """Get all pending access requests for user's profile (as owner)"""
+    requests = ProfileAccessRequest.objects.filter(profile_owner=request.user, status='pending')
+    return Response({
+        'requests': ProfileAccessRequestSerializer(requests, many=True).data
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def respond_to_profile_access_request_view(request, request_id):
+    """Approve or deny a profile access request"""
+    action = request.data.get('action')
+
+    if action not in ['approve', 'deny']:
+        return Response({'error': 'action must be "approve" or "deny"'}, status=400)
+
+    try:
+        access_request = ProfileAccessRequest.objects.get(id=request_id, profile_owner=request.user)
+    except ProfileAccessRequest.DoesNotExist:
+        return Response({'error': 'Access request not found'}, status=404)
+
+    if access_request.status != 'pending':
+        return Response({'error': f'Request already {access_request.status}'}, status=400)
+
+    if action == 'approve':
+        access_request.status = 'approved'
+        access_request.save()
+        ProfileAccess.objects.get_or_create(
+            profile_owner=request.user,
+            granted_to=access_request.requester
+        )
+        # Notify requester that access was granted
+        Notification.create_notification(
+            recipient=access_request.requester,
+            notification_type='profile_access_request',
+            message=f'{request.user.username} approved your profile access request',
+            actor=request.user
+        )
+        return Response({'message': f'Access granted to {access_request.requester.username}'})
+    else:
+        access_request.status = 'denied'
+        access_request.save()
+        return Response({'message': 'Access request denied'})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def profile_access_list_view(request):
+    """Get list of users who have access to view current user's profile"""
+    access_list = ProfileAccess.objects.filter(profile_owner=request.user)
+    return Response({
+        'access_list': ProfileAccessSerializer(access_list, many=True).data
+    })
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def revoke_profile_access_view(request, user_id):
+    """Revoke a user's access to view current user's profile"""
+    try:
+        access = ProfileAccess.objects.get(profile_owner=request.user, granted_to_id=user_id)
+        access.delete()
+        # Also delete any existing access request
+        ProfileAccessRequest.objects.filter(profile_owner=request.user, requester_id=user_id).delete()
+        return Response({'message': 'Access revoked successfully'})
+    except ProfileAccess.DoesNotExist:
+        return Response({'error': 'Access not found'}, status=404)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def check_profile_access_view(request, username):
+    """Check if current user has access to view another user's profile"""
+    try:
+        profile_owner = User.objects.get(username=username)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)
+
+    # Owner always has access to their own profile
+    if profile_owner == request.user:
+        return Response({'has_access': True, 'is_owner': True})
+
+    # Check if public profile
+    if profile_owner.privacy_setting == 'public':
+        return Response({'has_access': True, 'is_public': True})
+
+    # Check if granted access
+    has_access = ProfileAccess.objects.filter(profile_owner=profile_owner, granted_to=request.user).exists()
+
+    # Check for pending request
+    pending_request = ProfileAccessRequest.objects.filter(
+        profile_owner=profile_owner, requester=request.user, status='pending'
+    ).exists()
+
+    # Check if denied
+    denied_request = ProfileAccessRequest.objects.filter(
+        profile_owner=profile_owner, requester=request.user, status='denied'
+    ).exists()
+
+    return Response({
+        'has_access': has_access,
+        'pending_request': pending_request,
+        'denied_request': denied_request
+    })
+
+
+@api_view(['GET'])
+def search_accounts_view(request):
+    """
+    Search for user accounts by username.
+    Query params:
+    - q: search query (@ prefix is stripped automatically)
+    - limit: max results (default 20)
+    """
+    query = request.GET.get('q', '').strip()
+    limit = min(int(request.GET.get('limit', 20)), 50)  # Max 50 results
+
+    if not query:
+        return Response({'accounts': [], 'query': ''})
+
+    # Strip @ prefix if present
+    if query.startswith('@'):
+        query = query[1:]
+
+    if not query:
+        return Response({'accounts': [], 'query': ''})
+
+    # Search for accounts (talents, agencies, users) - exclude admins and suspended
+    accounts = User.objects.filter(
+        username__icontains=query,
+    ).exclude(
+        account_type='admin'
+    ).exclude(
+        is_suspended=True
+    ).order_by('username')[:limit]
+
+    print(f"Search query: {query}, Found {accounts.count()} accounts")
+
+    results = []
+    for account in accounts:
+        results.append({
+            'id': account.id,
+            'username': account.username,
+            'account_type': account.account_type,
+            'account_type_display': dict(User.ACCOUNT_TYPE_CHOICES).get(account.account_type, account.account_type),
+            'bio': account.bio[:100] if account.bio else None,
+            'genre': account.genre if account.genre else None,
+            'is_private': account.privacy_setting == 'private',
+        })
+
+    return Response({
+        'accounts': results,
+        'query': query,
+        'count': len(results)
+    })
+
+
+@api_view(['GET'])
+def search_posts_view(request):
+    """
+    Search for posts (videos and photos) by description.
+    Query params:
+    - q: search query (# prefix searches hashtags in description)
+    - limit: max results (default 20)
+    - type: 'all', 'videos', 'photos' (default 'all')
+    """
+    query = request.GET.get('q', '').strip()
+    post_type = request.GET.get('type', 'all')
+    limit = min(int(request.GET.get('limit', 20)), 50)  # Max 50 results
+
+    if not query:
+        return Response({'posts': [], 'query': ''})
+
+    # Check if searching for hashtag
+    is_hashtag_search = query.startswith('#')
+    if is_hashtag_search:
+        query = query[1:]  # Remove # prefix
+
+    if not query:
+        return Response({'posts': [], 'query': ''})
+
+    results = []
+
+    # Search videos
+    if post_type in ['all', 'videos']:
+        video_query = Video.objects.filter(
+            is_suspended=False,
+            privacy='public',
+            user__is_active=True,
+            user__is_suspended=False
+        ).exclude(user__account_type='admin')
+
+        if is_hashtag_search:
+            # Search for hashtag pattern in description
+            video_query = video_query.filter(description__icontains=f'#{query}')
+        else:
+            video_query = video_query.filter(description__icontains=query)
+
+        videos = video_query.select_related('user').order_by('-created_at')[:limit]
+
+        for video in videos:
+            results.append({
+                'id': video.id,
+                'type': 'video',
+                'description': video.description[:150] if video.description else '',
+                'video_url': video.video_url,
+                'thumbnail_url': getattr(video, 'thumbnail_url', None),
+                'created_at': video.created_at.isoformat(),
+                'user': {
+                    'id': video.user.id,
+                    'username': video.user.username,
+                }
+            })
+
+    # Search photo posts
+    if post_type in ['all', 'photos']:
+        photo_query = PhotoPost.objects.filter(
+            is_suspended=False,
+            privacy='public',
+            user__is_active=True,
+            user__is_suspended=False
+        ).exclude(user__account_type='admin')
+
+        if is_hashtag_search:
+            photo_query = photo_query.filter(description__icontains=f'#{query}')
+        else:
+            photo_query = photo_query.filter(description__icontains=query)
+
+        photos = photo_query.select_related('user').prefetch_related('photos').order_by('-created_at')[:limit]
+
+        for photo_post in photos:
+            first_photo = photo_post.photos.first()
+            results.append({
+                'id': photo_post.id,
+                'type': 'photo',
+                'description': photo_post.description[:150] if photo_post.description else '',
+                'thumbnail_url': first_photo.image_url if first_photo else None,
+                'photo_count': photo_post.photos.count(),
+                'created_at': photo_post.created_at.isoformat(),
+                'user': {
+                    'id': photo_post.user.id,
+                    'username': photo_post.user.username,
+                }
+            })
+
+    # Sort combined results by created_at
+    results.sort(key=lambda x: x['created_at'], reverse=True)
+    results = results[:limit]
+
+    return Response({
+        'posts': results,
+        'query': query,
+        'count': len(results),
+        'is_hashtag_search': is_hashtag_search
+    })

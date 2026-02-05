@@ -137,10 +137,12 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 # Session cookie settings (for cross-origin cookies)
-SESSION_COOKIE_SAMESITE = 'None'
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SAMESITE = 'None'
-CSRF_COOKIE_SECURE = True
+# In development (DEBUG=True), use Lax and non-secure cookies for HTTP
+# In production (DEBUG=False), use None and secure cookies for HTTPS cross-origin
+SESSION_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
+CSRF_COOKIE_SECURE = not DEBUG
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
@@ -180,3 +182,8 @@ ADMIN_EMAIL = config('ADMIN_EMAIL', default='')  # set in .env
 # Google Cloud Storage
 GCS_BUCKET = config('GCS_BUCKET', default='')
 GCS_PROJECT = config('GCS_PROJECT', default='')
+
+# File Upload Settings (300MB max for messaging attachments)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 314572800  # 300MB in bytes
+FILE_UPLOAD_MAX_MEMORY_SIZE = 314572800  # 300MB in bytes
+MAX_MESSAGE_ATTACHMENT_SIZE = 314572800  # 300MB - used in views for validation

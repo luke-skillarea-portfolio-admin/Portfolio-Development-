@@ -1,16 +1,12 @@
 import { useState } from "react";
 import BottomNav from "../layout/BottomNav";
+import { adminPostsAPI } from "../../services/api";
 import "../../styles/AdminAnalytics.css";
 
-export default function SuspendedAccountsList({ suspendedAccounts, onBack }) {
+export default function SuspendedAccountsList({ suspendedAccounts, onBack, onRefresh }) {
     const [filter, setFilter] = useState("all");
     const [expandedId, setExpandedId] = useState(null);
-
-    const formatDate = (dateString) => {
-        if (!dateString) return "N/A";
-        const date = new Date(dateString);
-        return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    };
+    const [unsuspendingId, setUnsuspendingId] = useState(null);
 
     const filteredAccounts = suspendedAccounts.filter(account => {
         if (filter === "all") return true;
@@ -29,6 +25,25 @@ export default function SuspendedAccountsList({ suspendedAccounts, onBack }) {
 
     const toggleExpand = (id) => {
         setExpandedId(expandedId === id ? null : id);
+    };
+
+    const handleUnsuspend = async (account) => {
+        if (!confirm(`Are you sure you want to unsuspend @${account.username}?`)) {
+            return;
+        }
+
+        setUnsuspendingId(account.id);
+        try {
+            await adminPostsAPI.unsuspendAccount(account.id);
+            alert(`Account @${account.username} has been unsuspended.`);
+            if (onRefresh) {
+                onRefresh();
+            }
+        } catch (err) {
+            alert('Failed to unsuspend account: ' + (err.message || 'Unknown error'));
+        } finally {
+            setUnsuspendingId(null);
+        }
     };
 
     return (
@@ -65,7 +80,7 @@ export default function SuspendedAccountsList({ suspendedAccounts, onBack }) {
                             <div className="user-list-header-item">No</div>
                             <div className="user-list-header-item">Username</div>
                             <div className="user-list-header-item">Type</div>
-                            <div className="user-list-header-item">Suspended Date</div>
+                            <div className="user-list-header-item">Action</div>
                         </div>
 
                         <div className="user-list">
@@ -86,7 +101,18 @@ export default function SuspendedAccountsList({ suspendedAccounts, onBack }) {
                                                 )}
                                             </div>
                                             <div className="user-list-cell">{getAccountTypeLabel(account.account_type)}</div>
-                                            <div className="user-list-cell">{formatDate(account.suspended_date)}</div>
+                                            <div className="user-list-cell">
+                                                <button
+                                                    className="unsuspend-btn"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleUnsuspend(account);
+                                                    }}
+                                                    disabled={unsuspendingId === account.id}
+                                                >
+                                                    {unsuspendingId === account.id ? 'Unsuspending...' : 'Unsuspend'}
+                                                </button>
+                                            </div>
                                         </div>
                                         {expandedId === account.id && account.suspension_note && (
                                             <div className="suspension-note">

@@ -4,7 +4,8 @@ from .models import (
     User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
     Subfolder, SubfolderAccessPermission, SubfolderAccessRequest,
-    PrivateFolderAccess, PrivateFolderAccessRequest, Notification, PostFolder
+    PrivateFolderAccess, PrivateFolderAccessRequest, Notification, PostFolder,
+    ProfileAccess, ProfileAccessRequest
 )
 
 
@@ -74,6 +75,29 @@ class PrivateFolderAccessRequestSerializer(serializers.ModelSerializer):
         fields = ['id', 'owner', 'owner_username', 'requester', 'requester_username',
                   'status', 'message', 'created_at', 'updated_at']
         read_only_fields = ['id', 'owner', 'requester', 'created_at', 'updated_at']
+
+
+class ProfileAccessSerializer(serializers.ModelSerializer):
+    """Serializer for profile access permissions"""
+    profile_owner_username = serializers.CharField(source='profile_owner.username', read_only=True)
+    granted_to_username = serializers.CharField(source='granted_to.username', read_only=True)
+
+    class Meta:
+        model = ProfileAccess
+        fields = ['id', 'profile_owner', 'profile_owner_username', 'granted_to', 'granted_to_username', 'created_at']
+        read_only_fields = ['id', 'profile_owner', 'created_at']
+
+
+class ProfileAccessRequestSerializer(serializers.ModelSerializer):
+    """Serializer for profile access requests"""
+    profile_owner_username = serializers.CharField(source='profile_owner.username', read_only=True)
+    requester_username = serializers.CharField(source='requester.username', read_only=True)
+
+    class Meta:
+        model = ProfileAccessRequest
+        fields = ['id', 'profile_owner', 'profile_owner_username', 'requester', 'requester_username',
+                  'status', 'message', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'profile_owner', 'requester', 'created_at', 'updated_at']
 
 
 class PostFolderSerializer(serializers.ModelSerializer):
@@ -398,12 +422,25 @@ class MessageSerializer(serializers.ModelSerializer):
     """Serializer for messages"""
     sender_username = serializers.CharField(source='sender.username', read_only=True)
     sender_id = serializers.IntegerField(source='sender.id', read_only=True)
+    reply_to_data = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
         fields = ['id', 'conversation', 'sender', 'sender_id', 'sender_username', 'content',
-                  'attachment_type', 'attachment_url', 'created_at', 'read_at']
+                  'attachment_type', 'attachment_url', 'reply_to', 'reply_to_data', 'created_at', 'read_at']
         read_only_fields = ['id', 'sender', 'created_at', 'read_at']
+
+    def get_reply_to_data(self, obj):
+        """Get reply-to message data if exists"""
+        if obj.reply_to:
+            return {
+                'id': obj.reply_to.id,
+                'sender_id': obj.reply_to.sender.id,
+                'sender_username': obj.reply_to.sender.username,
+                'content': obj.reply_to.content[:100] if obj.reply_to.content else '',
+                'attachment_type': obj.reply_to.attachment_type,
+            }
+        return None
 
 
 class ConversationSerializer(serializers.ModelSerializer):
@@ -477,11 +514,12 @@ class GroupMemberSerializer(serializers.ModelSerializer):
 class GroupMessageSerializer(serializers.ModelSerializer):
     """Serializer for group messages"""
     sender_data = serializers.SerializerMethodField()
+    reply_to_data = serializers.SerializerMethodField()
 
     class Meta:
         model = GroupMessage
         fields = ['id', 'group', 'sender', 'sender_data', 'content',
-                  'attachment_type', 'attachment_url', 'created_at']
+                  'attachment_type', 'attachment_url', 'reply_to', 'reply_to_data', 'created_at']
         read_only_fields = ['id', 'sender', 'created_at']
 
     def get_sender_data(self, obj):
@@ -489,6 +527,18 @@ class GroupMessageSerializer(serializers.ModelSerializer):
             'id': obj.sender.id,
             'username': obj.sender.username,
         }
+
+    def get_reply_to_data(self, obj):
+        """Get reply-to message data if exists"""
+        if obj.reply_to:
+            return {
+                'id': obj.reply_to.id,
+                'sender_id': obj.reply_to.sender.id,
+                'sender_username': obj.reply_to.sender.username,
+                'content': obj.reply_to.content[:100] if obj.reply_to.content else '',
+                'attachment_type': obj.reply_to.attachment_type,
+            }
+        return None
 
 
 class GroupConversationSerializer(serializers.ModelSerializer):
@@ -645,13 +695,17 @@ class PostReportSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'reporter', 'created_at', 'updated_at']
 
     def get_video_title(self, obj):
-        return obj.video.title if obj.video else None
+        if obj.video:
+            return obj.video.description[:50] if obj.video.description else f"Video #{obj.video.id}"
+        return None
 
     def get_video_owner_username(self, obj):
         return obj.video.user.username if obj.video else None
 
     def get_photo_post_title(self, obj):
-        return obj.photo_post.title if obj.photo_post else None
+        if obj.photo_post:
+            return obj.photo_post.description[:50] if obj.photo_post.description else f"Photo #{obj.photo_post.id}"
+        return None
 
     def get_photo_post_owner_username(self, obj):
         return obj.photo_post.user.username if obj.photo_post else None
@@ -665,9 +719,9 @@ class PostReportSerializer(serializers.ModelSerializer):
 
     def get_post_title(self, obj):
         if obj.video:
-            return obj.video.title or f"Video #{obj.video.id}"
+            return obj.video.description[:50] if obj.video.description else f"Video #{obj.video.id}"
         elif obj.photo_post:
-            return obj.photo_post.title or f"Photo Post #{obj.photo_post.id}"
+            return obj.photo_post.description[:50] if obj.photo_post.description else f"Photo #{obj.photo_post.id}"
         return None
 
     def get_post_owner_username(self, obj):

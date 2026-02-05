@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { messageReportsAPI } from '../../services/api';
-import { X } from 'lucide-react';
+import { X, Reply, Flag } from 'lucide-react';
 import '../../styles/Messages.css';
 
 const REPORT_REASONS = [
@@ -12,9 +12,10 @@ const REPORT_REASONS = [
 
 const LONG_PRESS_DURATION = 500;
 
-export default function MessageList({ messages, currentUser }) {
+export default function MessageList({ messages, currentUser, onReply, messageRefs }) {
     const [expandedMedia, setExpandedMedia] = useState(null);
-    const [reportModal, setReportModal] = useState(null); 
+    const [optionsModal, setOptionsModal] = useState(null); // New: options modal (Reply/Report)
+    const [reportModal, setReportModal] = useState(null);
     const [selectedReason, setSelectedReason] = useState('');
     const [reportNote, setReportNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -32,18 +33,14 @@ export default function MessageList({ messages, currentUser }) {
     };
 
     const handleLongPressStart = (message) => {
-        // Can't report your own messages
-        if (message.sender_id === currentUser.id) return;
-
         longPressTriggered.current = false;
         longPressTimer.current = setTimeout(() => {
             longPressTriggered.current = true;
-            setReportModal({
-                messageId: message.id,
-                senderUsername: message.sender_username,
+            // Show options modal instead of report modal directly
+            setOptionsModal({
+                message: message,
+                canReport: message.sender_id !== currentUser.id, // Can't report your own messages
             });
-            setSelectedReason('');
-            setReportNote('');
         }, LONG_PRESS_DURATION);
     };
 
@@ -54,9 +51,25 @@ export default function MessageList({ messages, currentUser }) {
         }
     };
 
-    const handleContextMenu = (e, message) => {
-        if (message.sender_id !== currentUser.id) {
-            e.preventDefault();
+    const handleContextMenu = (e) => {
+        e.preventDefault();
+    };
+
+    const handleOptionSelect = (option) => {
+        const message = optionsModal?.message;
+        setOptionsModal(null);
+
+        if (option === 'reply' && message) {
+            if (onReply) {
+                onReply(message);
+            }
+        } else if (option === 'report' && message) {
+            setReportModal({
+                messageId: message.id,
+                senderUsername: message.sender_username,
+            });
+            setSelectedReason('');
+            setReportNote('');
         }
     };
 
@@ -79,6 +92,20 @@ export default function MessageList({ messages, currentUser }) {
         }
     };
 
+    const scrollToMessage = (messageId) => {
+        if (messageRefs?.current?.[messageId]) {
+            messageRefs.current[messageId].scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+            // Flash the message briefly
+            messageRefs.current[messageId].classList.add('message-highlight');
+            setTimeout(() => {
+                messageRefs.current[messageId]?.classList.remove('message-highlight');
+            }, 1500);
+        }
+    };
+
     if (messages.length === 0) {
         return (
             <div className="messages-empty">
@@ -93,10 +120,16 @@ export default function MessageList({ messages, currentUser }) {
                 {messages.map((message) => {
                     const isOwnMessage = message.sender_id === currentUser.id;
                     const hasAttachment = message.attachment_type && message.attachment_type !== 'none';
+                    const replyData = message.reply_to_data;
 
                     return (
                         <div
                             key={message.id}
+                            ref={(el) => {
+                                if (messageRefs?.current) {
+                                    messageRefs.current[message.id] = el;
+                                }
+                            }}
                             className={`message-item ${isOwnMessage ? 'own-message' : 'other-message'}`}
                             onTouchStart={() => handleLongPressStart(message)}
                             onTouchEnd={handleLongPressEnd}
@@ -104,9 +137,29 @@ export default function MessageList({ messages, currentUser }) {
                             onMouseDown={() => handleLongPressStart(message)}
                             onMouseUp={handleLongPressEnd}
                             onMouseLeave={handleLongPressEnd}
-                            onContextMenu={(e) => handleContextMenu(e, message)}
+                            onContextMenu={handleContextMenu}
                         >
                             <div className="message-content">
+                                {/* Reply Preview */}
+                                {replyData && (
+                                    <div
+                                        className="message-reply-preview"
+                                        onClick={() => scrollToMessage(replyData.id)}
+                                    >
+                                        <div className="reply-preview-bar"></div>
+                                        <div className="reply-preview-content">
+                                            <span className="reply-preview-sender">
+                                                {replyData.sender_id === currentUser.id ? 'You' : `@${replyData.sender_username}`}
+                                            </span>
+                                            <span className="reply-preview-text">
+                                                {replyData.attachment_type && replyData.attachment_type !== 'none'
+                                                    ? `[${replyData.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                                    : ''}
+                                                {replyData.content ? ` ${replyData.content}` : ''}
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
                                 {/* Attachment */}
                                 {hasAttachment && message.attachment_url && (
                                     <div
@@ -160,6 +213,36 @@ export default function MessageList({ messages, currentUser }) {
                         ) : (
                             <video src={expandedMedia.url} controls autoPlay />
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* Options Modal (Reply/Report) */}
+            {optionsModal && (
+                <div className="message-options-overlay" onClick={() => setOptionsModal(null)}>
+                    <div className="message-options-modal" onClick={(e) => e.stopPropagation()}>
+                        <button
+                            className="message-option-btn"
+                            onClick={() => handleOptionSelect('reply')}
+                        >
+                            <Reply size={20} />
+                            <span>Reply</span>
+                        </button>
+                        {optionsModal.canReport && (
+                            <button
+                                className="message-option-btn message-option-report"
+                                onClick={() => handleOptionSelect('report')}
+                            >
+                                <Flag size={20} />
+                                <span>Report</span>
+                            </button>
+                        )}
+                        <button
+                            className="message-option-btn message-option-cancel"
+                            onClick={() => setOptionsModal(null)}
+                        >
+                            Cancel
+                        </button>
                     </div>
                 </div>
             )}
