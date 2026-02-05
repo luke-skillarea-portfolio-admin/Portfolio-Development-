@@ -407,7 +407,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                                 onClick={() => handleFolderClick(folder, true)}
                                                                 onMouseDown={() => handleFolderLongPressStart(folder, true)}
                                                                 onMouseUp={handleFolderLongPressEnd}
-                                                                onMouseLeave={handleFolderLongPressEnd}
                                                                 onTouchStart={() => handleFolderLongPressStart(folder, true)}
                                                                 onTouchEnd={handleFolderLongPressEnd}
                                                                 style={{
@@ -428,6 +427,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                                 }}
                                                                 onMouseLeave={(e) => {
                                                                     e.target.style.backgroundColor = 'rgba(116, 116, 116, 0.05)';
+                                                                    handleFolderLongPressEnd();
                                                                 }}
                                                             >
                                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -448,7 +448,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                                     onClick={() => handleFolderClick(subfolder, true)}
                                                                     onMouseDown={() => handleFolderLongPressStart(subfolder, true)}
                                                                     onMouseUp={handleFolderLongPressEnd}
-                                                                    onMouseLeave={handleFolderLongPressEnd}
                                                                     onTouchStart={() => handleFolderLongPressStart(subfolder, true)}
                                                                     onTouchEnd={handleFolderLongPressEnd}
                                                                     style={{
@@ -470,6 +469,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                                                                     }}
                                                                     onMouseLeave={(e) => {
                                                                         e.target.style.backgroundColor = 'rgba(116, 116, 116, 0.02)';
+                                                                        handleFolderLongPressEnd();
                                                                     }}
                                                                 >
                                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
