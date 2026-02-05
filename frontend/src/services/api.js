@@ -179,6 +179,84 @@ export const usersAPI = {
   getUserProfile: async (username) => {
     return apiRequest(`/auth/profile/${username}/`);
   },
+
+  getUserSubfolders: async (username) => {
+    // For now, we'll extract from profile, but this should ideally be a separate endpoint
+    const profile = await apiRequest(`/auth/profile/${username}/`);
+    
+    // Get all posts to find subfolders that have content
+    const allVideos = profile.profile?.videos || [];
+    const allPhotos = profile.profile?.photo_posts || [];
+    const publicVideos = allVideos.filter(v => v.privacy === 'public');
+    const publicPhotos = allPhotos.filter(p => p.privacy === 'public');
+    
+    // Extract all unique subfolders from posts (this will miss empty ones)
+    const subfolderMap = new Map();
+    
+    // Process videos
+    publicVideos.forEach(video => {
+      if (video.subfolder && video.subfolder_name) {
+        if (!subfolderMap.has(video.subfolder)) {
+          subfolderMap.set(video.subfolder, {
+            id: video.subfolder,
+            name: video.subfolder_name,
+            privacy_type: 'public',
+            video_count: 0,
+            photo_post_count: 0
+          });
+        }
+        subfolderMap.get(video.subfolder).video_count++;
+      }
+    });
+    
+    // Process photos
+    publicPhotos.forEach(photo => {
+      if (photo.subfolder && photo.subfolder_name) {
+        if (!subfolderMap.has(photo.subfolder)) {
+          subfolderMap.set(photo.subfolder, {
+            id: photo.subfolder,
+            name: photo.subfolder_name,
+            privacy_type: 'public',
+            video_count: 0,
+            photo_post_count: 0
+          });
+        }
+        subfolderMap.get(photo.subfolder).photo_post_count++;
+      }
+    });
+    
+    return Array.from(subfolderMap.values());
+  },
+
+  getUserContent: async (username) => {
+    const profile = await apiRequest(`/auth/profile/${username}/`);
+    
+    // Get all posts
+    const allVideos = profile.profile?.videos || [];
+    const allPhotos = profile.profile?.photo_posts || [];
+    
+    // Filter for public content
+    const publicVideos = allVideos.filter(v => v.privacy === 'public');
+    const publicPhotos = allPhotos.filter(p => p.privacy === 'public');
+    
+    // Use the public_subfolders data from backend
+    const subfolders = profile.profile?.public_subfolders || [];
+    
+    // For the "Default" folder, we want videos/photos that are NOT in subfolders
+    const defaultVideos = publicVideos.filter(v => !v.subfolder);
+    const defaultPhotos = publicPhotos.filter(p => !p.subfolder);
+    
+    return {
+      profile: profile.profile,
+      content: {
+        public: {
+          videos: defaultVideos,
+          photo_posts: defaultPhotos,
+          subfolders: subfolders
+        }
+      }
+    };
+  },
 };
 
 // Privacy Settings API functions
@@ -214,13 +292,14 @@ export const messagesAPI = {
     return apiRequest(`/auth/messages/conversations/${conversationId}/messages/`);
   },
 
-  sendMessage: async (conversationId, content, attachmentType = 'none', attachmentUrl = null) => {
+  sendMessage: async (conversationId, content, attachmentType = 'none', attachmentUrl = null, replyTo = null) => {
     return apiRequest(`/auth/messages/conversations/${conversationId}/send/`, {
       method: 'POST',
       body: JSON.stringify({
         content: content,
         attachment_type: attachmentType,
         attachment_url: attachmentUrl,
+        reply_to: replyTo,
       }),
     });
   },
@@ -441,6 +520,47 @@ export const privateFolderAPI = {
   },
 };
 
+// Profile Access API (for private profiles)
+export const profileAccessAPI = {
+  // Request access to view a private profile
+  requestAccess: async (username, message = '') => {
+    return apiRequest('/auth/profile-access/request/', {
+      method: 'POST',
+      body: JSON.stringify({ username, message }),
+    });
+  },
+
+  // Get pending access requests for your profile
+  getAccessRequests: async () => {
+    return apiRequest('/auth/profile-access/requests/');
+  },
+
+  // Approve or deny an access request
+  respondToRequest: async (requestId, action) => {
+    return apiRequest(`/auth/profile-access/requests/${requestId}/respond/`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+  },
+
+  // Get list of users who have access to your profile
+  getAccessList: async () => {
+    return apiRequest('/auth/profile-access/list/');
+  },
+
+  // Revoke a user's access to your profile
+  revokeAccess: async (userId) => {
+    return apiRequest(`/auth/profile-access/revoke/${userId}/`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Check if current user has access to view a profile
+  checkAccess: async (username) => {
+    return apiRequest(`/auth/profile-access/check/${username}/`);
+  },
+};
+
 // Photos API functions
 export const photosAPI = {
   // Upload multiple images (up to 5)
@@ -632,13 +752,14 @@ export const groupsAPI = {
   },
 
   // Send message to group (with optional attachment)
-  sendGroupMessage: async (groupId, content, attachmentType = 'none', attachmentUrl = null) => {
+  sendGroupMessage: async (groupId, content, attachmentType = 'none', attachmentUrl = null, replyTo = null) => {
     return apiRequest(`/auth/groups/${groupId}/send/`, {
       method: 'POST',
       body: JSON.stringify({
         content,
         attachment_type: attachmentType,
         attachment_url: attachmentUrl,
+        reply_to: replyTo,
       }),
     });
   },
@@ -721,6 +842,11 @@ export const adminAnalyticsAPI = {
     return apiRequest(`/auth/admin/analytics/suspended/${query}`);
   },
 
+  getSuspendedPosts: async (type = null) => {
+    const query = type ? `?type=${type}` : '';
+    return apiRequest(`/auth/admin/analytics/suspended-posts/${query}`);
+  },
+
   getNotifications: async () => {
     return apiRequest('/auth/admin/analytics/notifications/');
   },
@@ -788,6 +914,36 @@ export const adminPostsAPI = {
       }),
     });
   },
+
+  changePassword: async (currentPassword, newPassword, confirmPassword) => {
+    return apiRequest('/auth/admin/change-password/', {
+      method: 'POST',
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      }),
+    });
+  },
+
+  suspendAccount: async (userId, reason) => {
+    return apiRequest('/auth/admin/accounts/suspend/', {
+      method: 'POST',
+      body: JSON.stringify({
+        user_id: userId,
+        reason,
+      }),
+    });
+  },
+
+  unsuspendAccount: async (userId) => {
+    return apiRequest('/auth/admin/accounts/unsuspend/', {
+      method: 'POST',
+      body: JSON.stringify({
+        user_id: userId,
+      }),
+    });
+  },
 };
 
 // Settings API for invite codes and other settings
@@ -849,5 +1005,23 @@ export const foldersAPI = {
       throw new Error(msg);
     }
     return true;
+  },
+};
+
+// Search API functions
+export const searchAPI = {
+  searchAccounts: async (query, limit = 20) => {
+    const params = new URLSearchParams();
+    params.append('q', query);
+    params.append('limit', limit.toString());
+    return apiRequest(`/auth/search/accounts/?${params.toString()}`);
+  },
+
+  searchPosts: async (query, type = 'all', limit = 20) => {
+    const params = new URLSearchParams();
+    params.append('q', query);
+    params.append('type', type);
+    params.append('limit', limit.toString());
+    return apiRequest(`/auth/search/posts/?${params.toString()}`);
   },
 };

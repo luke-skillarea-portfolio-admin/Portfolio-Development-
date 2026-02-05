@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { groupsAPI, messagesAPI, messageReportsAPI } from '../../services/api';
-import { ArrowLeft, Send, Settings, Users, Link, UserPlus, LogOut, Image, X, Loader } from 'lucide-react';
+import { ArrowLeft, Send, Settings, Users, Link, UserPlus, LogOut, Image, X, Loader, Reply, Flag } from 'lucide-react';
 import '../../styles/Messages.css';
 
 const REPORT_REASONS = [
@@ -11,6 +11,8 @@ const REPORT_REASONS = [
 ];
 
 const LONG_PRESS_DURATION = 500;
+const MAX_ATTACHMENT_SIZE_MB = 300;
+const MAX_ATTACHMENT_SIZE_BYTES = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024; // 300MB
 
 export default function GroupChatView({ group, currentUser, onBack, onManageGroup }) {
     const [messages, setMessages] = useState([]);
@@ -22,11 +24,14 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     const [attachment, setAttachment] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [expandedMedia, setExpandedMedia] = useState(null);
+    const [optionsModal, setOptionsModal] = useState(null); // New: options modal (Reply/Report)
     const [reportModal, setReportModal] = useState({ show: false, message: null });
     const [selectedReason, setSelectedReason] = useState('');
     const [reportNote, setReportNote] = useState('');
     const [submittingReport, setSubmittingReport] = useState(false);
+    const [replyingTo, setReplyingTo] = useState(null);
     const messagesEndRef = useRef(null);
+    const messageRefs = useRef({});
     const inputRef = useRef(null);
     const fileInputRef = useRef(null);
     const longPressTimer = useRef(null);
@@ -35,6 +40,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     const isAdmin = group.my_role === 'admin';
 
     useEffect(() => {
+        messageRefs.current = {};
         loadMessages();
         const interval = setInterval(loadMessages, 5000); // Poll every 5 seconds
         return () => clearInterval(interval);
@@ -59,6 +65,20 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
 
+    const scrollToMessage = (messageId) => {
+        if (messageRefs.current[messageId]) {
+            messageRefs.current[messageId].scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+            // Flash the message briefly
+            messageRefs.current[messageId].classList.add('message-highlight');
+            setTimeout(() => {
+                messageRefs.current[messageId]?.classList.remove('message-highlight');
+            }, 1500);
+        }
+    };
+
     const handleSend = async (e) => {
         e.preventDefault();
         const hasContent = newMessage.trim().length > 0;
@@ -72,10 +92,12 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                 group.id,
                 newMessage.trim(),
                 attachment?.type || 'none',
-                attachment?.url || null
+                attachment?.url || null,
+                replyingTo?.id || null
             );
             setNewMessage('');
             setAttachment(null);
+            setReplyingTo(null);
             await loadMessages();
             inputRef.current?.focus();
         } catch (err) {
@@ -94,6 +116,16 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
 
         if (!isImage && !isVideo) {
             alert('Only images and videos are allowed');
+            return;
+        }
+
+        // Check file size (300MB max)
+        if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+            const fileSizeMB = (file.size / (1024 * 1024)).toFixed(1);
+            alert(`File too large. Maximum size is ${MAX_ATTACHMENT_SIZE_MB}MB. Your file is ${fileSizeMB}MB.`);
+            if (fileInputRef.current) {
+                fileInputRef.current.value = '';
+            }
             return;
         }
 
@@ -159,14 +191,14 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     };
 
     const handleLongPressStart = (msg) => {
-        if (msg.sender === currentUser.id) return;
-
         longPressTriggered.current = false;
         longPressTimer.current = setTimeout(() => {
             longPressTriggered.current = true;
-            setReportModal({ show: true, message: msg });
-            setSelectedReason('');
-            setReportNote('');
+            // Show options modal instead of report modal directly
+            setOptionsModal({
+                message: msg,
+                canReport: msg.sender !== currentUser.id,
+            });
         }, LONG_PRESS_DURATION);
     };
 
@@ -177,9 +209,21 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
         }
     };
 
-    const handleContextMenu = (e, msg) => {
-        if (msg.sender !== currentUser.id) {
-            e.preventDefault();
+    const handleContextMenu = (e) => {
+        e.preventDefault();
+    };
+
+    const handleOptionSelect = (option) => {
+        const message = optionsModal?.message;
+        setOptionsModal(null);
+
+        if (option === 'reply' && message) {
+            setReplyingTo(message);
+            inputRef.current?.focus();
+        } else if (option === 'report' && message) {
+            setReportModal({ show: true, message });
+            setSelectedReason('');
+            setReportNote('');
         }
     };
 
@@ -243,7 +287,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                         <span className="conversation-header-status">{group.member_count} members</span>
                     </div>
                 </div>
-                <button 
+                <button
                     className="conversation-options-btn"
                     onClick={() => setShowOptions(!showOptions)}
                 >
@@ -293,10 +337,12 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                 const showName = !isOwnMessage &&
                                     (index === 0 || dateMessages[index - 1]?.sender !== msg.sender);
                                 const hasAttachment = msg.attachment_type && msg.attachment_type !== 'none';
+                                const replyData = msg.reply_to_data;
 
                                 return (
                                     <div
                                         key={msg.id}
+                                        ref={(el) => { messageRefs.current[msg.id] = el; }}
                                         className={`message ${isOwnMessage ? 'message-sent' : 'message-received'} ${!isOwnMessage ? 'message-with-avatar' : ''}`}
                                         onTouchStart={() => handleLongPressStart(msg)}
                                         onTouchEnd={handleLongPressEnd}
@@ -304,7 +350,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                         onMouseDown={() => handleLongPressStart(msg)}
                                         onMouseUp={handleLongPressEnd}
                                         onMouseLeave={handleLongPressEnd}
-                                        onContextMenu={(e) => handleContextMenu(e, msg)}
+                                        onContextMenu={handleContextMenu}
                                     >
                                         {!isOwnMessage && (
                                             <div className={`message-avatar-container ${!showAvatar ? 'avatar-placeholder' : ''}`}>
@@ -320,6 +366,26 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                                 <span className="message-sender-name">{msg.sender_data?.username}</span>
                                             )}
                                             <div className="message-bubble">
+                                                {/* Reply Preview */}
+                                                {replyData && (
+                                                    <div
+                                                        className="message-reply-preview"
+                                                        onClick={() => scrollToMessage(replyData.id)}
+                                                    >
+                                                        <div className="reply-preview-bar"></div>
+                                                        <div className="reply-preview-content">
+                                                            <span className="reply-preview-sender">
+                                                                {replyData.sender_id === currentUser.id ? 'You' : `@${replyData.sender_username}`}
+                                                            </span>
+                                                            <span className="reply-preview-text">
+                                                                {replyData.attachment_type && replyData.attachment_type !== 'none'
+                                                                    ? `[${replyData.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                                                    : ''}
+                                                                {replyData.content ? ` ${replyData.content}` : ''}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                )}
                                                 {hasAttachment && msg.attachment_url && (
                                                     <div
                                                         className="message-attachment"
@@ -362,6 +428,29 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
             </div>
 
             <form className="message-input-form" onSubmit={handleSend}>
+                {/* Reply Preview */}
+                {replyingTo && (
+                    <div className="reply-input-preview">
+                        <div className="reply-input-bar"></div>
+                        <div className="reply-input-content">
+                            <span className="reply-input-label">Replying to @{replyingTo.sender_data?.username}</span>
+                            <span className="reply-input-text">
+                                {replyingTo.attachment_type && replyingTo.attachment_type !== 'none'
+                                    ? `[${replyingTo.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                    : ''}
+                                {replyingTo.content ? ` ${replyingTo.content.substring(0, 50)}${replyingTo.content.length > 50 ? '...' : ''}` : ''}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            className="reply-input-cancel"
+                            onClick={() => setReplyingTo(null)}
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+                )}
+
                 {/* Attachment Preview */}
                 {attachment && (
                     <div className="attachment-preview">
@@ -445,6 +534,36 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                         ) : (
                             <video src={expandedMedia.url} controls autoPlay />
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* Options Modal (Reply/Report) */}
+            {optionsModal && (
+                <div className="message-options-overlay" onClick={() => setOptionsModal(null)}>
+                    <div className="message-options-modal" onClick={(e) => e.stopPropagation()}>
+                        <button
+                            className="message-option-btn"
+                            onClick={() => handleOptionSelect('reply')}
+                        >
+                            <Reply size={20} />
+                            <span>Reply</span>
+                        </button>
+                        {optionsModal.canReport && (
+                            <button
+                                className="message-option-btn message-option-report"
+                                onClick={() => handleOptionSelect('report')}
+                            >
+                                <Flag size={20} />
+                                <span>Report</span>
+                            </button>
+                        )}
+                        <button
+                            className="message-option-btn message-option-cancel"
+                            onClick={() => setOptionsModal(null)}
+                        >
+                            Cancel
+                        </button>
                     </div>
                 </div>
             )}

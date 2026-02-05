@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { videosAPI, foldersAPI } from '../../services/api';
+import { videosAPI, contentAPI } from '../../services/api';
 import { photosAPI } from '../../services/api';
 
 const VideoUpload = ({ onUpload }) => {
@@ -16,11 +16,13 @@ const VideoUpload = ({ onUpload }) => {
   useEffect(() => {
     const loadFolders = async () => {
       try {
-        const data = await foldersAPI.getFolders();
-        setFolders(data);
-        
-        // Auto-select default folder based on content type
-        // Will be updated when user selects video vs images
+        const data = await contentAPI.getMyContent();
+        // Extract all subfolders from public and private sections
+        const allSubfolders = [
+          ...(data.public?.subfolders || []),
+          ...(data.private?.subfolders || [])
+        ];
+        setFolders(allSubfolders);
       } catch (e) {
         console.error('Failed to load folders:', e);
         setError('Failed to load folders');
@@ -29,26 +31,15 @@ const VideoUpload = ({ onUpload }) => {
     loadFolders();
   }, []);
 
-  // Auto-select appropriate default folder when media type changes
+  // Auto-select Default folder by default
   useEffect(() => {
     if (folders.length === 0) return;
     
-    let targetFolderName = '';
-    if (video) {
-      targetFolderName = 'Videos';
-    } else if (images.length > 0) {
-      targetFolderName = 'Images';
+    // Set Default folder as default selection if no folder is selected
+    if (!selectedFolderId) {
+      setSelectedFolderId('default');
     }
-    
-    if (targetFolderName) {
-      const defaultFolder = folders.find(f => 
-        f.name === targetFolderName && f.is_default && f.is_subfolder
-      );
-      if (defaultFolder && !selectedFolderId) {
-        setSelectedFolderId(defaultFolder.id.toString());
-      }
-    }
-  }, [video, images, folders, selectedFolderId]);
+  }, [folders, selectedFolderId]);
 
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files || []);
@@ -86,7 +77,7 @@ const VideoUpload = ({ onUpload }) => {
     setError('');
     try {
           let data;
-          const folderId = selectedFolderId || null;
+          const folderId = selectedFolderId === 'default' ? null : selectedFolderId;
           if (video) {
             data = await videosAPI.uploadVideo(video, folderId, description);
           } else {
@@ -94,7 +85,7 @@ const VideoUpload = ({ onUpload }) => {
           }
       setVideo(null);
           setImages([]);
-      setSelectedFolderId('');
+      setSelectedFolderId('default');
       setDescription('');
       if (onUpload) onUpload(data);
     } catch (e) {
@@ -103,8 +94,8 @@ const VideoUpload = ({ onUpload }) => {
     setLoading(false);
   };
 
-  // Filter folders to only show subfolders (depth = 2)
-  const subfolders = folders.filter(f => f.is_subfolder);
+  // Show all folders (they're all subfolders from the contentAPI)
+  const availableFolders = folders;
 
   return (
     <form onSubmit={handleSubmit} className="uploadCard">
@@ -142,10 +133,10 @@ const VideoUpload = ({ onUpload }) => {
         onChange={(e) => setSelectedFolderId(e.target.value)}
         disabled={loading}
       >
-        <option value="">Select folder...</option>
-        {subfolders.map(folder => (
+        <option value="default">Default</option>
+        {availableFolders.map(folder => (
           <option key={folder.id} value={folder.id}>
-            {folder.full_path}
+            {folder.name}
           </option>
         ))}
       </select>

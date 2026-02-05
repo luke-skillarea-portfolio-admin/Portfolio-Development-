@@ -240,6 +240,18 @@
     color: rgba(255, 255, 255, 0.8);
 }
 
+.feedFolderClickable {
+    cursor: pointer;
+    pointer-events: auto;
+    padding: 2px 0;
+    transition: opacity 0.2s ease;
+}
+
+.feedFolderClickable:hover {
+    opacity: 1;
+    text-decoration: underline;
+}
+
 /* Upload (Post) */
 .uploadCard {
     background: rgba(255, 255, 255, 0.08);

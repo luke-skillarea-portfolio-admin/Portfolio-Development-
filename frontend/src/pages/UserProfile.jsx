@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
-import { usersAPI, talentFavoritesAPI } from "../services/api";
+import { usersAPI, talentFavoritesAPI, profileAccessAPI } from "../services/api";
 import "../styles/UserProfile.css";
 
-export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser }) {
+export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser, initialSubfolder }) {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -13,6 +13,16 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
     const [favoriteLoading, setFavoriteLoading] = useState(false);
     const [selectedPost, setSelectedPost] = useState(null);
     const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
+
+    // Private profile access state
+    const [accessRequestLoading, setAccessRequestLoading] = useState(false);
+    const [accessStatus, setAccessStatus] = useState(null); // 'pending', 'denied', null
+
+    // Folder functionality
+    const [viewMode, setViewMode] = useState('posts'); // 'posts' or 'folders'
+    const [contentData, setContentData] = useState({ public: {}, private: {} });
+    const [selectedFolder, setSelectedFolder] = useState(null);
+    const [selectedFolderContent, setSelectedFolderContent] = useState({ videos: [], photos: [] });
 
     useEffect(() => {
         const fetchProfile = async () => {
@@ -26,6 +36,11 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                 setError(null);
                 const data = await usersAPI.getUserProfile(username);
                 setProfile(data.profile);
+
+                // Check if this is a private profile and set access status
+                if (data.profile?.is_private && data.profile?.access_status) {
+                    setAccessStatus(data.profile.access_status);
+                }
 
                 // Check if this talent is favorited
                 if (data.profile?.id && currentUser && data.profile.id !== currentUser.id) {
@@ -46,6 +61,27 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
         fetchProfile();
     }, [username, currentUser]);
 
+    // Handle initial subfolder selection from feed
+    useEffect(() => {
+        if (initialSubfolder?.fromFeed && profile) {
+            // Auto-switch to folder view when coming from a feed folder click
+            setViewMode('folders');
+            
+            // Wait for contentData to load, then handle the folder click
+            if (contentData.public?.subfolders) {
+                if (initialSubfolder.type === 'subfolder') {
+                    const subfolder = contentData.public.subfolders.find(f => f.id === initialSubfolder.id);
+                    if (subfolder) {
+                        handleFolderClick(subfolder, true);
+                    }
+                } else {
+                    // For regular folders, we might need to handle them differently
+                    // For now, just switch to folder view which shows all folders
+                }
+            }
+        }
+    }, [initialSubfolder, profile, contentData.public?.subfolders]);
+
     const handleToggleFavorite = async () => {
         if (!profile?.id || favoriteLoading) return;
 
@@ -57,6 +93,21 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
             console.error('Failed to toggle favorite:', err.message);
         } finally {
             setFavoriteLoading(false);
+        }
+    };
+
+    const handleRequestAccess = async () => {
+        if (!profile?.username || accessRequestLoading) return;
+
+        setAccessRequestLoading(true);
+        try {
+            await profileAccessAPI.requestAccess(profile.username);
+            setAccessStatus('pending');
+        } catch (err) {
+            console.error('Failed to request access:', err.message);
+            alert(err.message || 'Failed to send access request');
+        } finally {
+            setAccessRequestLoading(false);
         }
     };
 
@@ -90,6 +141,58 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
             setCurrentPhotoIndex(prev => prev - 1);
         }
     };
+
+    const toggleViewMode = () => {
+        setViewMode(viewMode === 'posts' ? 'folders' : 'posts');
+    };
+
+    // Load content from API
+    const loadContent = async () => {
+        if (!username) return;
+        try {
+            const data = await usersAPI.getUserContent(username);
+            setContentData(data.content || { public: {} });
+        } catch (error) {
+            console.error('Failed to load content:', error);
+        }
+    };
+
+    // Handle folder click
+    const handleFolderClick = async (folder, isSubfolder = false) => {
+        try {
+            if (isSubfolder) {
+                // For subfolders, filter posts by subfolder ID
+                const allPublicVideos = profile?.videos?.filter(v => v.privacy === 'public') || [];
+                const allPublicPhotos = profile?.photo_posts?.filter(p => p.privacy === 'public') || [];
+                
+                const folderVideos = allPublicVideos.filter(v => v.subfolder === folder.id);
+                const folderPhotos = allPublicPhotos.filter(p => p.subfolder === folder.id);
+                
+                setSelectedFolderContent({
+                    videos: folderVideos,
+                    photos: folderPhotos
+                });
+            } else {
+                // Default folder - combine all public content that's NOT in subfolders
+                const publicSection = contentData.public || {};
+                const folderContent = {
+                    videos: publicSection.videos || [],
+                    photos: publicSection.photo_posts || []
+                };
+                setSelectedFolderContent(folderContent);
+            }
+            setSelectedFolder(folder);
+        } catch (error) {
+            console.error('Failed to load folder content:', error);
+        }
+    };
+
+    // Load content when view mode changes to folders
+    useEffect(() => {
+        if (viewMode === 'folders' && username) {
+            loadContent();
+        }
+    }, [viewMode, username]);
 
     const allPosts = [
         ...(profile?.videos || []).map(v => ({ ...v, type: 'video' })),
@@ -130,6 +233,66 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                     <div className="profile-not-found">
                         <p>{error || 'User not found'}</p>
                     </div>
+                    <BottomNav onNavigate={onNavigate} />
+                </div>
+            </div>
+        );
+    }
+
+    // Private profile view - user doesn't have access
+    if (profile.is_private && !profile.has_access) {
+        return (
+            <div className="appShell">
+                <div className="user-profile-page">
+                    <div className="profile-top-bar">
+                        <button className="back-button" onClick={onBack}>
+                            <FiArrowLeft size={20} />
+                        </button>
+                        <span className="profile-title">@{profile.username}</span>
+                        <div style={{ width: 40 }} />
+                    </div>
+
+                    <div className="profile-content">
+                        <div className="private-profile-view">
+                            <div className="private-profile-icon">
+                                <FiLock size={48} />
+                            </div>
+                            <h2 className="private-profile-title">This Account is Private</h2>
+                            <p className="private-profile-message">
+                                Request access to see their posts and content.
+                            </p>
+
+                            {accessStatus === 'pending' ? (
+                                <div className="access-status pending">
+                                    <FiClock size={20} />
+                                    <span>Access Request Pending</span>
+                                </div>
+                            ) : accessStatus === 'denied' ? (
+                                <div className="access-status denied">
+                                    <FiXCircle size={20} />
+                                    <span>Access Request Denied</span>
+                                    <button
+                                        className="request-access-btn retry"
+                                        onClick={handleRequestAccess}
+                                        disabled={accessRequestLoading}
+                                    >
+                                        {accessRequestLoading ? 'Sending...' : 'Request Again'}
+                                    </button>
+                                </div>
+                            ) : currentUser ? (
+                                <button
+                                    className="request-access-btn"
+                                    onClick={handleRequestAccess}
+                                    disabled={accessRequestLoading}
+                                >
+                                    {accessRequestLoading ? 'Sending...' : 'Request Access'}
+                                </button>
+                            ) : (
+                                <p className="login-prompt">Log in to request access</p>
+                            )}
+                        </div>
+                    </div>
+
                     <BottomNav onNavigate={onNavigate} />
                 </div>
             </div>
@@ -205,54 +368,290 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
 
                     {/* Content Grid */}
                     <div className="content-section">
-                        <div className="content-tabs">
-                            <button className="content-tab active">
+                        <div className="content-tabs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
+                            <div className="content-tab active">
                                 <FiGrid size={18} />
-                                <span>Posts</span>
+                                <span>{viewMode === 'posts' ? 'Posts' : 'Folders'}</span>
+                            </div>
+                            <button 
+                                className="toggle-view-btn" 
+                                onClick={toggleViewMode}
+                                style={{
+                                    background: 'rgba(74, 158, 255, 0.2)',
+                                    border: '1px solid rgba(74, 158, 255, 0.4)',
+                                    borderRadius: '12px',
+                                    padding: '4px',
+                                    cursor: 'pointer',
+                                    color: '#74a0ff',
+                                    transition: 'all 0.2s ease',
+                                    width: '50px',
+                                    height: '50px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                }}
+                                onMouseEnter={(e) => {
+                                    e.target.style.backgroundColor = 'rgba(74, 158, 255, 0.3)';
+                                    e.target.style.borderColor = 'rgba(74, 158, 255, 0.6)';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.target.style.backgroundColor = 'rgba(74, 158, 255, 0.2)';
+                                    e.target.style.borderColor = 'rgba(74, 158, 255, 0.4)';
+                                }}
+                            >
+                                <FiFolder size={16} />
                             </button>
                         </div>
 
-                        {allPosts.length > 0 ? (
-                            <div className="content-grid">
-                                {allPosts.map((post) => (
-                                    <button
-                                        key={`${post.type}-${post.id}`}
-                                        type="button"
-                                        className="content-item content-item--button"
-                                        onClick={() => openPost(post, post.type)}
-                                        aria-label="View post"
-                                    >
-                                        {post.type === 'video' ? (
-                                            <>
-                                                <video
-                                                    src={post.stream_url || post.video_url}
-                                                    muted
-                                                    loop
-                                                    className="content-thumbnail"
-                                                />
-                                                <div className="content-overlay">
-                                                    <FiPlay size={24} />
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <img
-                                                    src={post.images?.[0]?.image_url}
-                                                    alt={post.title || 'Photo post'}
-                                                    className="content-thumbnail"
-                                                />
-                                                <div className="content-overlay">
-                                                    <FiImage size={24} />
-                                                </div>
-                                            </>
-                                        )}
-                                    </button>
-                                ))}
-                            </div>
+                        {viewMode === 'posts' ? (
+                            // Posts view
+                            allPosts.length > 0 ? (
+                                <div className="content-grid">
+                                    {allPosts.map((post) => (
+                                        <button
+                                            key={`${post.type}-${post.id}`}
+                                            type="button"
+                                            className="content-item content-item--button"
+                                            onClick={() => openPost(post, post.type)}
+                                            aria-label="View post"
+                                        >
+                                            {post.type === 'video' ? (
+                                                <>
+                                                    <video
+                                                        src={post.stream_url || post.video_url}
+                                                        muted
+                                                        loop
+                                                        className="content-thumbnail"
+                                                    />
+                                                    <div className="content-overlay">
+                                                        <FiPlay size={24} />
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <img
+                                                        src={post.images?.[0]?.image_url}
+                                                        alt={post.title || 'Photo post'}
+                                                        className="content-thumbnail"
+                                                    />
+                                                    <div className="content-overlay">
+                                                        <FiImage size={24} />
+                                                    </div>
+                                                </>
+                                            )}
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="no-posts">
+                                    <p>No posts yet</p>
+                                </div>
+                            )
                         ) : (
-                            <div className="no-posts">
-                                <p>No posts yet</p>
-                            </div>
+                            // Folders view like MainProfile
+                            selectedFolder ? (
+                                <div className="folder-content-view">
+                                    <div className="folder-header">
+                                        <button 
+                                            className="back-to-folders"
+                                            onClick={() => setSelectedFolder(null)}
+                                            style={{
+                                                background: 'rgba(255, 255, 255, 0.1)',
+                                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                                color: '#ffffff',
+                                                padding: '8px 12px',
+                                                borderRadius: '8px',
+                                                cursor: 'pointer',
+                                                fontSize: '14px'
+                                            }}
+                                        >
+                                            ← Back to Folders
+                                        </button>
+                                        <h3 className="folder-title" style={{
+                                            fontSize: '18px',
+                                            fontWeight: '600',
+                                            color: '#ffffff',
+                                            margin: '0',
+                                            textAlign: 'center',
+                                            flex: '1'
+                                        }}>{selectedFolder.name}</h3>
+                                        <div className="folder-item-count" style={{
+                                            fontSize: '12px',
+                                            color: 'rgba(255, 255, 255, 0.6)'
+                                        }}>
+                                            {(selectedFolderContent.videos?.length || 0) + (selectedFolderContent.photos?.length || 0)} items
+                                        </div>
+                                    </div>
+                                    
+                                    {(selectedFolderContent.videos?.length || 0) + (selectedFolderContent.photos?.length || 0) > 0 ? (
+                                        <div className="content-grid">
+                                            {[
+                                                ...(selectedFolderContent.videos || []).map(v => ({ ...v, type: 'video' })),
+                                                ...(selectedFolderContent.photos || []).map(p => ({ ...p, type: 'photo' }))
+                                            ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map((post) => (
+                                                <button
+                                                    key={`${post.type}-${post.id}`}
+                                                    type="button"
+                                                    className="content-item content-item--button"
+                                                    onClick={() => openPost(post, post.type)}
+                                                    aria-label="View post"
+                                                >
+                                                    {post.type === 'video' ? (
+                                                        <>
+                                                            <video
+                                                                src={post.stream_url || post.video_url}
+                                                                muted
+                                                                loop
+                                                                className="content-thumbnail"
+                                                            />
+                                                            <div className="content-overlay">
+                                                                <FiPlay size={24} />
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <img
+                                                                src={post.images?.[0]?.image_url}
+                                                                alt={post.title || 'Photo post'}
+                                                                className="content-thumbnail"
+                                                            />
+                                                            <div className="content-overlay">
+                                                                <FiImage size={24} />
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="no-posts">
+                                            <p>This folder is empty</p>
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="folders-view">
+                                    {/* Default Folder */}
+                                    <div className="folder-main-section" style={{
+                                        marginBottom: '20px',
+                                        padding: '16px',
+                                        border: '1px solid rgba(116, 116, 116, 0.2)',
+                                        borderRadius: '8px',
+                                        backgroundColor: 'rgba(116, 116, 116, 0.05)'
+                                    }}>
+                                        <button
+                                            className="folder-main-button"
+                                            onClick={() => handleFolderClick({ name: 'Default', type: 'public' }, false)}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                width: '100%',
+                                                background: 'none',
+                                                border: 'none',
+                                                color: 'rgba(255, 255, 255, 0.9)',
+                                                cursor: 'pointer',
+                                                padding: '8px 0'
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                <FiFolder size={18} color="#747474" />
+                                                <span style={{ fontSize: '16px', fontWeight: '600' }}>Default</span>
+                                                <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
+                                                    ({(contentData.public?.videos?.length || 0) + (contentData.public?.photo_posts?.length || 0)} items)
+                                                </span>
+                                            </div>
+                                            <FiFolder size={16} />
+                                        </button>
+                                    </div>
+
+                                    {/* All Folders with their Subfolders */}
+                                    <div className="all-folders" style={{ marginBottom: '20px' }}>
+                                        {(() => {
+                                            const allFolders = [...(contentData.public?.subfolders || [])];
+                                            const rootFolders = allFolders.filter(folder => !folder.name.includes(' > '));
+                                            
+                                            return rootFolders.map((folder) => {
+                                                const subfolders = allFolders.filter(subfolder => 
+                                                    subfolder.name.startsWith(folder.name + ' > ')
+                                                );
+                                                
+                                                return (
+                                                    <div key={`folder-group-${folder.id}`} className="folder-group" style={{ marginBottom: '16px' }}>
+                                                        {/* Root Folder */}
+                                                        <button
+                                                            className="main-folder-button"
+                                                            onClick={() => handleFolderClick(folder, true)}
+                                                            style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                width: '100%',
+                                                                padding: '12px 16px',
+                                                                border: '1px solid rgba(116, 116, 116, 0.2)',
+                                                                borderRadius: '8px',
+                                                                backgroundColor: 'rgba(116, 116, 116, 0.05)',
+                                                                cursor: 'pointer',
+                                                                color: 'rgba(255, 255, 255, 0.9)',
+                                                                transition: 'all 0.2s ease'
+                                                            }}
+                                                        >
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                                <FiFolder size={16} color="#747474" />
+                                                                <span style={{ fontSize: '16px', fontWeight: '500' }}>{folder.name}</span>
+                                                                <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
+                                                                    ({(folder.video_count || 0) + (folder.photo_post_count || 0)} items)
+                                                                </span>
+                                                            </div>
+                                                            <FiFolder size={14} color="#747474" />
+                                                        </button>
+                                                        
+                                                        {/* Subfolders */}
+                                                        {subfolders.map((subfolder) => (
+                                                            <button
+                                                                key={`subfolder-${subfolder.id}`}
+                                                                className="subfolder-button"
+                                                                onClick={() => handleFolderClick(subfolder, true)}
+                                                                style={{
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'space-between',
+                                                                    width: '100%',
+                                                                    padding: '8px 16px 8px 32px', // Indent for subfolder
+                                                                    marginTop: '4px',
+                                                                    border: '1px solid rgba(116, 116, 116, 0.1)',
+                                                                    borderRadius: '6px',
+                                                                    backgroundColor: 'rgba(116, 116, 116, 0.02)',
+                                                                    cursor: 'pointer',
+                                                                    color: 'rgba(255, 255, 255, 0.8)',
+                                                                    transition: 'all 0.2s ease'
+                                                                }}
+                                                            >
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                                    <FiFolder size={14} color="#999" />
+                                                                    <span style={{ fontSize: '14px', fontWeight: '400' }}>
+                                                                        {subfolder.name.split(' > ').pop()}
+                                                                    </span>
+                                                                    <span style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.5)' }}>
+                                                                        ({(subfolder.video_count || 0) + (subfolder.photo_post_count || 0)} items)
+                                                                    </span>
+                                                                </div>
+                                                                <FiFolder size={12} color="#999" />
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                );
+                                            })
+                                        })()}
+
+                                        {(contentData.public?.videos?.length || contentData.public?.photo_posts?.length || contentData.public?.subfolders?.length) === 0 && (
+                                            <div className="no-posts">
+                                                <p>No public content available</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )
                         )}
                     </div>
                 </div>

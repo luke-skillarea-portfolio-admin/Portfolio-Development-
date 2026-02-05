@@ -294,6 +294,28 @@
     color: rgba(255, 255, 255, 0.5);
 }
 
+/* Clickable notifications (messages) */
+.notification-item.clickable {
+    cursor: pointer;
+}
+
+.notification-item.clickable:hover {
+    transform: translateX(4px);
+}
+
+.notification-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 1.1rem;
+    padding-left: 8px;
+}
+
+.notification-item.clickable:hover .notification-arrow {
+    color: #3b82f6;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     .notifications-page {

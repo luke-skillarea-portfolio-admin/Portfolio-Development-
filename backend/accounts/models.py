@@ -217,6 +217,61 @@ class PrivateFolderAccessRequest(models.Model):
         return f"{self.requester.username} requested access to {self.owner.username}'s private folder ({self.status})"
 
 
+class ProfileAccess(models.Model):
+    """Tracks which users have been granted access to view a private profile"""
+    profile_owner = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='profile_access_granted'
+    )
+    granted_to = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='profile_access_received'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'profile_access'
+        unique_together = ['profile_owner', 'granted_to']
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.granted_to.username} can view {self.profile_owner.username}'s profile"
+
+
+class ProfileAccessRequest(models.Model):
+    """Tracks access requests from users wanting to view a private profile"""
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('denied', 'Denied'),
+    ]
+
+    profile_owner = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='profile_access_requests_received'
+    )
+    requester = models.ForeignKey(
+        'User',
+        on_delete=models.CASCADE,
+        related_name='profile_access_requests_sent'
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    message = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'profile_access_requests'
+        unique_together = ['profile_owner', 'requester']
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.requester.username} requested access to {self.profile_owner.username}'s profile ({self.status})"
+
+
 class Conversation(models.Model):
     """Represents a conversation between two users"""
     participant1 = models.ForeignKey(
@@ -272,6 +327,13 @@ class Message(models.Model):
         default='none'
     )
     attachment_url = models.URLField(blank=True, null=True)
+    reply_to = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='replies'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
 
@@ -668,6 +730,13 @@ class GroupMessage(models.Model):
         default='none'
     )
     attachment_url = models.URLField(blank=True, null=True)
+    reply_to = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='replies'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -813,6 +882,8 @@ class Notification(models.Model):
         ('agency_talent_linked', 'Agency Talent Linked'),
         ('referral_added', 'Referral Added'),
         ('post_suspended', 'Post Suspended'),
+        ('new_message', 'New Message'),
+        ('new_group_message', 'New Group Message'),
         ('admin_new_talent', 'New Talent Signup'),
         ('admin_new_agency', 'New Agency Signup'),
         ('admin_post_report', 'New Post Report'),

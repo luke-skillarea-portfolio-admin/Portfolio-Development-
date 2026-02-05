@@ -12,6 +12,8 @@ const NOTIFICATION_ICONS = {
     agency_talent_linked: FiBriefcase,
     referral_added: FiGift,
     post_suspended: FiAlertCircle,
+    new_message: FiMessageSquare,
+    new_group_message: FiUsers,
     // Admin notifications
     admin_new_talent: FiStar,
     admin_new_agency: FiBriefcase,
@@ -27,6 +29,8 @@ const NOTIFICATION_COLORS = {
     agency_talent_linked: '#f59e0b',
     referral_added: '#22c55e',
     post_suspended: '#ef4444',
+    new_message: '#3b82f6',
+    new_group_message: '#8b5cf6',
     admin_new_talent: '#8b5cf6',
     admin_new_agency: '#f59e0b',
     admin_post_report: '#ef4444',
@@ -227,11 +231,20 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
                             {notifications.map((notification) => {
                                 const Icon = getIcon(notification.notification_type);
                                 const color = getColor(notification.notification_type);
+                                const isMessageNotification = notification.notification_type === 'new_message' || notification.notification_type === 'new_group_message';
                                 return (
                                     <div
                                         key={notification.id}
-                                        className={`notification-item ${!notification.is_read ? 'unread' : ''}`}
-                                        onClick={() => !notification.is_read && handleMarkAsRead(notification.id)}
+                                        className={`notification-item ${!notification.is_read ? 'unread' : ''} ${isMessageNotification ? 'clickable' : ''}`}
+                                        onClick={() => {
+                                            if (!notification.is_read) {
+                                                handleMarkAsRead(notification.id);
+                                            }
+                                            // Navigate to messages if it's a message notification
+                                            if (isMessageNotification && onNavigate) {
+                                                onNavigate('messages');
+                                            }
+                                        }}
                                     >
                                         <div
                                             className="notification-icon"
@@ -243,6 +256,9 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
                                             <p className="notification-message">{notification.message}</p>
                                             <span className="notification-time">{notification.time_ago}</span>
                                         </div>
+                                        {isMessageNotification && (
+                                            <div className="notification-arrow">→</div>
+                                        )}
                                     </div>
                                 );
                             })}

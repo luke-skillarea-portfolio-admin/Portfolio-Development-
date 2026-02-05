@@ -9,19 +9,23 @@ export default function ConversationView({ conversation, currentUser, onBack, on
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [isScrolledToBottom, setIsScrolledToBottom] = useState(false);
+    const [replyingTo, setReplyingTo] = useState(null);
     const messagesEndRef = useRef(null);
     const messagesContainerRef = useRef(null);
+    const messageRefs = useRef({});
     const isInitialLoad = useRef(true);
 
     useEffect(() => {
         isInitialLoad.current = true;
         setIsScrolledToBottom(false);
+        setReplyingTo(null);
+        messageRefs.current = {};
         loadMessages();
     }, [conversation.id]);
 
     useEffect(() => {
         if (loading || messages.length === 0) return;
-        
+
         // Use instant scroll for initial load, smooth for subsequent updates
         if (isInitialLoad.current) {
             // Use multiple timeouts to ensure DOM has fully rendered and layout is complete
@@ -88,15 +92,17 @@ export default function ConversationView({ conversation, currentUser, onBack, on
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     };
 
-    const handleSendMessage = async (content, attachmentType = 'none', attachmentUrl = null) => {
+    const handleSendMessage = async (content, attachmentType = 'none', attachmentUrl = null, replyToId = null) => {
         try {
             const data = await messagesAPI.sendMessage(
                 conversation.id,
                 content,
                 attachmentType,
-                attachmentUrl
+                attachmentUrl,
+                replyToId
             );
             setMessages([...messages, data.message]);
+            setReplyingTo(null); // Clear reply after sending
             if (onMessageSent) {
                 onMessageSent();
             }
@@ -109,6 +115,14 @@ export default function ConversationView({ conversation, currentUser, onBack, on
 
     const handleUploadAttachment = async (file) => {
         return messagesAPI.uploadAttachment(file);
+    };
+
+    const handleReply = (message) => {
+        setReplyingTo(message);
+    };
+
+    const handleCancelReply = () => {
+        setReplyingTo(null);
     };
 
     const getOtherParticipant = () => {
@@ -134,8 +148,8 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                 </div>
             </div>
 
-            <div 
-                className="conversation-view-messages" 
+            <div
+                className="conversation-view-messages"
                 ref={messagesContainerRef}
                 style={{ visibility: !isScrolledToBottom && isInitialLoad.current && !loading ? 'hidden' : 'visible' }}
             >
@@ -145,7 +159,12 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                     <div className="messages-error">{error}</div>
                 ) : (
                     <>
-                        <MessageList messages={messages} currentUser={currentUser} />
+                        <MessageList
+                            messages={messages}
+                            currentUser={currentUser}
+                            onReply={handleReply}
+                            messageRefs={messageRefs}
+                        />
                         <div ref={messagesEndRef} />
                     </>
                 )}
@@ -154,6 +173,8 @@ export default function ConversationView({ conversation, currentUser, onBack, on
             <MessageInput
                 onSendMessage={handleSendMessage}
                 onUploadAttachment={handleUploadAttachment}
+                replyingTo={replyingTo}
+                onCancelReply={handleCancelReply}
             />
         </div>
     );

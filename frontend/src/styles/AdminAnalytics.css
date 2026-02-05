@@ -186,6 +186,14 @@
     box-shadow: 0 0 20px rgba(239, 68, 68, 0.3);
 }
 
+.stat-card-pink {
+    border-left: 3px solid #ec4899;
+}
+
+.stat-card-pink:hover {
+    box-shadow: 0 0 20px rgba(236, 72, 153, 0.3);
+}
+
 .stat-card-gray {
     border-left: 3px solid #6b7280;
 }
@@ -972,23 +980,23 @@
 .user-list-header-users .user-list-header-item:nth-child(3) { flex: 1; } 
 .user-list-header-users .user-list-header-item:nth-child(4) { flex: 0.5; } 
 
-/* Talents table: 7 columns (No, Username, Join Date, Talent Date, MR, PR, PS) */
-.user-list-header-talents .user-list-header-item:nth-child(1) { flex: 0.4; text-align: left; } 
-.user-list-header-talents .user-list-header-item:nth-child(2) { flex: 1.2; text-align: left; } 
-.user-list-header-talents .user-list-header-item:nth-child(3) { flex: 0.9; } 
-.user-list-header-talents .user-list-header-item:nth-child(4) { flex: 0.9; } 
-.user-list-header-talents .user-list-header-item:nth-child(5) { flex: 0.4; } 
-.user-list-header-talents .user-list-header-item:nth-child(6) { flex: 0.4; } 
-.user-list-header-talents .user-list-header-item:nth-child(7) { flex: 0.4; } 
+/* Talents table: 7 columns (No, Username, Join Date, MR, PR, PS, Action) */
+.user-list-header-talents .user-list-header-item:nth-child(1) { flex: 0.4; text-align: left; }
+.user-list-header-talents .user-list-header-item:nth-child(2) { flex: 1.2; text-align: left; }
+.user-list-header-talents .user-list-header-item:nth-child(3) { flex: 0.8; }
+.user-list-header-talents .user-list-header-item:nth-child(4) { flex: 0.4; }
+.user-list-header-talents .user-list-header-item:nth-child(5) { flex: 0.4; }
+.user-list-header-talents .user-list-header-item:nth-child(6) { flex: 0.4; }
+.user-list-header-talents .user-list-header-item:nth-child(7) { flex: 0.6; }
 
-/* Agencies table: 7 columns (No, Username, Join Date, Agency Date, MR, PR, PS) */
-.user-list-header-agencies .user-list-header-item:nth-child(1) { flex: 0.4; text-align: left; } 
-.user-list-header-agencies .user-list-header-item:nth-child(2) { flex: 1.2; text-align: left; } 
-.user-list-header-agencies .user-list-header-item:nth-child(3) { flex: 0.9; } 
-.user-list-header-agencies .user-list-header-item:nth-child(4) { flex: 0.9; } 
-.user-list-header-agencies .user-list-header-item:nth-child(5) { flex: 0.4; } 
-.user-list-header-agencies .user-list-header-item:nth-child(6) { flex: 0.4; } 
-.user-list-header-agencies .user-list-header-item:nth-child(7) { flex: 0.4; } 
+/* Agencies table: 7 columns (No, Username, Join Date, MR, PR, PS, Action) */
+.user-list-header-agencies .user-list-header-item:nth-child(1) { flex: 0.4; text-align: left; }
+.user-list-header-agencies .user-list-header-item:nth-child(2) { flex: 1.2; text-align: left; }
+.user-list-header-agencies .user-list-header-item:nth-child(3) { flex: 0.8; }
+.user-list-header-agencies .user-list-header-item:nth-child(4) { flex: 0.4; }
+.user-list-header-agencies .user-list-header-item:nth-child(5) { flex: 0.4; }
+.user-list-header-agencies .user-list-header-item:nth-child(6) { flex: 0.4; }
+.user-list-header-agencies .user-list-header-item:nth-child(7) { flex: 0.6; } 
 
 .user-list {
     display: flex;
@@ -1030,21 +1038,21 @@
 .user-list-item-users .user-list-cell:nth-child(3) { flex: 1; } 
 .user-list-item-users .user-list-cell:nth-child(4) { flex: 0.5; } 
 
-.user-list-item-talents .user-list-cell:nth-child(1) { flex: 0.4; text-align: left; } 
-.user-list-item-talents .user-list-cell:nth-child(2) { flex: 1.2; } 
-.user-list-item-talents .user-list-cell:nth-child(3) { flex: 0.9; } 
-.user-list-item-talents .user-list-cell:nth-child(4) { flex: 0.9; } 
-.user-list-item-talents .user-list-cell:nth-child(5) { flex: 0.4; } 
-.user-list-item-talents .user-list-cell:nth-child(6) { flex: 0.4; } 
-.user-list-item-talents .user-list-cell:nth-child(7) { flex: 0.4; } 
+.user-list-item-talents .user-list-cell:nth-child(1) { flex: 0.4; text-align: left; }
+.user-list-item-talents .user-list-cell:nth-child(2) { flex: 1.2; }
+.user-list-item-talents .user-list-cell:nth-child(3) { flex: 0.8; }
+.user-list-item-talents .user-list-cell:nth-child(4) { flex: 0.4; }
+.user-list-item-talents .user-list-cell:nth-child(5) { flex: 0.4; }
+.user-list-item-talents .user-list-cell:nth-child(6) { flex: 0.4; }
+.user-list-item-talents .user-list-cell:nth-child(7) { flex: 0.6; }
 
-.user-list-item-agencies .user-list-cell:nth-child(1) { flex: 0.4; text-align: left; } 
-.user-list-item-agencies .user-list-cell:nth-child(2) { flex: 1.2; } 
-.user-list-item-agencies .user-list-cell:nth-child(3) { flex: 0.9; } 
-.user-list-item-agencies .user-list-cell:nth-child(4) { flex: 0.9; } 
-.user-list-item-agencies .user-list-cell:nth-child(5) { flex: 0.4; } 
-.user-list-item-agencies .user-list-cell:nth-child(6) { flex: 0.4; } 
-.user-list-item-agencies .user-list-cell:nth-child(7) { flex: 0.4; } 
+.user-list-item-agencies .user-list-cell:nth-child(1) { flex: 0.4; text-align: left; }
+.user-list-item-agencies .user-list-cell:nth-child(2) { flex: 1.2; }
+.user-list-item-agencies .user-list-cell:nth-child(3) { flex: 0.8; }
+.user-list-item-agencies .user-list-cell:nth-child(4) { flex: 0.4; }
+.user-list-item-agencies .user-list-cell:nth-child(5) { flex: 0.4; }
+.user-list-item-agencies .user-list-cell:nth-child(6) { flex: 0.4; }
+.user-list-item-agencies .user-list-cell:nth-child(7) { flex: 0.6; } 
 
 .no-users {
     text-align: center;
@@ -1123,6 +1131,72 @@
 
 .suspension-note strong {
     color: #ef4444;
+}
+
+/* Suspended Posts table: 4 columns (No, Owner, Type, Action) */
+.user-list-header-suspended-posts .user-list-header-item:nth-child(1) { flex: 0.4; text-align: left; }
+.user-list-header-suspended-posts .user-list-header-item:nth-child(2) { flex: 1.2; text-align: left; }
+.user-list-header-suspended-posts .user-list-header-item:nth-child(3) { flex: 0.8; }
+.user-list-header-suspended-posts .user-list-header-item:nth-child(4) { flex: 1; }
+
+.user-list-item-suspended-posts .user-list-cell:nth-child(1) { flex: 0.4; text-align: left; }
+.user-list-item-suspended-posts .user-list-cell:nth-child(2) { flex: 1.2; }
+.user-list-item-suspended-posts .user-list-cell:nth-child(3) { flex: 0.8; }
+.user-list-item-suspended-posts .user-list-cell:nth-child(4) { flex: 1; }
+
+.user-list-item-suspended-posts.has-note {
+    cursor: pointer;
+    border-left: 3px solid #ef4444;
+}
+
+.user-list-item-suspended-posts.has-note:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+/* Suspend/Unsuspend buttons */
+.suspend-account-btn {
+    padding: 4px 10px;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.suspend-account-btn:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.25);
+    border-color: rgba(239, 68, 68, 0.6);
+}
+
+.suspend-account-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: rgba(100, 100, 100, 0.2);
+    border-color: rgba(100, 100, 100, 0.3);
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.unsuspend-btn {
+    padding: 4px 10px;
+    border: 1px solid rgba(34, 197, 94, 0.4);
+    background: rgba(34, 197, 94, 0.15);
+    color: #4ade80;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.unsuspend-btn:hover:not(:disabled) {
+    background: rgba(34, 197, 94, 0.25);
+    border-color: rgba(34, 197, 94, 0.6);
+}
+
+.unsuspend-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 /* Responsive */

@@ -19,6 +19,7 @@ import Favorites from "../pages/Favorites";
 import UserProfile from "../pages/UserProfile";
 import MainProfile from "../pages/MainProfile";
 import Notifications from "../pages/Notifications";
+import Search from "../pages/Search";
 import PrivateFolderJoin from "../pages/PrivateFolderJoin";
 import JoinAgencyTalent from "../pages/JoinAgencyTalent";
 import InviteTalent from "../pages/InviteTalent";
@@ -164,6 +165,8 @@ function AppContent() {
             } else {
                 setCurrentPage("notifications");
             }
+        } else if (key === "search") {
+            setCurrentPage("search");
         } else if (key === "feed") {
             setCurrentPage("feed");
         }
@@ -177,6 +180,28 @@ function AppContent() {
         }
 
         setSelectedProfile(username);
+        setCurrentPage("userProfile");
+    };
+
+    // Handle folder click from feed
+    const handleFolderClick = (folderInfo) => {
+        if (!user) {
+            setCurrentPage('auth');
+            return;
+        }
+
+        // Navigate to the user's profile first, then to the specific folder
+        setSelectedProfile(folderInfo.user);
+        
+        // Set folder info for both regular folders and subfolders
+        setSelectedSubfolder({ 
+            id: folderInfo.id, 
+            name: folderInfo.name,
+            user: folderInfo.user,
+            type: folderInfo.type,
+            fromFeed: true  // Flag to indicate this came from a feed click
+        });
+        
         setCurrentPage("userProfile");
     };
 
@@ -233,16 +258,32 @@ function AppContent() {
         );
     }
 
+    // Show search page
+    if (currentPage === "search") {
+        return (
+            <Search
+                onNavigate={handleNavigation}
+                onProfileClick={handleProfileClick}
+                currentUser={user}
+            />
+        );
+    }
+
     // Show user profile
     if (currentPage === "userProfile") {
         return (
             <UserProfile
                 username={selectedProfile}
-                onBack={() => setCurrentPage("feed")}
+                onBack={() => {
+                    setSelectedProfile(null);
+                    setSelectedSubfolder(null);
+                    setCurrentPage("feed");
+                }}
                 onNavigate={handleNavigation}
                 onReportSubmit={handleReportSubmit}
                 onMessage={handleMessageFromProfile}
                 currentUser={user}
+                initialSubfolder={selectedSubfolder}
             />
         );
     }
@@ -434,6 +475,7 @@ function AppContent() {
             onNavigate={handleNavigation}
             onMenuNavigate={handleMenuNavigation}
             onProfileClick={handleProfileClick}
+            onFolderClick={handleFolderClick}
             scrollToVideoId={scrollToVideoId}
             onScrollToVideoComplete={() => setScrollToVideoId(null)}
         />

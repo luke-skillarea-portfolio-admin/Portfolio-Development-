@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { privacyAPI, contentAPI } from "../services/api";
+import { privacyAPI, contentAPI, profileAccessAPI } from "../services/api";
 import {
     FiArrowLeft, FiGlobe, FiLock, FiLoader, FiCheck,
-    FiChevronRight
+    FiChevronRight, FiUserCheck, FiUserX, FiUsers, FiTrash2
 } from "react-icons/fi";
 import "../styles/Settings.css";
 import "../styles/ProfileVisibility.css";
@@ -19,6 +19,13 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
 
     const [publicCount, setPublicCount] = useState(0);
     const [privateCount, setPrivateCount] = useState(0);
+
+    // Profile access management state
+    const [accessRequests, setAccessRequests] = useState([]);
+    const [accessList, setAccessList] = useState([]);
+    const [accessLoading, setAccessLoading] = useState(false);
+    const [respondingTo, setRespondingTo] = useState(null);
+    const [revokingUser, setRevokingUser] = useState(null);
 
     const profilePrivacyOptions = [
         {
@@ -98,6 +105,66 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
     const showSuccessMessage = (message) => {
         setSuccess(message);
         setTimeout(() => setSuccess(null), 2000);
+    };
+
+    // Fetch profile access requests and access list when privacy is private
+    const fetchAccessData = async () => {
+        if (privacySetting !== 'private') return;
+
+        setAccessLoading(true);
+        try {
+            const [requestsData, listData] = await Promise.all([
+                profileAccessAPI.getAccessRequests(),
+                profileAccessAPI.getAccessList()
+            ]);
+            setAccessRequests(requestsData.requests || []);
+            setAccessList(listData.access_list || []);
+        } catch (err) {
+            console.error('Failed to fetch access data:', err);
+        } finally {
+            setAccessLoading(false);
+        }
+    };
+
+    // Fetch access data when privacy setting changes to private
+    useEffect(() => {
+        if (privacySetting === 'private' && !loading) {
+            fetchAccessData();
+        }
+    }, [privacySetting, loading]);
+
+    const handleRespondToRequest = async (requestId, action) => {
+        setRespondingTo(requestId);
+        try {
+            await profileAccessAPI.respondToRequest(requestId, action);
+            // Remove from requests list
+            setAccessRequests(prev => prev.filter(r => r.id !== requestId));
+            // If approved, refresh access list
+            if (action === 'approve') {
+                const listData = await profileAccessAPI.getAccessList();
+                setAccessList(listData.access_list || []);
+            }
+            showSuccessMessage(action === 'approve' ? 'Access granted!' : 'Request denied');
+        } catch (err) {
+            setError(err.message || 'Failed to respond to request');
+        } finally {
+            setRespondingTo(null);
+        }
+    };
+
+    const handleRevokeAccess = async (userId, username) => {
+        if (!window.confirm(`Remove ${username}'s access to your profile?`)) return;
+
+        setRevokingUser(userId);
+        try {
+            await profileAccessAPI.revokeAccess(userId);
+            setAccessList(prev => prev.filter(a => a.granted_to !== userId));
+            showSuccessMessage('Access revoked');
+        } catch (err) {
+            setError(err.message || 'Failed to revoke access');
+        } finally {
+            setRevokingUser(null);
+        }
     };
 
     return (
@@ -198,6 +265,102 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
                                 </button>
                             </div>
                         </div>
+
+                        {/* Profile Access Management (only shown when profile is private) */}
+                        {privacySetting === 'private' && (
+                            <div className="privacy-section">
+                                <h2 className="privacy-section-title">
+                                    <FiUsers size={18} />
+                                    Profile Access Management
+                                </h2>
+
+                                {accessLoading ? (
+                                    <div className="access-loading">
+                                        <FiLoader size={20} className="spin" />
+                                        <span>Loading access data...</span>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* Pending Access Requests */}
+                                        {accessRequests.length > 0 && (
+                                            <div className="access-requests-section">
+                                                <h3 className="access-subsection-title">
+                                                    Pending Requests ({accessRequests.length})
+                                                </h3>
+                                                <div className="access-list">
+                                                    {accessRequests.map((request) => (
+                                                        <div key={request.id} className="access-item request">
+                                                            <div className="access-user-info">
+                                                                <div className="access-avatar">
+                                                                    {request.requester_username?.charAt(0).toUpperCase()}
+                                                                </div>
+                                                                <div className="access-details">
+                                                                    <span className="access-username">@{request.requester_username}</span>
+                                                                    {request.message && (
+                                                                        <span className="access-message">"{request.message}"</span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                            <div className="access-actions">
+                                                                <button
+                                                                    className="access-btn approve"
+                                                                    onClick={() => handleRespondToRequest(request.id, 'approve')}
+                                                                    disabled={respondingTo === request.id}
+                                                                    title="Approve"
+                                                                >
+                                                                    <FiUserCheck size={18} />
+                                                                </button>
+                                                                <button
+                                                                    className="access-btn deny"
+                                                                    onClick={() => handleRespondToRequest(request.id, 'deny')}
+                                                                    disabled={respondingTo === request.id}
+                                                                    title="Deny"
+                                                                >
+                                                                    <FiUserX size={18} />
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Users with Access */}
+                                        <div className="access-list-section">
+                                            <h3 className="access-subsection-title">
+                                                Users with Access ({accessList.length})
+                                            </h3>
+                                            {accessList.length > 0 ? (
+                                                <div className="access-list">
+                                                    {accessList.map((access) => (
+                                                        <div key={access.id} className="access-item">
+                                                            <div className="access-user-info">
+                                                                <div className="access-avatar">
+                                                                    {access.granted_to_username?.charAt(0).toUpperCase()}
+                                                                </div>
+                                                                <div className="access-details">
+                                                                    <span className="access-username">@{access.granted_to_username}</span>
+                                                                </div>
+                                                            </div>
+                                                            <button
+                                                                className="access-btn revoke"
+                                                                onClick={() => handleRevokeAccess(access.granted_to, access.granted_to_username)}
+                                                                disabled={revokingUser === access.granted_to}
+                                                                title="Revoke access"
+                                                            >
+                                                                <FiTrash2 size={16} />
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <p className="no-access-users">No users have been granted access yet.</p>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        )}
 
                         <div className="privacy-note">
                             <p>
