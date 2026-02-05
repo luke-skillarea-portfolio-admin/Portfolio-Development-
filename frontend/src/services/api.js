@@ -1,4 +1,4 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://portfolio-backend-1047767699866.northamerica-northeast2.run.app';
 
 // Helper function to make API requests
 async function apiRequest(endpoint, options = {}) {
