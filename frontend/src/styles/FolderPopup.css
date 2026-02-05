@@ -33,6 +33,7 @@
     padding: 16px 20px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     background: rgba(255, 255, 255, 0.02);
+    gap: 12px;
 }
 
 .folder-popup-title {
@@ -41,6 +42,14 @@
     font-size: 16px;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.9);
+    flex: 1;
+    min-width: 0;
+}
+
+.folder-popup-title span:first-of-type {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .folder-popup-count {
@@ -55,17 +64,22 @@
     border: none;
     color: rgba(255, 255, 255, 0.7);
     cursor: pointer;
-    padding: 8px;
+    padding: 4px;
     border-radius: 6px;
     display: flex;
     align-items: center;
     justify-content: center;
     transition: all 0.2s ease;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
 }
 
 .folder-popup-close:hover {
     background: rgba(255, 255, 255, 0.1);
     color: rgba(255, 255, 255, 0.9);
+    width: 32px;
+    height: 32px;
 }
 
 .folder-popup-description {

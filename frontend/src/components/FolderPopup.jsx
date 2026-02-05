@@ -15,7 +15,7 @@ export default function FolderPopup({
     // Combine and sort all content by creation date
     const allContent = [
         ...videos.map(v => ({ ...v, type: 'video' })),
-        ...photos.map(p => ({ ...p, type: 'photo', images: p.photos || [] }))
+        ...photos.map(p => ({ ...p, type: 'photo', images: p.images || p.photos || [] }))
     ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
     const openPost = (post, type) => {
@@ -113,6 +113,7 @@ export default function FolderPopup({
                                                     src={post.images?.[0]?.image_url}
                                                     alt={post.title || 'Photo post'}
                                                     className="content-thumbnail"
+                                                    loading="lazy"
                                                 />
                                                 {post.images?.length > 1 && (
                                                     <div className="photo-count-badge">
