@@ -4,7 +4,7 @@
   "webDir": "frontend/dist",
   "bundledWebRuntime": false,
   "server": {
-    "androidScheme": "http",
+    "androidScheme": "https://portf4olio.com",
     "cleartext": true
   }
 }

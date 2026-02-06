@@ -1,4 +1,5 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+// Use 10.0.2.2 for Android Emulator
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://portf4olio.com';
 
 // Helper function to make API requests
 async function apiRequest(endpoint, options = {}) {
