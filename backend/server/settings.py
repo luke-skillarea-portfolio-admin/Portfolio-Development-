@@ -27,7 +27,7 @@ SECRET_KEY = config('SECRET_KEY', default='django-insecure-259uw@0g6r!6vbg3d3cd5
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config('DEBUG', default=True, cast=bool)
 
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='10.0.2.2,localhost,127.0.0.1,portfolio-backend-1047767699866.northamerica-northeast2.run.app', cast=lambda v: [s.strip() for s in v.split(',')])
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1,portfolio-backend-1047767699866.northamerica-northeast2.run.app', cast=lambda v: [s.strip() for s in v.split(',')])
 
 # Application definition
 
@@ -114,9 +114,6 @@ REST_FRAMEWORK = {
 
 # CORS settings
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost",
-    "http://127.0.0.1",
-    "http://10.0.2.2",
     "http://localhost:5173",
     "http://localhost:3000",
     "http://127.0.0.1:5173",
