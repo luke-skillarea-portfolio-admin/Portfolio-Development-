@@ -7,6 +7,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q
 from django.core.mail import send_mail
 from django.conf import settings
+from django.db.models import Sum
+from django.contrib.auth import get_user_model
 from .models import (
     User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
@@ -2922,6 +2924,12 @@ def update_message_report_status_view(request, report_id):
 
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+def get_total_collaborations():
+    User = get_user_model() # Get your User model class
+    result = User.objects.aggregate(total_sum=Sum('collaboration_count'))
+    final_number = result['total_sum'] or 0
+    
+    return final_number
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -2929,9 +2937,6 @@ def admin_analytics_stats_view(request):
     """Get overview statistics for admin dashboard (admin only)"""
     if not _is_admin(request.user):
         return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
-
-    from django.db.models import Count
-    from .models import Collab
 
     # Count users by account type
     total_users = User.objects.filter(account_type='user').count()
@@ -2945,8 +2950,8 @@ def admin_analytics_stats_view(request):
     talent_referrals = User.objects.filter(referred_by__isnull=False, account_type='talent').count()
     agency_referrals = User.objects.filter(referred_by__isnull=False, account_type='agency').count()
 
-    # Collabs - count from Collab model
-    total_collabs = Collab.objects.count()
+    # Collabs
+    total_collabs = get_total_collaborations()
 
     # Suspended accounts - count users with is_suspended=True
     total_suspended = User.objects.filter(is_suspended=True).count()

@@ -127,7 +127,7 @@ function AppContent() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: '18px',
-                background: '#2c2c2c',
+                background: '#252525',
                 maxWidth: '390px',
             }}>
                 <img 
