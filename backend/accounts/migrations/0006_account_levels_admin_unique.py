@@ -1,5 +1,4 @@
 from django.db import migrations, models
-from django.db.models import Q
 from django.contrib.auth.hashers import make_password
 
 
@@ -75,12 +74,6 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.RunPython(ensure_single_hardcoded_admin, noop_reverse),
-        migrations.AddConstraint(
-            model_name='user',
-            constraint=models.UniqueConstraint(
-                fields=('account_type',),
-                condition=Q(account_type='admin'),
-                name='unique_admin_account_type',
-            ),
-        ),
+        # Note: The unique admin constraint will be added in a later migration
+        # to avoid PostgreSQL trigger event conflicts during initial setup
     ]
