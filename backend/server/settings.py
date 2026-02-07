@@ -112,18 +112,22 @@ REST_FRAMEWORK = {
     ],
 }
 
-# CORS settings
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "http://127.0.0.1:5173",
-    "http://127.0.0.1:3000",
-    "https://portfolio-frontend-1047767699866.us-central1.run.app",
-    "https://portf4olio.com",
-    "https://www.portf4olio.com",
-]
-
+# CORS settings - Temporarily allow all origins to fix authentication
+CORS_ALLOW_ALL_ORIGINS = True  # Fix for authentication hanging issue
 CORS_ALLOW_CREDENTIALS = True
+
+# Additional CORS headers for authentication
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
 
 # CSRF settings
 CSRF_TRUSTED_ORIGINS = [
@@ -137,12 +141,11 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 # Session cookie settings (for cross-origin cookies)
-# In development (DEBUG=True), use Lax and non-secure cookies for HTTP
-# In production (DEBUG=False), use None and secure cookies for HTTPS cross-origin
-SESSION_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
-CSRF_COOKIE_SECURE = not DEBUG
+# Force None/Secure even in DEBUG because we are connecting from localhost to HTTPS Cloud Run
+SESSION_COOKIE_SAMESITE = 'None'
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SAMESITE = 'None'
+CSRF_COOKIE_SECURE = True
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
