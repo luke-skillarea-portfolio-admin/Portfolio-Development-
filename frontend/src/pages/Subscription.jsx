@@ -4,13 +4,15 @@ import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { FiArrowLeft, FiCheck, FiCreditCard } from "react-icons/fi";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
-import { authAPI } from "../services/api";
+import { authAPI, paymentsAPI } from "../services/api";
 
 export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
     const { user, checkAuth } = useAuth();
     const [loading, setLoading] = useState(false);
+    const [paymentLoading, setPaymentLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    const [subscriptionStatus, setSubscriptionStatus] = useState(null);
 
     // Define subscription plans
     const SUBSCRIPTIONS = {
@@ -31,6 +33,22 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         }
     };
 
+    // Load subscription status on mount
+    useEffect(() => {
+        if (!isUser && user) {
+            loadSubscriptionStatus();
+        }
+    }, [user]);
+
+    const loadSubscriptionStatus = async () => {
+        try {
+            const status = await paymentsAPI.getSubscriptionStatus();
+            setSubscriptionStatus(status);
+        } catch (err) {
+            console.error('Failed to load subscription status:', err);
+        }
+    };
+
     const handleUpgrade = async (accountType, agencyTier = null) => {
         if (loading) return;
         
@@ -44,11 +62,46 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
             const subscriptionName = accountType === 'agency' 
                 ? SUBSCRIPTIONS[`agency_${agencyTier}`].name
                 : SUBSCRIPTIONS[accountType].name;
-            setSuccess(`Successfully upgraded to ${subscriptionName}!`);
+            setSuccess(`Successfully upgraded to ${subscriptionName}! You can now proceed to payment.`);
         } catch (err) {
             setError(err?.message || 'Failed to upgrade account');
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handlePayment = async () => {
+        if (paymentLoading) return;
+
+        setError('');
+        setPaymentLoading(true);
+
+        try {
+            const response = await paymentsAPI.createCheckoutSession();
+            // Redirect to Stripe Checkout
+            window.location.href = response.checkout_url;
+        } catch (err) {
+            setError(err?.message || 'Failed to initiate payment');
+            setPaymentLoading(false);
+        }
+    };
+
+    const handleCancelSubscription = async () => {
+        if (!window.confirm('Are you sure you want to cancel your subscription? It will remain active until the end of the current billing period.')) {
+            return;
+        }
+
+        setError('');
+        setPaymentLoading(true);
+
+        try {
+            await paymentsAPI.cancelSubscription();
+            setSuccess('Subscription will be canceled at the end of the current billing period.');
+            await loadSubscriptionStatus();
+        } catch (err) {
+            setError(err?.message || 'Failed to cancel subscription');
+        } finally {
+            setPaymentLoading(false);
         }
     };
 
@@ -72,8 +125,34 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         return null;
     };
 
+    const formatDate = (timestamp) => {
+        if (!timestamp) return 'N/A';
+        const date = new Date(timestamp * 1000);
+        return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    };
+
+    const getStatusColor = (status) => {
+        switch (status) {
+            case 'active':
+                return '#6bff6b';
+            case 'past_due':
+                return '#ffa500';
+            case 'canceled':
+            case 'unpaid':
+                return '#ff6b6b';
+            default:
+                return '#999';
+        }
+    };
+
+    const getStatusDisplay = (status) => {
+        if (!status) return 'No active subscription';
+        return status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ');
+    };
+
     const currentSubscription = getCurrentSubscription();
     const isUser = user?.account_type === 'user';
+    const hasActiveSubscription = user?.subscription_status === 'active';
 
     return (
         <div className="appShell">
@@ -330,7 +409,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                         </div>
 
                         <div className="settings-section">
-                            <h2 className="settings-section-title">Current Balance</h2>
+                            <h2 className="settings-section-title">Payment & Billing</h2>
                             
                             <div style={{
                                 backgroundColor: '#2a2a2a',
@@ -350,7 +429,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                             fontSize: '14px',
                                             margin: '0 0 4px 0'
                                         }}>
-                                            Amount Due
+                                            Monthly Amount
                                         </p>
                                         <p style={{ 
                                             color: '#e0e0e0', 
@@ -364,30 +443,101 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     <FiCreditCard size={40} color="#007bff" />
                                 </div>
                                 
-                                <p style={{ 
-                                    color: '#999', 
+                                <div style={{ 
+                                    color: '#b0b0b0', 
                                     fontSize: '14px',
                                     marginBottom: '16px'
                                 }}>
-                                    Next billing date: Coming soon
-                                </p>
+                                    <p style={{ margin: '4px 0' }}>
+                                        <strong>Subscription Status:</strong>{' '}
+                                        <span style={{ color: getStatusColor(user?.subscription_status) }}>
+                                            {getStatusDisplay(user?.subscription_status)}
+                                        </span>
+                                    </p>
+                                    {user?.subscription_current_period_end && (
+                                        <p style={{ margin: '4px 0' }}>
+                                            <strong>Next Billing Date:</strong>{' '}
+                                            {new Date(user.subscription_current_period_end).toLocaleDateString('en-US', { 
+                                                year: 'numeric', 
+                                                month: 'long', 
+                                                day: 'numeric' 
+                                            })}
+                                        </p>
+                                    )}
+                                </div>
                                 
-                                <button
-                                    disabled
-                                    style={{
-                                        width: '100%',
-                                        padding: '12px',
-                                        backgroundColor: '#555',
-                                        color: '#999',
-                                        border: 'none',
-                                        borderRadius: '8px',
-                                        fontSize: '16px',
-                                        fontWeight: '600',
-                                        cursor: 'not-allowed',
-                                    }}
-                                >
-                                    Payment Feature Coming Soon
-                                </button>
+                                {!hasActiveSubscription ? (
+                                    <button
+                                        onClick={handlePayment}
+                                        disabled={paymentLoading}
+                                        style={{
+                                            width: '100%',
+                                            padding: '12px',
+                                            backgroundColor: paymentLoading ? '#555' : '#28a745',
+                                            color: '#fff',
+                                            border: 'none',
+                                            borderRadius: '8px',
+                                            fontSize: '16px',
+                                            fontWeight: '600',
+                                            cursor: paymentLoading ? 'not-allowed' : 'pointer',
+                                            transition: 'background-color 0.2s',
+                                        }}
+                                        onMouseEnter={(e) => {
+                                            if (!paymentLoading) e.target.style.backgroundColor = '#218838';
+                                        }}
+                                        onMouseLeave={(e) => {
+                                            if (!paymentLoading) e.target.style.backgroundColor = '#28a745';
+                                        }}
+                                    >
+                                        {paymentLoading ? 'Processing...' : 'Pay Now with Stripe'}
+                                    </button>
+                                ) : (
+                                    <>
+                                        <button
+                                            onClick={handlePayment}
+                                            disabled={paymentLoading}
+                                            style={{
+                                                width: '100%',
+                                                padding: '12px',
+                                                backgroundColor: paymentLoading ? '#555' : '#007bff',
+                                                color: '#fff',
+                                                border: 'none',
+                                                borderRadius: '8px',
+                                                fontSize: '16px',
+                                                fontWeight: '600',
+                                                cursor: paymentLoading ? 'not-allowed' : 'pointer',
+                                                transition: 'background-color 0.2s',
+                                                marginBottom: '12px'
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                if (!paymentLoading) e.target.style.backgroundColor = '#0056b3';
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                if (!paymentLoading) e.target.style.backgroundColor = '#007bff';
+                                            }}
+                                        >
+                                            {paymentLoading ? 'Processing...' : 'Update Payment Method'}
+                                        </button>
+                                        
+                                        <button
+                                            onClick={handleCancelSubscription}
+                                            disabled={paymentLoading}
+                                            style={{
+                                                width: '100%',
+                                                padding: '12px',
+                                                backgroundColor: 'transparent',
+                                                color: '#ff6b6b',
+                                                border: '1px solid #ff6b6b',
+                                                borderRadius: '8px',
+                                                fontSize: '14px',
+                                                fontWeight: '600',
+                                                cursor: paymentLoading ? 'not-allowed' : 'pointer',
+                                            }}
+                                        >
+                                            Cancel Subscription
+                                        </button>
+                                    </>
+                                )}
                                 
                                 <p style={{ 
                                     color: '#666', 
@@ -395,7 +545,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     marginTop: '12px',
                                     textAlign: 'center'
                                 }}>
-                                    Stripe payment integration will be available soon
+                                    Powered by Stripe • Secure payment processing
                                 </p>
                             </div>
                         </div>

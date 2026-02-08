@@ -173,8 +173,8 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type']
-        read_only_fields = ['id', 'date_joined', 'created_at']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end']
+        read_only_fields = ['id', 'date_joined', 'created_at', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end']
 
     def get_can_switch_account(self, obj):
         return obj.can_switch_account_type()

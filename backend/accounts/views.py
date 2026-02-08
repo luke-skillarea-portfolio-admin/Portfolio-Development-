@@ -9,6 +9,7 @@ from django.core.mail import send_mail
 from django.conf import settings
 from django.db.models import Sum
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from .models import (
     User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
@@ -4146,3 +4147,287 @@ def upgrade_account_view(request):
         'message': f'Account successfully upgraded to {new_account_type}',
         'user': UserSerializer(user).data
     }, status=status.HTTP_200_OK)
+
+
+# ===== Stripe Payment Views =====
+
+import stripe
+from django.conf import settings
+from django.http import HttpResponse
+
+stripe.api_key = settings.STRIPE_SECRET_KEY
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_checkout_session_view(request):
+    """Create a Stripe Checkout Session for subscription payment"""
+    user = request.user
+    
+    # Only allow talent, agency, and agency_talent accounts to create checkout sessions
+    if user.account_type not in ['talent', 'agency', 'agency_talent']:
+        return Response({
+            'error': 'Only talent, agency, and agency_talent accounts can create checkout sessions.'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        # Determine price based on account type and tier
+        if user.account_type == 'talent' or user.account_type == 'agency_talent':
+            # Talent subscription: $10.99 CAD
+            price_amount = 1099  # in cents
+            subscription_name = 'Talent Subscription'
+        elif user.account_type == 'agency':
+            tier = user.agency_tier or 'tier1'
+            if tier == 'tier1':
+                price_amount = 3999  # $39.99 CAD in cents
+                subscription_name = 'Agency Subscription - Tier 1'
+            else:  # tier2
+                price_amount = 6999  # $69.99 CAD in cents
+                subscription_name = 'Agency Subscription - Tier 2'
+        
+        # Create or retrieve Stripe customer
+        if user.stripe_customer_id:
+            customer_id = user.stripe_customer_id
+        else:
+            customer = stripe.Customer.create(
+                email=user.email,
+                metadata={
+                    'user_id': user.id,
+                    'username': user.username,
+                    'account_type': user.account_type,
+                }
+            )
+            user.stripe_customer_id = customer.id
+            user.save()
+            customer_id = customer.id
+        
+        # Get the frontend URL for success/cancel redirects
+        frontend_url = request.headers.get('Origin', 'http://localhost:5173')
+        
+        # Create Checkout Session
+        checkout_session = stripe.checkout.Session.create(
+            customer=customer_id,
+            payment_method_types=['card'],
+            line_items=[{
+                'price_data': {
+                    'currency': 'cad',
+                    'product_data': {
+                        'name': subscription_name,
+                        'description': f'Monthly subscription for {user.username}',
+                    },
+                    'unit_amount': price_amount,
+                    'recurring': {
+                        'interval': 'month',
+                    },
+                },
+                'quantity': 1,
+            }],
+            mode='subscription',
+            success_url=f'{frontend_url}/?payment=success',
+            cancel_url=f'{frontend_url}/?payment=canceled',
+            metadata={
+                'user_id': user.id,
+                'account_type': user.account_type,
+                'agency_tier': user.agency_tier if user.account_type == 'agency' else '',
+            }
+        )
+        
+        return Response({
+            'checkout_url': checkout_session.url,
+            'session_id': checkout_session.id
+        }, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response({
+            'error': f'Failed to create checkout session: {str(e)}'
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def cancel_subscription_view(request):
+    """Cancel a user's Stripe subscription"""
+    user = request.user
+    
+    if not user.stripe_subscription_id:
+        return Response({
+            'error': 'No active subscription found.'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        # Cancel the subscription at period end
+        subscription = stripe.Subscription.modify(
+            user.stripe_subscription_id,
+            cancel_at_period_end=True
+        )
+        
+        return Response({
+            'message': 'Subscription will be canceled at the end of the current billing period.',
+            'cancel_at': subscription.cancel_at
+        }, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response({
+            'error': f'Failed to cancel subscription: {str(e)}'
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@csrf_exempt
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_subscription_status_view(request):
+    """Get the current subscription status from Stripe"""
+    user = request.user
+    
+    if not user.stripe_subscription_id:
+        return Response({
+            'status': 'none',
+            'message': 'No subscription found'
+        }, status=status.HTTP_200_OK)
+    
+    try:
+        subscription = stripe.Subscription.retrieve(user.stripe_subscription_id)
+        
+        return Response({
+            'status': subscription.status,
+            'current_period_end': subscription.current_period_end,
+            'cancel_at_period_end': subscription.cancel_at_period_end,
+            'canceled_at': subscription.canceled_at,
+        }, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response({
+            'error': f'Failed to retrieve subscription: {str(e)}'
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def stripe_webhook_view(request):
+    """Handle Stripe webhook events"""
+    payload = request.body
+    sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
+    webhook_secret = settings.STRIPE_WEBHOOK_SECRET
+    
+    if not webhook_secret:
+        # If no webhook secret is set, we can't verify the webhook
+        # In development, you might want to skip verification
+        return HttpResponse(status=400)
+    
+    try:
+        event = stripe.Webhook.construct_event(
+            payload, sig_header, webhook_secret
+        )
+    except ValueError:
+        # Invalid payload
+        return HttpResponse(status=400)
+    except stripe.error.SignatureVerificationError:
+        # Invalid signature
+        return HttpResponse(status=400)
+    
+    # Handle the event
+    if event['type'] == 'checkout.session.completed':
+        session = event['data']['object']
+        handle_checkout_session_completed(session)
+        
+    elif event['type'] == 'customer.subscription.updated':
+        subscription = event['data']['object']
+        handle_subscription_updated(subscription)
+        
+    elif event['type'] == 'customer.subscription.deleted':
+        subscription = event['data']['object']
+        handle_subscription_deleted(subscription)
+        
+    elif event['type'] == 'invoice.payment_succeeded':
+        invoice = event['data']['object']
+        handle_invoice_payment_succeeded(invoice)
+        
+    elif event['type'] == 'invoice.payment_failed':
+        invoice = event['data']['object']
+        handle_invoice_payment_failed(invoice)
+    
+    return HttpResponse(status=200)
+
+
+def handle_checkout_session_completed(session):
+    """Handle successful checkout session completion"""
+    user_id = session['metadata'].get('user_id')
+    if not user_id:
+        return
+    
+    try:
+        user = User.objects.get(id=user_id)
+        subscription_id = session.get('subscription')
+        
+        if subscription_id:
+            subscription = stripe.Subscription.retrieve(subscription_id)
+            user.stripe_subscription_id = subscription_id
+            user.subscription_status = subscription.status
+            user.subscription_current_period_end = timezone.datetime.fromtimestamp(
+                subscription.current_period_end, tz=timezone.utc
+            )
+            user.save()
+    except User.DoesNotExist:
+        pass
+
+
+def handle_subscription_updated(subscription):
+    """Handle subscription updates"""
+    customer_id = subscription['customer']
+    
+    try:
+        user = User.objects.get(stripe_customer_id=customer_id)
+        user.subscription_status = subscription['status']
+        user.subscription_current_period_end = timezone.datetime.fromtimestamp(
+            subscription['current_period_end'], tz=timezone.utc
+        )
+        user.save()
+    except User.DoesNotExist:
+        pass
+
+
+def handle_subscription_deleted(subscription):
+    """Handle subscription deletion"""
+    customer_id = subscription['customer']
+    
+    try:
+        user = User.objects.get(stripe_customer_id=customer_id)
+        user.stripe_subscription_id = None
+        user.subscription_status = 'canceled'
+        user.subscription_current_period_end = None
+        user.save()
+    except User.DoesNotExist:
+        pass
+
+
+def handle_invoice_payment_succeeded(invoice):
+    """Handle successful invoice payment"""
+    customer_id = invoice['customer']
+    
+    try:
+        user = User.objects.get(stripe_customer_id=customer_id)
+        # Update subscription status
+        if user.stripe_subscription_id:
+            subscription = stripe.Subscription.retrieve(user.stripe_subscription_id)
+            user.subscription_status = subscription.status
+            user.subscription_current_period_end = timezone.datetime.fromtimestamp(
+                subscription.current_period_end, tz=timezone.utc
+            )
+            user.save()
+    except User.DoesNotExist:
+        pass
+
+
+def handle_invoice_payment_failed(invoice):
+    """Handle failed invoice payment"""
+    customer_id = invoice['customer']
+    
+    try:
+        user = User.objects.get(stripe_customer_id=customer_id)
+        user.subscription_status = 'past_due'
+        user.save()
+        # Here you could send an email notification to the user
+    except User.DoesNotExist:
+        pass

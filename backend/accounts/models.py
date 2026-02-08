@@ -88,6 +88,12 @@ class User(AbstractUser):
     
     # Collaboration count
     collaboration_count = models.PositiveIntegerField(default=0)
+
+    # Stripe fields
+    stripe_customer_id = models.CharField(max_length=255, blank=True, null=True)
+    stripe_subscription_id = models.CharField(max_length=255, blank=True, null=True)
+    subscription_status = models.CharField(max_length=50, blank=True, null=True)  # active, past_due, canceled, etc.
+    subscription_current_period_end = models.DateTimeField(null=True, blank=True)
     
     class Meta:
         db_table = 'users'

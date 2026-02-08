@@ -223,6 +223,27 @@ export const authAPI = {
   },
 };
 
+// Payment API functions
+export const paymentsAPI = {
+  createCheckoutSession: async () => {
+    return apiRequest('/auth/payments/create-checkout-session/', {
+      method: 'POST',
+    });
+  },
+
+  cancelSubscription: async () => {
+    return apiRequest('/auth/payments/cancel-subscription/', {
+      method: 'POST',
+    });
+  },
+
+  getSubscriptionStatus: async () => {
+    return apiRequest('/auth/payments/subscription-status/', {
+      method: 'GET',
+    });
+  },
+};
+
 // Users API functions
 export const usersAPI = {
   getUserProfile: async (username) => {

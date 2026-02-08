@@ -190,3 +190,8 @@ GCS_PROJECT = config('GCS_PROJECT', default='')
 DATA_UPLOAD_MAX_MEMORY_SIZE = 314572800  # 300MB in bytes
 FILE_UPLOAD_MAX_MEMORY_SIZE = 314572800  # 300MB in bytes
 MAX_MESSAGE_ATTACHMENT_SIZE = 314572800  # 300MB - used in views for validation
+
+# Stripe Configuration
+STRIPE_PUBLIC_KEY = config('STRIPE_PUBLIC_KEY', default='pk_test_51SxhOaGUJLqEEvhhiEuLA54Y1oWzTtw8ZXVNlZe9MORX19cSIOrcu2ITYlWQoFdvps2Zy46Cpp9pBAqcHzRcTYvT00yNRiH3z8')
+STRIPE_SECRET_KEY = config('STRIPE_SECRET_KEY', default='sk_test_51SxhOaGUJLqEEvhh71JltBNXfBOFPAW2Dez7aAimDFTWIUj2ukV6gKXZtNINiQ1nGHAuqyNd1IEauEQNrZHIdJ3k002njGyjln')
+STRIPE_WEBHOOK_SECRET = config('STRIPE_WEBHOOK_SECRET', default='whsec_0a6e210cca20ae8a0a5e09cdb479440051c1944499a961a2aeeb3b5b92a3caaf')  # Set this after creating webhook in Stripe dashboard
