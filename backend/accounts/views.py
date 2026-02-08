@@ -4094,3 +4094,45 @@ def search_posts_view(request):
         'count': len(results),
         'is_hashtag_search': is_hashtag_search
     })
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def upgrade_account_view(request):
+    """Upgrade a user account to talent or agency"""
+    user = request.user
+    
+    # Only allow user accounts to upgrade
+    if user.account_type != 'user':
+        return Response({
+            'error': 'Only user accounts can be upgraded. Your current account type is already set.'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Get the new account type from request
+    new_account_type = request.data.get('account_type')
+    
+    if new_account_type not in ['talent', 'agency']:
+        return Response({
+            'error': 'Invalid account type. Choose either "talent" or "agency".'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Update account type
+    user.account_type = new_account_type
+    
+    # Set the appropriate date field
+    from django.utils import timezone
+    if new_account_type == 'talent':
+        user.talent_date = timezone.now()
+    elif new_account_type == 'agency':
+        user.agency_date = timezone.now()
+        # Generate agency invite code
+        if not user.agency_invite_code:
+            user.agency_invite_code = uuid.uuid4().hex[:32]
+    
+    user.save()
+    
+    return Response({
+        'message': f'Account successfully upgraded to {new_account_type}',
+        'user': UserSerializer(user).data
+    }, status=status.HTTP_200_OK)

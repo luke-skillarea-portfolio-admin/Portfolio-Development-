@@ -1,4 +1,4 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api';
 
 // Helper function to make API requests
 async function apiRequest(endpoint, options = {}) {
@@ -198,6 +198,15 @@ export const authAPI = {
   switchAccountType: async () => {
     return apiRequest('/auth/account/switch/', {
       method: 'POST'
+    });
+  },
+
+  upgradeAccount: async (accountType) => {
+    return apiRequest('/auth/account/upgrade/', {
+      method: 'POST',
+      body: JSON.stringify({
+        account_type: accountType
+      }),
     });
   },
 

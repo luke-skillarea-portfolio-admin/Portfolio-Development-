@@ -61,6 +61,7 @@ urlpatterns = [
     path('link-account/', views.link_account_view, name='link_account'),
     path('users/', views.users_list_view, name='users_list'),
     path('account/switch/', views.switch_account_type_view, name='switch_account_type'),
+    path('account/upgrade/', views.upgrade_account_view, name='upgrade_account'),
     path('login/', views.login_view, name='login'),
     path('login/admin/', views.login_admin_view, name='login_admin'),
     path('logout/', views.logout_view, name='logout'),
