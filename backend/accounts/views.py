@@ -4111,11 +4111,19 @@ def upgrade_account_view(request):
     
     # Get the new account type from request
     new_account_type = request.data.get('account_type')
+    agency_tier = request.data.get('agency_tier', None)
     
     if new_account_type not in ['talent', 'agency']:
         return Response({
             'error': 'Invalid account type. Choose either "talent" or "agency".'
         }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Validate agency tier if upgrading to agency
+    if new_account_type == 'agency':
+        if not agency_tier or agency_tier not in ['tier1', 'tier2']:
+            return Response({
+                'error': 'Invalid or missing agency tier. Choose either "tier1" or "tier2".'
+            }, status=status.HTTP_400_BAD_REQUEST)
     
     # Update account type
     user.account_type = new_account_type
@@ -4124,8 +4132,10 @@ def upgrade_account_view(request):
     from django.utils import timezone
     if new_account_type == 'talent':
         user.talent_date = timezone.now()
+        user.agency_tier = None  # Clear agency tier for talent accounts
     elif new_account_type == 'agency':
         user.agency_date = timezone.now()
+        user.agency_tier = agency_tier
         # Generate agency invite code
         if not user.agency_invite_code:
             user.agency_invite_code = uuid.uuid4().hex[:32]

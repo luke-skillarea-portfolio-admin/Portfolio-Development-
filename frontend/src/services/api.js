@@ -201,12 +201,14 @@ export const authAPI = {
     });
   },
 
-  upgradeAccount: async (accountType) => {
+  upgradeAccount: async (accountType, agencyTier = null) => {
+    const body = { account_type: accountType };
+    if (agencyTier) {
+      body.agency_tier = agencyTier;
+    }
     return apiRequest('/auth/account/upgrade/', {
       method: 'POST',
-      body: JSON.stringify({
-        account_type: accountType
-      }),
+      body: JSON.stringify(body),
     });
   },
 

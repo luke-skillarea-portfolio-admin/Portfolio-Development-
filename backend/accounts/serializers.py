@@ -167,12 +167,13 @@ class PhotoPostSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     """Serializer for user data"""
     account_type_display = serializers.CharField(source='get_account_type_display', read_only=True)
+    agency_tier_display = serializers.CharField(source='get_agency_tier_display', read_only=True)
     can_switch_account = serializers.SerializerMethodField()
     switchable_account_type = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type']
         read_only_fields = ['id', 'date_joined', 'created_at']
 
     def get_can_switch_account(self, obj):

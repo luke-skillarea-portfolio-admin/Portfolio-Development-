@@ -19,6 +19,11 @@ class User(AbstractUser):
         ('private', 'Private'),    # Profile private, content requires access
     ]
 
+    AGENCY_TIER_CHOICES = [
+        ('tier1', 'Tier 1'),  # $39.99/month
+        ('tier2', 'Tier 2'),  # $69.99/month
+    ]
+
     email = models.EmailField()  # Remove unique constraint to allow talent + agency_talent per email
     account_type = models.CharField(
         max_length=20,
@@ -54,6 +59,14 @@ class User(AbstractUser):
     genre = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    # Agency tier (only for agency accounts)
+    agency_tier = models.CharField(
+        max_length=10,
+        choices=AGENCY_TIER_CHOICES,
+        null=True,
+        blank=True
+    )
 
     # Account type date tracking (when user became talent/agency)
     talent_date = models.DateTimeField(null=True, blank=True)  

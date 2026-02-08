@@ -206,8 +206,6 @@ export default function Auth({onNavigate}) {
                 }}
               >
                 <option value="user">User</option>
-                <option value="talent">Talent</option>
-                <option value="agency">Agency</option>
                 <option value="agency_talent">Agency Talent</option>
               </select>
             </div>

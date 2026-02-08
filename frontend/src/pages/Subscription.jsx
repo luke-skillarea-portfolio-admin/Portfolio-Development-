@@ -19,14 +19,19 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
             price: "$10.99 CAD",
             pricePerMonth: 10.99,
         },
-        agency: {
-            name: "Agency Subscription",
+        agency_tier1: {
+            name: "Agency Subscription - Tier 1",
             price: "$39.99 CAD",
             pricePerMonth: 39.99,
+        },
+        agency_tier2: {
+            name: "Agency Subscription - Tier 2",
+            price: "$69.99 CAD",
+            pricePerMonth: 69.99,
         }
     };
 
-    const handleUpgrade = async (accountType) => {
+    const handleUpgrade = async (accountType, agencyTier = null) => {
         if (loading) return;
         
         setError('');
@@ -34,9 +39,12 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         setLoading(true);
 
         try {
-            await authAPI.upgradeAccount(accountType);
+            await authAPI.upgradeAccount(accountType, agencyTier);
             await checkAuth(); // Refresh user data
-            setSuccess(`Successfully upgraded to ${SUBSCRIPTIONS[accountType].name}!`);
+            const subscriptionName = accountType === 'agency' 
+                ? SUBSCRIPTIONS[`agency_${agencyTier}`].name
+                : SUBSCRIPTIONS[accountType].name;
+            setSuccess(`Successfully upgraded to ${subscriptionName}!`);
         } catch (err) {
             setError(err?.message || 'Failed to upgrade account');
         } finally {
@@ -58,7 +66,8 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         if (user?.account_type === 'talent' || user?.account_type === 'agency_talent') {
             return SUBSCRIPTIONS.talent;
         } else if (user?.account_type === 'agency') {
-            return SUBSCRIPTIONS.agency;
+            const tier = user?.agency_tier || 'tier1';
+            return SUBSCRIPTIONS[`agency_${tier}`];
         }
         return null;
     };
@@ -133,17 +142,6 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     <span style={{ fontSize: '14px', color: '#999' }}> / month</span>
                                 </p>
                             </div>
-                            <ul style={{ 
-                                color: '#b0b0b0', 
-                                fontSize: '14px',
-                                marginBottom: '16px',
-                                paddingLeft: '20px'
-                            }}>
-                                <li>Upload and share your portfolio</li>
-                                <li>Connect with agencies and clients</li>
-                                <li>Showcase your talent and work</li>
-                                <li>Access to messaging and networking</li>
-                            </ul>
                             <button
                                 onClick={() => handleUpgrade('talent')}
                                 disabled={loading}
@@ -170,11 +168,12 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                             </button>
                         </div>
 
-                        {/* Agency Subscription Option */}
+                        {/* Agency Subscription Tier 1 Option */}
                         <div style={{
                             backgroundColor: '#2a2a2a',
                             borderRadius: '12px',
                             padding: '20px',
+                            marginBottom: '16px',
                             border: '1px solid #3a3a3a',
                         }}>
                             <div style={{ marginBottom: '12px' }}>
@@ -184,7 +183,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     marginBottom: '4px',
                                     fontWeight: '600'
                                 }}>
-                                    {SUBSCRIPTIONS.agency.name}
+                                    {SUBSCRIPTIONS.agency_tier1.name}
                                 </h3>
                                 <p style={{ 
                                     color: '#007bff', 
@@ -192,23 +191,12 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     fontWeight: 'bold',
                                     marginBottom: '8px'
                                 }}>
-                                    {SUBSCRIPTIONS.agency.price}
+                                    {SUBSCRIPTIONS.agency_tier1.price}
                                     <span style={{ fontSize: '14px', color: '#999' }}> / month</span>
                                 </p>
                             </div>
-                            <ul style={{ 
-                                color: '#b0b0b0', 
-                                fontSize: '14px',
-                                marginBottom: '16px',
-                                paddingLeft: '20px'
-                            }}>
-                                <li>Discover and connect with talent</li>
-                                <li>Manage multiple agency talent accounts</li>
-                                <li>Access to premium search features</li>
-                                <li>Agency branding and visibility</li>
-                            </ul>
                             <button
-                                onClick={() => handleUpgrade('agency')}
+                                onClick={() => handleUpgrade('agency', 'tier1')}
                                 disabled={loading}
                                 style={{
                                     width: '100%',
@@ -229,7 +217,59 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     if (!loading) e.target.style.backgroundColor = '#007bff';
                                 }}
                             >
-                                {loading ? 'Processing...' : 'Select Agency Subscription'}
+                                {loading ? 'Processing...' : 'Select Agency Tier 1'}
+                            </button>
+                        </div>
+
+                        {/* Agency Subscription Tier 2 Option */}
+                        <div style={{
+                            backgroundColor: '#2a2a2a',
+                            borderRadius: '12px',
+                            padding: '20px',
+                            border: '1px solid #3a3a3a',
+                        }}>
+                            <div style={{ marginBottom: '12px' }}>
+                                <h3 style={{ 
+                                    color: '#e0e0e0', 
+                                    fontSize: '18px', 
+                                    marginBottom: '4px',
+                                    fontWeight: '600'
+                                }}>
+                                    {SUBSCRIPTIONS.agency_tier2.name}
+                                </h3>
+                                <p style={{ 
+                                    color: '#28a745', 
+                                    fontSize: '24px', 
+                                    fontWeight: 'bold',
+                                    marginBottom: '8px'
+                                }}>
+                                    {SUBSCRIPTIONS.agency_tier2.price}
+                                    <span style={{ fontSize: '14px', color: '#999' }}> / month</span>
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => handleUpgrade('agency', 'tier2')}
+                                disabled={loading}
+                                style={{
+                                    width: '100%',
+                                    padding: '12px',
+                                    backgroundColor: loading ? '#555' : '#28a745',
+                                    color: '#fff',
+                                    border: 'none',
+                                    borderRadius: '8px',
+                                    fontSize: '16px',
+                                    fontWeight: '600',
+                                    cursor: loading ? 'not-allowed' : 'pointer',
+                                    transition: 'background-color 0.2s',
+                                }}
+                                onMouseEnter={(e) => {
+                                    if (!loading) e.target.style.backgroundColor = '#218838';
+                                }}
+                                onMouseLeave={(e) => {
+                                    if (!loading) e.target.style.backgroundColor = '#28a745';
+                                }}
+                            >
+                                {loading ? 'Processing...' : 'Select Agency Tier 2'}
                             </button>
                         </div>
                     </div>
