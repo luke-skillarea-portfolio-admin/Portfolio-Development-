@@ -558,61 +558,74 @@ def video_stream_view(request, video_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def my_content_view(request):
-    """Get current user's content organized by public/private sections"""
+    """Get current user's content organized by public/private/hidden sections"""
     user = request.user
 
     # Agency accounts see content from all their agency talents
     if user.account_type == 'agency':
         agency_talents = User.objects.filter(account_type='agency_talent', agency=user)
-        
+
         # Get subfolders owned by the agency (not by the talents)
         public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
         private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
-        
+        hidden_subfolders = Subfolder.objects.filter(user=user, privacy_type='hidden')
+
         # Get videos/posts from all agency talents
         public_videos = Video.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
         private_videos = Video.objects.filter(user__in=agency_talents, privacy='private', subfolder__isnull=True)
+        hidden_videos = Video.objects.filter(user__in=agency_talents, privacy='hidden', subfolder__isnull=True)
         public_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
         private_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='private', subfolder__isnull=True)
-    
+        hidden_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='hidden', subfolder__isnull=True)
+
     # Agency talent accounts see content from their own + other agency talents from same agency
     elif user.account_type == 'agency_talent':
         if user.agency:
             # Get all agency talents from the same agency (including self)
             agency_talents = User.objects.filter(account_type='agency_talent', agency=user.agency)
-            
+
             # Get subfolders owned by the agency (not by the talents)
             public_subfolders = Subfolder.objects.filter(user=user.agency, privacy_type='public')
             private_subfolders = Subfolder.objects.filter(user=user.agency, privacy_type='private')
+            hidden_subfolders = Subfolder.objects.filter(user=user.agency, privacy_type='hidden')
         else:
             # If no agency set, just show own content
             agency_talents = [user]
             public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
             private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
-        
+            hidden_subfolders = Subfolder.objects.filter(user=user, privacy_type='hidden')
+
         # Get videos/posts from all agency talents in same agency
         public_videos = Video.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
         private_videos = Video.objects.filter(user__in=agency_talents, privacy='private', subfolder__isnull=True)
+        hidden_videos = Video.objects.filter(user__in=agency_talents, privacy='hidden', subfolder__isnull=True)
         public_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
         private_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='private', subfolder__isnull=True)
+        hidden_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='hidden', subfolder__isnull=True)
 
     # Admin sees all content
     elif user.account_type == 'admin':
         public_subfolders = Subfolder.objects.filter(privacy_type='public')
         private_subfolders = Subfolder.objects.filter(privacy_type='private')
+        hidden_subfolders = Subfolder.objects.filter(privacy_type='hidden')
         public_videos = Video.objects.filter(privacy='public', subfolder__isnull=True)
         private_videos = Video.objects.filter(privacy='private', subfolder__isnull=True)
+        hidden_videos = Video.objects.filter(privacy='hidden', subfolder__isnull=True)
         public_posts = PhotoPost.objects.filter(privacy='public', subfolder__isnull=True)
         private_posts = PhotoPost.objects.filter(privacy='private', subfolder__isnull=True)
+        hidden_posts = PhotoPost.objects.filter(privacy='hidden', subfolder__isnull=True)
 
     # Regular talent accounts see only their own content
     else:
         public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
         private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
+        hidden_subfolders = Subfolder.objects.filter(user=user, privacy_type='hidden')
         public_videos = Video.objects.filter(user=user, privacy='public', subfolder__isnull=True)
         private_videos = Video.objects.filter(user=user, privacy='private', subfolder__isnull=True)
+        hidden_videos = Video.objects.filter(user=user, privacy='hidden', subfolder__isnull=True)
         public_posts = PhotoPost.objects.filter(user=user, privacy='public', subfolder__isnull=True)
         private_posts = PhotoPost.objects.filter(user=user, privacy='private', subfolder__isnull=True)
+        hidden_posts = PhotoPost.objects.filter(user=user, privacy='hidden', subfolder__isnull=True)
 
     return Response({
         'public': {
@@ -624,6 +637,11 @@ def my_content_view(request):
             'subfolders': SubfolderSerializer(private_subfolders, many=True).data,
             'videos': VideoSerializer(private_videos, many=True, context={'request': request}).data,
             'photo_posts': PhotoPostSerializer(private_posts, many=True, context={'request': request}).data,
+        },
+        'hidden': {
+            'subfolders': SubfolderSerializer(hidden_subfolders, many=True).data,
+            'videos': VideoSerializer(hidden_videos, many=True, context={'request': request}).data,
+            'photo_posts': PhotoPostSerializer(hidden_posts, many=True, context={'request': request}).data,
         }
     })
 
@@ -631,11 +649,11 @@ def my_content_view(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_subfolder_view(request):
-    """Create a subfolder in public or private section (agency only, not agency_talent)"""
+    """Create a subfolder in public, private, or hidden section (agency only, not agency_talent)"""
     # Agency talent cannot create subfolders
     if request.user.account_type == 'agency_talent':
         return Response({'error': 'Agency talent accounts cannot create folders. Only your agency can create folders.'}, status=403)
-    
+
     name = request.data.get('name', '').strip()
     description = request.data.get('description', '').strip()
     privacy_type = request.data.get('privacy_type', 'public')
@@ -643,8 +661,8 @@ def create_subfolder_view(request):
     if not name:
         return Response({'error': 'Subfolder name is required'}, status=400)
 
-    if privacy_type not in ['public', 'private']:
-        return Response({'error': 'privacy_type must be public or private'}, status=400)
+    if privacy_type not in ['public', 'private', 'hidden']:
+        return Response({'error': 'privacy_type must be public, private, or hidden'}, status=400)
 
     # Check for duplicate name within same privacy type
     if Subfolder.objects.filter(user=request.user, name=name, privacy_type=privacy_type).exists():
@@ -789,13 +807,13 @@ def move_video_view(request, video_id):
     privacy = request.data.get('privacy')
 
     if privacy is not None:
-        if privacy not in ['public', 'private']:
-            return Response({'error': 'Privacy must be public or private'}, status=400)
-        
+        if privacy not in ['public', 'private', 'hidden']:
+            return Response({'error': 'Privacy must be public, private, or hidden'}, status=400)
+
         # Agency talent accounts cannot change privacy at all
         if user.account_type == 'agency_talent':
             return Response({'error': 'Agency talent accounts cannot change post privacy'}, status=403)
-        
+
         video.privacy = privacy
         # When changing privacy directly, remove from any subfolder
         video.subfolder = None
@@ -875,13 +893,13 @@ def move_photo_post_view(request, post_id):
     privacy = request.data.get('privacy')
 
     if privacy is not None:
-        if privacy not in ['public', 'private']:
-            return Response({'error': 'Privacy must be public or private'}, status=400)
-        
+        if privacy not in ['public', 'private', 'hidden']:
+            return Response({'error': 'Privacy must be public, private, or hidden'}, status=400)
+
         # Agency talent accounts cannot change privacy at all
         if user.account_type == 'agency_talent':
             return Response({'error': 'Agency talent accounts cannot change post privacy'}, status=403)
-        
+
         post.privacy = privacy
 
     # Check if subfolder_id key exists in request (not just if value is truthy)
@@ -1294,10 +1312,28 @@ def respond_to_private_folder_access_request_view(request, request_id):
             owner=request.user,
             granted_to=access_request.requester
         )
+        # Notify requester that access was granted
+        Notification.create_notification(
+            recipient=access_request.requester,
+            notification_type='private_folder_access_granted',
+            message=f'{request.user.username} approved your private folder access request',
+            actor=request.user,
+            related_object_type='private_folder_access',
+            related_object_id=access_request.id
+        )
         return Response({'message': f'Access granted to {access_request.requester.username}'})
     else:
         access_request.status = 'denied'
         access_request.save()
+        # Notify requester that access was denied
+        Notification.create_notification(
+            recipient=access_request.requester,
+            notification_type='private_folder_access_denied',
+            message=f'{request.user.username} denied your private folder access request',
+            actor=request.user,
+            related_object_type='private_folder_access_request',
+            related_object_id=access_request.id
+        )
         return Response({'message': 'Access request denied'})
 
 
@@ -2431,6 +2467,7 @@ def get_privacy_settings_view(request):
         'choices': [
             {'value': 'public', 'label': 'Public', 'description': 'Your profile and public folder are visible to everyone'},
             {'value': 'private', 'label': 'Private', 'description': 'All content moves to private folder. Users need to request access.'},
+            {'value': 'hidden', 'label': 'Hidden', 'description': 'Profile not discoverable in search, but accessible via direct link.'},
         ]
     }, status=status.HTTP_200_OK)
 
@@ -2441,10 +2478,16 @@ def update_privacy_settings_view(request):
     """Update current user's privacy settings and bulk-move all content"""
     privacy_setting = request.data.get('privacy_setting')
 
-    valid_choices = ['public', 'private']
+    valid_choices = ['public', 'private', 'hidden']
     if privacy_setting not in valid_choices:
         return Response({
             'error': f'Invalid privacy setting. Must be one of: {valid_choices}'
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    # Agency talents can only use public or hidden (not private)
+    if request.user.account_type == 'agency_talent' and privacy_setting == 'private':
+        return Response({
+            'error': 'Agency talents can only use public or hidden privacy settings'
         }, status=status.HTTP_400_BAD_REQUEST)
 
     old_setting = request.user.privacy_setting
@@ -2452,15 +2495,15 @@ def update_privacy_settings_view(request):
     request.user.save(update_fields=['privacy_setting'])
 
     if old_setting != privacy_setting:
-        # Move all videos to the new privacy folder
+        # Move all videos to the appropriate privacy folder
         Video.objects.filter(user=request.user).update(privacy=privacy_setting, subfolder=None)
-        # Move all photo posts to the new privacy folder
+        # Move all photo posts to the appropriate privacy folder
         PhotoPost.objects.filter(user=request.user).update(privacy=privacy_setting, subfolder=None)
         # Update all subfolders to match the new privacy type
         Subfolder.objects.filter(user=request.user).update(privacy_type=privacy_setting)
 
     return Response({
-        'message': 'Privacy settings updated successfully. All content moved to ' + privacy_setting + ' folder.',
+        'message': 'Privacy settings updated successfully.',
         'privacy_setting': request.user.privacy_setting
     }, status=status.HTTP_200_OK)
 
@@ -3874,14 +3917,25 @@ def respond_to_profile_access_request_view(request, request_id):
         # Notify requester that access was granted
         Notification.create_notification(
             recipient=access_request.requester,
-            notification_type='profile_access_request',
+            notification_type='profile_access_granted',
             message=f'{request.user.username} approved your profile access request',
-            actor=request.user
+            actor=request.user,
+            related_object_type='profile_access',
+            related_object_id=access_request.id
         )
         return Response({'message': f'Access granted to {access_request.requester.username}'})
     else:
         access_request.status = 'denied'
         access_request.save()
+        # Notify requester that access was denied
+        Notification.create_notification(
+            recipient=access_request.requester,
+            notification_type='profile_access_denied',
+            message=f'{request.user.username} denied your profile access request',
+            actor=request.user,
+            related_object_type='profile_access_request',
+            related_object_id=access_request.id
+        )
         return Response({'message': 'Access request denied'})
 
 
@@ -3926,7 +3980,11 @@ def check_profile_access_view(request, username):
     if profile_owner.privacy_setting == 'public':
         return Response({'has_access': True, 'is_public': True})
 
-    # Check if granted access
+    # Check if hidden profile - accessible via direct link but not in search
+    if profile_owner.privacy_setting == 'hidden':
+        return Response({'has_access': True, 'is_hidden': True})
+
+    # For private profiles, check if granted access
     has_access = ProfileAccess.objects.filter(profile_owner=profile_owner, granted_to=request.user).exists()
 
     # Check for pending request
@@ -3941,6 +3999,7 @@ def check_profile_access_view(request, username):
 
     return Response({
         'has_access': has_access,
+        'is_private': True,
         'pending_request': pending_request,
         'denied_request': denied_request
     })
@@ -3967,13 +4026,15 @@ def search_accounts_view(request):
     if not query:
         return Response({'accounts': [], 'query': ''})
 
-    # Search for accounts (talents, agencies, users) - exclude admins and suspended
+    # Search for accounts (talents, agencies, users) - exclude admins, suspended, and hidden profiles
     accounts = User.objects.filter(
         username__icontains=query,
     ).exclude(
         account_type='admin'
     ).exclude(
         is_suspended=True
+    ).exclude(
+        privacy_setting='hidden'  # Hidden profiles are not discoverable in search
     ).order_by('username')[:limit]
 
     print(f"Search query: {query}, Found {accounts.count()} accounts")
@@ -3988,6 +4049,7 @@ def search_accounts_view(request):
             'bio': account.bio[:100] if account.bio else None,
             'genre': account.genre if account.genre else None,
             'is_private': account.privacy_setting == 'private',
+            'is_hidden': account.privacy_setting == 'hidden',
         })
 
     return Response({
@@ -4030,7 +4092,11 @@ def search_posts_view(request):
             privacy='public',
             user__is_active=True,
             user__is_suspended=False
-        ).exclude(user__account_type='admin')
+        ).exclude(
+            user__account_type='admin'
+        ).exclude(
+            user__privacy_setting='hidden'  # Exclude posts from hidden profiles
+        )
 
         if is_hashtag_search:
             # Search for hashtag pattern in description
@@ -4061,7 +4127,11 @@ def search_posts_view(request):
             privacy='public',
             user__is_active=True,
             user__is_suspended=False
-        ).exclude(user__account_type='admin')
+        ).exclude(
+            user__account_type='admin'
+        ).exclude(
+            user__privacy_setting='hidden'  # Exclude posts from hidden profiles
+        )
 
         if is_hashtag_search:
             photo_query = photo_query.filter(description__icontains=f'#{query}')
@@ -4423,7 +4493,7 @@ def handle_invoice_payment_succeeded(invoice):
 def handle_invoice_payment_failed(invoice):
     """Handle failed invoice payment"""
     customer_id = invoice['customer']
-    
+
     try:
         user = User.objects.get(stripe_customer_id=customer_id)
         user.subscription_status = 'past_due'
@@ -4431,3 +4501,204 @@ def handle_invoice_payment_failed(invoice):
         # Here you could send an email notification to the user
     except User.DoesNotExist:
         pass
+
+
+# ============================================
+# Agency Talent Management Views
+# ============================================
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def agency_talents_list_view(request):
+    """
+    Get list of all agency talents under the current agency.
+    Only accessible by agency accounts.
+    """
+    user = request.user
+
+    if user.account_type != 'agency':
+        return Response({'error': 'Only agency accounts can access this endpoint'}, status=403)
+
+    agency_talents = User.objects.filter(
+        account_type='agency_talent',
+        agency=user
+    ).order_by('username')
+
+    talents = []
+    for talent in agency_talents:
+        # Count videos and photos
+        video_count = Video.objects.filter(user=talent).count()
+        photo_count = PhotoPost.objects.filter(user=talent).count()
+
+        talents.append({
+            'id': talent.id,
+            'username': talent.username,
+            'email': talent.email,
+            'bio': talent.bio,
+            'genre': talent.genre,
+            'privacy_setting': talent.privacy_setting,
+            'created_at': talent.created_at.isoformat(),
+            'video_count': video_count,
+            'photo_count': photo_count,
+            'total_posts': video_count + photo_count,
+        })
+
+    return Response({
+        'agency_talents': talents,
+        'count': len(talents)
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def agency_talent_content_view(request, talent_id):
+    """
+    Get content (folders and posts) for a specific agency talent.
+    Only accessible by the agency that owns the talent.
+    """
+    user = request.user
+
+    if user.account_type != 'agency':
+        return Response({'error': 'Only agency accounts can access this endpoint'}, status=403)
+
+    try:
+        talent = User.objects.get(id=talent_id, account_type='agency_talent', agency=user)
+    except User.DoesNotExist:
+        return Response({'error': 'Agency talent not found or not under your agency'}, status=404)
+
+    # Get subfolders for this talent
+    public_subfolders = Subfolder.objects.filter(user=talent, privacy_type='public')
+    private_subfolders = Subfolder.objects.filter(user=talent, privacy_type='private')
+    hidden_subfolders = Subfolder.objects.filter(user=talent, privacy_type='hidden')
+
+    # Get root videos/photos (not in any subfolder)
+    public_videos = Video.objects.filter(user=talent, privacy='public', subfolder__isnull=True)
+    private_videos = Video.objects.filter(user=talent, privacy='private', subfolder__isnull=True)
+    hidden_videos = Video.objects.filter(user=talent, privacy='hidden', subfolder__isnull=True)
+    public_photos = PhotoPost.objects.filter(user=talent, privacy='public', subfolder__isnull=True)
+    private_photos = PhotoPost.objects.filter(user=talent, privacy='private', subfolder__isnull=True)
+    hidden_photos = PhotoPost.objects.filter(user=talent, privacy='hidden', subfolder__isnull=True)
+
+    def serialize_subfolder(sf):
+        return {
+            'id': sf.id,
+            'name': sf.name,
+            'privacy_type': sf.privacy_type,
+            'video_count': sf.videos.count(),
+            'photo_post_count': sf.photo_posts.count(),
+            'created_at': sf.created_at.isoformat(),
+        }
+
+    def serialize_video(v):
+        return {
+            'id': v.id,
+            'video_url': v.video_url,
+            'stream_url': v.stream_url,
+            'description': v.description,
+            'privacy': v.privacy,
+            'created_at': v.created_at.isoformat(),
+        }
+
+    def serialize_photo(p):
+        return {
+            'id': p.id,
+            'description': p.description,
+            'privacy': p.privacy,
+            'created_at': p.created_at.isoformat(),
+            'images': [{'id': img.id, 'image_url': img.image_url} for img in p.photos.all()[:1]],
+        }
+
+    return Response({
+        'talent': {
+            'id': talent.id,
+            'username': talent.username,
+            'privacy_setting': talent.privacy_setting,
+        },
+        'public': {
+            'subfolders': [serialize_subfolder(sf) for sf in public_subfolders],
+            'videos': [serialize_video(v) for v in public_videos],
+            'photo_posts': [serialize_photo(p) for p in public_photos],
+        },
+        'private': {
+            'subfolders': [serialize_subfolder(sf) for sf in private_subfolders],
+            'videos': [serialize_video(v) for v in private_videos],
+            'photo_posts': [serialize_photo(p) for p in private_photos],
+        },
+        'hidden': {
+            'subfolders': [serialize_subfolder(sf) for sf in hidden_subfolders],
+            'videos': [serialize_video(v) for v in hidden_videos],
+            'photo_posts': [serialize_photo(p) for p in hidden_photos],
+        }
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def agency_update_talent_privacy_view(request, talent_id):
+    """
+    Update the privacy setting for an agency talent's profile.
+    Only accessible by the agency that owns the talent.
+    """
+    user = request.user
+
+    if user.account_type != 'agency':
+        return Response({'error': 'Only agency accounts can access this endpoint'}, status=403)
+
+    try:
+        talent = User.objects.get(id=talent_id, account_type='agency_talent', agency=user)
+    except User.DoesNotExist:
+        return Response({'error': 'Agency talent not found or not under your agency'}, status=404)
+
+    new_setting = request.data.get('privacy_setting')
+
+    # Agency talents can only be public or hidden (not private)
+    if new_setting not in ['public', 'hidden']:
+        return Response({'error': 'Agency talents can only have public or hidden privacy'}, status=400)
+
+    talent.privacy_setting = new_setting
+    talent.save()
+
+    return Response({
+        'message': f'Privacy updated to {new_setting}',
+        'privacy_setting': talent.privacy_setting
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def agency_update_talent_subfolder_privacy_view(request, talent_id, subfolder_id):
+    """
+    Update the privacy setting for a subfolder belonging to an agency talent.
+    Only accessible by the agency that owns the talent.
+    """
+    user = request.user
+
+    if user.account_type != 'agency':
+        return Response({'error': 'Only agency accounts can access this endpoint'}, status=403)
+
+    try:
+        talent = User.objects.get(id=talent_id, account_type='agency_talent', agency=user)
+    except User.DoesNotExist:
+        return Response({'error': 'Agency talent not found or not under your agency'}, status=404)
+
+    try:
+        subfolder = Subfolder.objects.get(id=subfolder_id, user=talent)
+    except Subfolder.DoesNotExist:
+        return Response({'error': 'Subfolder not found'}, status=404)
+
+    new_privacy = request.data.get('privacy_type')
+
+    if new_privacy not in ['public', 'private', 'hidden']:
+        return Response({'error': 'Invalid privacy type'}, status=400)
+
+    subfolder.privacy_type = new_privacy
+    subfolder.save()
+
+    return Response({
+        'message': f'Subfolder privacy updated to {new_privacy}',
+        'subfolder': {
+            'id': subfolder.id,
+            'name': subfolder.name,
+            'privacy_type': subfolder.privacy_type
+        }
+    })

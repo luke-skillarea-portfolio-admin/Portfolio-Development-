@@ -375,53 +375,48 @@ class AgencyTalentInviteRegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
     password_confirm = serializers.CharField(write_only=True)
     invite_code = serializers.CharField(write_only=True)
-    
+    username = serializers.CharField(required=True)
+
     class Meta:
         model = User
-        fields = ['email', 'password', 'password_confirm', 'invite_code']
-    
+        fields = ['username', 'email', 'password', 'password_confirm', 'invite_code']
+
+    def validate_username(self, value):
+        """Validate that the username is unique"""
+        if User.objects.filter(username=value).exists():
+            raise serializers.ValidationError("This username is already taken.")
+        return value
+
     def validate(self, attrs):
         email = attrs.get('email')
         password = attrs.get('password')
         password_confirm = attrs.get('password_confirm')
-        
+
         # Since this is now only called from authenticated talent accounts,
         # password validation is handled at the view level
         # We just need to validate the invite code
-        
+
         # Validate invite code and get the associated agency
         invite_code = attrs.get('invite_code')
         agency = User.get_agency_from_invite_code(invite_code)
         if not agency:
             raise serializers.ValidationError({"invite_code": "Invalid invite code."})
-        
+
         attrs['agency'] = agency
         return attrs
-    
+
     def create(self, validated_data):
         validated_data.pop('password_confirm')
         password = validated_data.pop('password')
         validated_data.pop('invite_code')  # Remove invite_code as it's not a model field
         agency = validated_data.pop('agency')
-        
-        # Generate username: {AgencyName}Talent{N} where N is the count of agency talents for this agency + 1
-        talent_count = User.objects.filter(agency=agency, account_type='agency_talent').count()
-        base_username = f"{agency.username}Talent{talent_count + 1}"
-        username = base_username
-        
-        # Ensure username is unique (in case of edge cases)
-        counter = 1
-        while User.objects.filter(username=username).exists():
-            username = f"{base_username}_{counter}"
-            counter += 1
-        
-        validated_data['username'] = username
+
         validated_data['account_type'] = 'agency_talent'
         validated_data['agency'] = agency
-        
+
         # Create user without password first
         user = User(**validated_data)
-        
+
         # Set password directly (it's already hashed from the existing account)
         user.password = password
         user.save()

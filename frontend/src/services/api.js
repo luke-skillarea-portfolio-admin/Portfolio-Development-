@@ -141,12 +141,13 @@ export const authAPI = {
     });
   },
 
-  registerAgencyTalentViaInvite: async (inviteCode) => {
+  registerAgencyTalentViaInvite: async (inviteCode, username) => {
     return apiRequest('/auth/register/agency-talent-invite/', {
       method: 'POST',
       requireAuth: true,
       body: JSON.stringify({
         invite_code: inviteCode,
+        username: username,
       }),
     });
   },
@@ -1109,5 +1110,30 @@ export const searchAPI = {
     params.append('type', type);
     params.append('limit', limit.toString());
     return apiRequest(`/auth/search/posts/?${params.toString()}`);
+  },
+};
+
+// Agency Talent Management API
+export const agencyAPI = {
+  getAgencyTalents: async () => {
+    return apiRequest('/auth/agency/talents/');
+  },
+
+  getTalentContent: async (talentId) => {
+    return apiRequest(`/auth/agency/talents/${talentId}/content/`);
+  },
+
+  updateTalentPrivacy: async (talentId, privacySetting) => {
+    return apiRequest(`/auth/agency/talents/${talentId}/privacy/`, {
+      method: 'POST',
+      body: JSON.stringify({ privacy_setting: privacySetting }),
+    });
+  },
+
+  updateTalentSubfolderPrivacy: async (talentId, subfolderId, privacyType) => {
+    return apiRequest(`/auth/agency/talents/${talentId}/subfolders/${subfolderId}/privacy/`, {
+      method: 'POST',
+      body: JSON.stringify({ privacy_type: privacyType }),
+    });
   },
 };

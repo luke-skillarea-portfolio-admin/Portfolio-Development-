@@ -5,6 +5,7 @@ import { FiArrowLeft } from "react-icons/fi";
 
 export default function JoinAgencyTalent({ onBack }) {
   const [inviteCode, setInviteCode] = useState('');
+  const [username, setUsername] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
@@ -17,7 +18,7 @@ export default function JoinAgencyTalent({ onBack }) {
     setLoading(true);
 
     try {
-      const data = await authAPI.registerAgencyTalentViaInvite(inviteCode);
+      const data = await authAPI.registerAgencyTalentViaInvite(inviteCode, username);
       setSuccess('Agency talent account created successfully! You can now switch between your accounts.');
       setInviteCode('');
       
@@ -187,6 +188,43 @@ export default function JoinAgencyTalent({ onBack }) {
 
           <div style={{ marginBottom: '20px' }}>
             <label
+              htmlFor="username"
+              style={{
+                display: 'block',
+                marginBottom: '8px',
+                fontSize: '14px',
+                fontWeight: '500',
+                color: '#b0b0b0',
+              }}
+            >
+              Username for Agency Talent Account
+            </label>
+            <input
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              disabled={loading || success}
+              style={{
+                width: '100%',
+                padding: '12px',
+                border: '1px solid #555',
+                borderRadius: '6px',
+                fontSize: '16px',
+                boxSizing: 'border-box',
+                backgroundColor: '#2a2a2a',
+                color: '#e0e0e0',
+              }}
+              placeholder="Choose a username (e.g., mila)"
+            />
+            <div style={{ marginTop: '8px', fontSize: '12px', color: '#888' }}>
+              This will be your public username for this agency talent account
+            </div>
+          </div>
+
+          <div style={{ marginBottom: '20px' }}>
+            <label
               htmlFor="inviteCode"
               style={{
                 display: 'block',
@@ -217,9 +255,6 @@ export default function JoinAgencyTalent({ onBack }) {
               }}
               placeholder="Enter your agency invite code"
             />
-            <div style={{ marginTop: '8px', fontSize: '12px', color: '#888' }}>
-              Your username will be auto-generated (e.g., AgencyNameTalent1)
-            </div>
           </div>
 
           <div style={{ marginBottom: '20px', padding: '12px', backgroundColor: '#1f2937', borderRadius: '6px' }}>
@@ -237,7 +272,7 @@ export default function JoinAgencyTalent({ onBack }) {
 
           <button
             type="submit"
-            disabled={loading || !inviteCode.trim() || success}
+            disabled={loading || !inviteCode.trim() || !username.trim() || success}
             style={{
               width: '100%',
               padding: '14px',
@@ -257,7 +292,7 @@ export default function JoinAgencyTalent({ onBack }) {
         <div style={{ marginTop: '20px', padding: '12px', backgroundColor: '#1f2937', borderRadius: '6px', fontSize: '12px', color: '#888' }}>
           <p><strong>What happens when you join:</strong></p>
           <ul style={{ margin: '8px 0', paddingLeft: '16px' }}>
-            <li>A new agency talent account will be created with the same email and password</li>
+            <li>A new agency talent account will be created with your chosen username</li>
             <li>You can switch between your talent and agency talent accounts</li>
             <li>Both accounts will share the same login credentials</li>
             <li>The agency will be notified of your new account</li>

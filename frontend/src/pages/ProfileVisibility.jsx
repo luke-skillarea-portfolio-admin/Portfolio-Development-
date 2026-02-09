@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
 import { privacyAPI, contentAPI, profileAccessAPI } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 import {
     FiArrowLeft, FiGlobe, FiLock, FiLoader, FiCheck,
-    FiChevronRight, FiUserCheck, FiUserX, FiUsers, FiTrash2
+    FiChevronRight, FiUserCheck, FiUserX, FiUsers, FiTrash2, FiEyeOff
 } from "react-icons/fi";
 import "../styles/Settings.css";
 import "../styles/ProfileVisibility.css";
@@ -11,6 +12,7 @@ import FooterLogo from "../assets/FooterLogo.png";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
 
 export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate, onNavigateToFolder }) {
+    const { user } = useAuth();
     const [privacySetting, setPrivacySetting] = useState('public');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -19,6 +21,7 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
 
     const [publicCount, setPublicCount] = useState(0);
     const [privateCount, setPrivateCount] = useState(0);
+    const [hiddenCount, setHiddenCount] = useState(0);
 
     // Profile access management state
     const [accessRequests, setAccessRequests] = useState([]);
@@ -27,20 +30,34 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
     const [respondingTo, setRespondingTo] = useState(null);
     const [revokingUser, setRevokingUser] = useState(null);
 
-    const profilePrivacyOptions = [
+    // Agency Talents can only use Public and Hidden (not Private)
+    const isAgencyTalent = user?.account_type === 'agency_talent';
+
+    const allPrivacyOptions = [
         {
             value: 'public',
             label: 'Public Profile',
-            description: 'All content moves to public folder. Visible to everyone.',
+            description: 'Visible to everyone. Your profile appears in search results.',
             icon: FiGlobe
         },
         {
             value: 'private',
             label: 'Private Profile',
-            description: 'All content moves to private folder. Users must request access.',
-            icon: FiLock
+            description: 'Users must request access to view your profile and content.',
+            icon: FiLock,
+            hideForAgencyTalent: true
+        },
+        {
+            value: 'hidden',
+            label: 'Hidden Profile',
+            description: 'Not discoverable in search, but accessible via direct link.',
+            icon: FiEyeOff
         }
     ];
+
+    const profilePrivacyOptions = isAgencyTalent
+        ? allPrivacyOptions.filter(opt => !opt.hideForAgencyTalent)
+        : allPrivacyOptions;
 
     useEffect(() => {
         fetchData();
@@ -57,6 +74,7 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
 
             const pub = contentData.public || { subfolders: [], videos: [], photo_posts: [] };
             const priv = contentData.private || { subfolders: [], videos: [], photo_posts: [] };
+            const hid = contentData.hidden || { subfolders: [], videos: [], photo_posts: [] };
 
             const pubSubfolderCount = pub.subfolders.reduce(
                 (acc, sf) => acc + (sf.video_count || 0) + (sf.photo_post_count || 0), 0
@@ -64,9 +82,13 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
             const privSubfolderCount = priv.subfolders.reduce(
                 (acc, sf) => acc + (sf.video_count || 0) + (sf.photo_post_count || 0), 0
             );
+            const hidSubfolderCount = hid.subfolders.reduce(
+                (acc, sf) => acc + (sf.video_count || 0) + (sf.photo_post_count || 0), 0
+            );
 
             setPublicCount(pub.videos.length + pub.photo_posts.length + pubSubfolderCount);
             setPrivateCount(priv.videos.length + priv.photo_posts.length + privSubfolderCount);
+            setHiddenCount(hid.videos.length + hid.photo_posts.length + hidSubfolderCount);
         } catch (err) {
             setError('Failed to load settings');
             console.error(err);
@@ -78,7 +100,7 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
     const handleProfilePrivacyChange = async (newSetting) => {
         if (newSetting === privacySetting || saving) return;
 
-        const totalContent = publicCount + privateCount;
+        const totalContent = publicCount + privateCount + hiddenCount;
         const confirmMsg = totalContent > 0
             ? `This will move ALL your content (${totalContent} items) to the ${newSetting} folder. Continue?`
             : `Set your profile to ${newSetting}?`;
@@ -263,6 +285,22 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
                                     </div>
                                     <FiChevronRight size={20} className="main-folder-arrow" />
                                 </button>
+
+                                {/* Hidden Folder */}
+                                <button
+                                    className="main-folder-card hidden"
+                                    onClick={() => onNavigateToFolder('hidden')}
+                                >
+                                    <div className="main-folder-icon">
+                                        <FiEyeOff size={28} />
+                                    </div>
+                                    <div className="main-folder-info">
+                                        <span className="main-folder-name">Hidden Folder</span>
+                                        <span className="main-folder-desc">Accessible via direct link only</span>
+                                        <span className="main-folder-count">{hiddenCount} items</span>
+                                    </div>
+                                    <FiChevronRight size={20} className="main-folder-arrow" />
+                                </button>
                             </div>
                         </div>
 
@@ -365,7 +403,8 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
                         <div className="privacy-note">
                             <p>
                                 <strong>Public:</strong> Visible to everyone<br />
-                                <strong>Private:</strong> Only you and users you grant access can view
+                                {!isAgencyTalent && <><strong>Private:</strong> Only you and users you grant access can view<br /></>}
+                                <strong>Hidden:</strong> Not discoverable, but accessible via direct link
                             </p>
                         </div>
                     </>

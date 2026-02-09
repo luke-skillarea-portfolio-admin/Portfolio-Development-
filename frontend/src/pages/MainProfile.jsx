@@ -1,15 +1,15 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus } from "react-icons/fi";
-import { videosAPI, postsAPI, foldersAPI, contentAPI } from "../services/api";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight } from "react-icons/fi";
+import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI } from "../services/api";
 import { MdHandshake } from "react-icons/md";
 import FolderPopup from "../components/FolderPopup";
 import FolderOptionsModal from "../components/FolderOptionsModal";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 
-export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNavigateToSettings }) {
+export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onProfileClick, onAgencyTalentClick }) {
     //main profile shows the logged in user's profile
     const { user } = useAuth();
 
@@ -42,6 +42,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
     const [folderOptionsModal, setFolderOptionsModal] = useState(null);
     const longPressTimerRef = useRef(null);
     const longPressThreshold = 500; // 500ms for long press
+
+    // Agency talents state (for agency accounts)
+    const [agencyTalents, setAgencyTalents] = useState([]);
+    const [agencyTalentsLoading, setAgencyTalentsLoading] = useState(false);
 
     // Sidebar state
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -210,13 +214,26 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                 const posts = await postsAPI.getFeed();
                 const photos = (posts?.posts || []).filter(p => p.type === 'photo' && (p.user === user.id || p.user_username === user.username));
                 setMyPhotos(photos);
-                
+
                 // Load folders for editing
                 const folderData = await foldersAPI.getFolders();
                 setFolders(folderData || []);
-                
+
                 // Load content organized by public/private
                 await loadContent();
+
+                // If user is an agency, load their agency talents
+                if (user?.account_type === 'agency') {
+                    setAgencyTalentsLoading(true);
+                    try {
+                        const talentsData = await agencyAPI.getAgencyTalents();
+                        setAgencyTalents(talentsData.agency_talents || []);
+                    } catch (err) {
+                        console.error('Failed to load agency talents:', err);
+                    } finally {
+                        setAgencyTalentsLoading(false);
+                    }
+                }
             } catch (e) {
                 setVideosError(e?.message || "Failed to load posts");
             } finally {
@@ -227,7 +244,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
         if (user?.id) {
             loadMyContent();
         }
-    }, [user?.id, user?.username]);
+    }, [user?.id, user?.username, user?.account_type]);
 
     return (
         <div className="appShell">
@@ -280,7 +297,99 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
                             <span className="stat-value">{formatNumber(myVideos.length + myPhotos.length)}</span>
                             <span className="stat-label">Posts</span>
                         </div>
+                        {user?.account_type === 'agency' && (
+                            <div className="stat-item">
+                                <span className="stat-value">{agencyTalents.length}</span>
+                                <span className="stat-label">Talents</span>
+                            </div>
+                        )}
                     </div>
+
+                    {/* Agency Talents Section (only for agency accounts) */}
+                    {user?.account_type === 'agency' && (
+                        <div className="agency-talents-section" style={{ marginTop: '20px', marginBottom: '20px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                                <FiUsers size={18} color="#74a0ff" />
+                                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: 'rgba(255, 255, 255, 0.9)' }}>
+                                    My Agency Talents
+                                </h3>
+                            </div>
+                            {agencyTalentsLoading ? (
+                                <div style={{ padding: '20px', textAlign: 'center', color: 'rgba(255, 255, 255, 0.5)' }}>
+                                    <FiLoader size={20} className="spin" style={{ marginBottom: '8px' }} />
+                                    <p style={{ margin: 0 }}>Loading talents...</p>
+                                </div>
+                            ) : agencyTalents.length === 0 ? (
+                                <div style={{
+                                    padding: '20px',
+                                    textAlign: 'center',
+                                    color: 'rgba(255, 255, 255, 0.5)',
+                                    background: 'rgba(255, 255, 255, 0.03)',
+                                    borderRadius: '12px',
+                                    border: '1px solid rgba(255, 255, 255, 0.08)'
+                                }}>
+                                    <FiUsers size={32} style={{ marginBottom: '8px', opacity: 0.5 }} />
+                                    <p style={{ margin: 0 }}>No agency talents yet</p>
+                                    <p style={{ margin: '8px 0 0', fontSize: '13px' }}>Invite talents to join your agency</p>
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    {agencyTalents.map((talent) => (
+                                        <button
+                                            key={talent.id}
+                                            onClick={() => onAgencyTalentClick && onAgencyTalentClick(talent.id, talent.username)}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '12px',
+                                                padding: '12px 14px',
+                                                background: 'rgba(255, 255, 255, 0.04)',
+                                                border: '1px solid rgba(255, 255, 255, 0.08)',
+                                                borderRadius: '12px',
+                                                cursor: 'pointer',
+                                                transition: 'all 0.2s ease',
+                                                width: '100%',
+                                                textAlign: 'left'
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
+                                                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
+                                                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+                                            }}
+                                        >
+                                            <div style={{
+                                                width: '44px',
+                                                height: '44px',
+                                                borderRadius: '50%',
+                                                background: 'linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%)',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                fontSize: '16px',
+                                                fontWeight: '600',
+                                                color: 'white',
+                                                flexShrink: 0
+                                            }}>
+                                                {talent.username.charAt(0).toUpperCase()}
+                                            </div>
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <div style={{ fontSize: '15px', fontWeight: '500', color: 'white' }}>
+                                                    @{talent.username}
+                                                </div>
+                                                <div style={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.5)' }}>
+                                                    {talent.total_posts} posts • {talent.privacy_setting}
+                                                </div>
+                                            </div>
+                                            <FiChevronRight size={18} color="rgba(255, 255, 255, 0.4)" />
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Content Grid */}
                     <div className="content-section">
