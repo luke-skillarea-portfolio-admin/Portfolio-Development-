@@ -17,6 +17,7 @@ class User(AbstractUser):
     PRIVACY_CHOICES = [
         ('public', 'Public'),      # Visible to everyone
         ('private', 'Private'),    # Profile private, content requires access
+        ('hidden', 'Hidden'),      # Profile not discoverable, but accessible via direct link
     ]
 
     AGENCY_TIER_CHOICES = [
@@ -425,6 +426,7 @@ class Video(models.Model):
     PRIVACY_CHOICES = [
         ('public', 'Public'),      # In public folder
         ('private', 'Private'),    # In private folder
+        ('hidden', 'Hidden'),      # In hidden folder (not discoverable)
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='videos')
@@ -465,6 +467,7 @@ class PhotoPost(models.Model):
     PRIVACY_CHOICES = [
         ('public', 'Public'),
         ('private', 'Private'),
+        ('hidden', 'Hidden'),      # In hidden folder (not discoverable)
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_posts')
@@ -913,7 +916,11 @@ class Notification(models.Model):
     """In-app notifications for users"""
     NOTIFICATION_TYPES = [
         ('profile_access_request', 'Profile Access Request'),
+        ('profile_access_granted', 'Profile Access Granted'),
+        ('profile_access_denied', 'Profile Access Denied'),
         ('folder_access_request', 'Folder Access Request'),
+        ('private_folder_access_granted', 'Private Folder Access Granted'),
+        ('private_folder_access_denied', 'Private Folder Access Denied'),
         ('group_invite', 'Group Invite'),
         ('group_join_request', 'Group Join Request'),
         ('agency_talent_linked', 'Agency Talent Linked'),

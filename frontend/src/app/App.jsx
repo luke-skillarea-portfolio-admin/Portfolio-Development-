@@ -24,6 +24,7 @@ import PrivateFolderJoin from "../pages/PrivateFolderJoin";
 import JoinAgencyTalent from "../pages/JoinAgencyTalent";
 import InviteTalent from "../pages/InviteTalent";
 import BioEdit from "../pages/BioEdit";
+import AgencyTalentManager from "../pages/AgencyTalentManager";
 import PrehomeLogo from "../assets/preHome.png";
 import PreHomeAnimated from "../assets/preHome.gif";
 
@@ -36,6 +37,7 @@ function AppContent() {
     const [selectedFolderType, setSelectedFolderType] = useState(null);
     const [selectedSubfolder, setSelectedSubfolder] = useState(null);
     const [privateFolderInviteCode, setPrivateFolderInviteCode] = useState(null);
+    const [selectedAgencyTalent, setSelectedAgencyTalent] = useState(null);
     const { user, loading } = useAuth();
     const [timerActive, setTimerActive] = useState(true);
 
@@ -183,6 +185,12 @@ function AppContent() {
         setCurrentPage("userProfile");
     };
 
+    // Handle agency talent management click (for agency accounts)
+    const handleAgencyTalentClick = (talentId, talentUsername) => {
+        setSelectedAgencyTalent({ id: talentId, username: talentUsername });
+        setCurrentPage("agencyTalentManager");
+    };
+
     // Handle folder click from feed
     const handleFolderClick = (folderInfo) => {
         if (!user) {
@@ -294,8 +302,22 @@ function AppContent() {
             <MainProfile
                 onBack={() => setCurrentPage("feed")}
                 onNavigate={handleNavigation}
-                onNavigateToSettings={() => setCurrentPage("settings")} 
+                onNavigateToSettings={() => setCurrentPage("settings")}
                 onMenuNavigate={handleMenuNavigation}
+                onProfileClick={handleProfileClick}
+                onAgencyTalentClick={handleAgencyTalentClick}
+            />
+        );
+    }
+
+    // Show agency talent manager (for agency accounts managing their talents)
+    if (currentPage === "agencyTalentManager" && selectedAgencyTalent) {
+        return (
+            <AgencyTalentManager
+                talentId={selectedAgencyTalent.id}
+                talentUsername={selectedAgencyTalent.username}
+                onBack={() => setCurrentPage("mainProfile")}
+                onNavigate={handleNavigation}
             />
         );
     }
