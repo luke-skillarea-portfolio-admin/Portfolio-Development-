@@ -49,6 +49,11 @@ from .views import admin_change_password_view
 from .views import FolderListView, FolderCreateView, FolderUpdateView, FolderDeleteView
 # Search imports
 from .views import search_accounts_view, search_posts_view
+# Agency talent management imports
+from .views import (
+    agency_talents_list_view, agency_talent_content_view,
+    agency_update_talent_privacy_view, agency_update_talent_subfolder_privacy_view
+)
 
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
@@ -185,6 +190,11 @@ urlpatterns = [
     # Search endpoints
     path('search/accounts/', search_accounts_view, name='search_accounts'),
     path('search/posts/', search_posts_view, name='search_posts'),
+    # Agency talent management endpoints
+    path('agency/talents/', agency_talents_list_view, name='agency_talents_list'),
+    path('agency/talents/<int:talent_id>/content/', agency_talent_content_view, name='agency_talent_content'),
+    path('agency/talents/<int:talent_id>/privacy/', agency_update_talent_privacy_view, name='agency_update_talent_privacy'),
+    path('agency/talents/<int:talent_id>/subfolders/<int:subfolder_id>/privacy/', agency_update_talent_subfolder_privacy_view, name='agency_update_talent_subfolder_privacy'),
     # Stripe payment endpoints
     path('payments/create-checkout-session/', views.create_checkout_session_view, name='create_checkout_session'),
     path('payments/cancel-subscription/', views.cancel_subscription_view, name='cancel_subscription'),
