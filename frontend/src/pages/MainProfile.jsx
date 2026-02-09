@@ -249,6 +249,14 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate , onNav
 
                 {/* Profile Content */}
                 <div className="profile-content">
+                    {/* Privacy Indicator */}
+                    <div className="privacy-container">
+                        {user.privacy_setting === 'private' ? (
+                            <FiLock size={20} style={{ color: '#74a0ff' }} title="Private Profile" />
+                        ) : (
+                            <FiGlobe size={20} style={{ color: '#74a0ff' }} title="Public Profile" />
+                        )}
+                    </div>
                     {/* Collaboration Logo */}
                     <div className="collab-container">
                         <MdHandshake size={22}/>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle, FiGlobe } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
 import { usersAPI, talentFavoritesAPI, profileAccessAPI } from "../services/api";
 import "../styles/UserProfile.css";
@@ -327,6 +327,14 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
 
                 {/* Profile Content */}
                 <div className="profile-content">
+                    {/* Privacy Indicator */}
+                    <div className="privacy-container">
+                        {profile.is_private ? (
+                            <FiLock size={20} style={{ color: '#74a0ff' }} title="Private Profile" />
+                        ) : (
+                            <FiGlobe size={20} style={{ color: '#74a0ff' }} title="Public Profile" />
+                        )}
+                    </div>
                     {/* Collaboration Logo */}
                     <div className="collab-container">
                         <MdHandshake size={22}/>
