@@ -142,7 +142,11 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                 </button>
                 <div className="conversation-view-participant">
                     <div className="avatar-placeholder">
-                        {otherParticipant.username.charAt(0).toUpperCase()}
+                        {otherParticipant.profile_picture ? (
+                            <img src={otherParticipant.profile_picture} alt={otherParticipant.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                        ) : (
+                            otherParticipant.username.charAt(0).toUpperCase()
+                        )}
                     </div>
                     <span>{otherParticipant.username}</span>
                 </div>

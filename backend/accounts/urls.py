@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 
-from .views import VideoUploadView, MessageAttachmentUploadView, user_videos_view, feed_videos_view, video_stream_view, delete_video_view, toggle_video_privacy_view, toggle_photo_privacy_view
+from .views import VideoUploadView, MessageAttachmentUploadView, ProfilePictureUploadView, user_videos_view, feed_videos_view, video_stream_view, delete_video_view, toggle_video_privacy_view, toggle_photo_privacy_view
 from .views import submit_post_report_view, admin_post_reports_view, update_post_report_status_view
 from .views import submit_message_report_view, admin_message_reports_view, update_message_report_status_view
 from .views import toggle_favorite_view, my_favorites_view, check_favorite_view
@@ -72,6 +72,7 @@ urlpatterns = [
     path('logout/', views.logout_view, name='logout'),
     path('me/', views.current_user_view, name='current_user'),
     path('profile/<str:username>/', views.user_profile_view, name='user_profile'),
+    path('profile-picture/upload/', ProfilePictureUploadView.as_view(), name='upload_profile_picture'),
     # Privacy settings endpoints
     path('privacy/', get_privacy_settings_view, name='get_privacy_settings'),
     path('privacy/update/', update_privacy_settings_view, name='update_privacy_settings'),

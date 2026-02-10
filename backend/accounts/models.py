@@ -58,6 +58,7 @@ class User(AbstractUser):
     )
     bio = models.TextField(blank=True, default='')
     genre = models.CharField(max_length=100, blank=True, default='')
+    profile_picture = models.URLField(max_length=500, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

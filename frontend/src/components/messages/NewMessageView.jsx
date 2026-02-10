@@ -77,7 +77,11 @@ export default function NewMessageView({ currentUser, onSelectUser }) {
                             >
                                 <div className="conversation-avatar">
                                     <div className="avatar-placeholder">
-                                        {user.username.charAt(0).toUpperCase()}
+                                        {user.profile_picture ? (
+                                            <img src={user.profile_picture} alt={user.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                                        ) : (
+                                            user.username.charAt(0).toUpperCase()
+                                        )}
                                     </div>
                                 </div>
                                 <div className="user-item-content">

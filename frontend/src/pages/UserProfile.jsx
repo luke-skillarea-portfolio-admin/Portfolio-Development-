@@ -345,7 +345,11 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                     {/* Avatar & Info */}
                     <div className="profile-header">
                         <div className="profile-avatar">
-                            {profile.username?.charAt(0).toUpperCase()}
+                            {profile.profile_picture ? (
+                                <img src={profile.profile_picture} alt={profile.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                            ) : (
+                                profile.username?.charAt(0).toUpperCase()
+                            )}
                         </div>
                         <h1 className="profile-display-name">{profile.username}</h1>
                         {profile.genre && <span className="profile-genre">{profile.genre}</span>}

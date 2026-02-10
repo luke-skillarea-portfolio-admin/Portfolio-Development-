@@ -368,6 +368,54 @@ class MessageAttachmentUploadView(APIView):
         }, status=201)
 
 
+class ProfilePictureUploadView(APIView):
+    """Upload profile picture for authenticated user"""
+    parser_classes = (MultiPartParser, FormParser)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        file_obj = request.FILES.get('profile_picture')
+        if not file_obj:
+            return Response({'error': 'No file provided.'}, status=400)
+
+        if not getattr(file_obj, 'content_type', '').startswith('image/'):
+            return Response({'error': 'Only image files allowed.'}, status=400)
+
+        if file_obj.size > 10485760:  # 10MB
+            return Response({'error': 'Image must be less than 10MB.'}, status=400)
+
+        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
+        if not bucket_name:
+            return Response({'error': 'GCS_BUCKET not configured'}, status=500)
+
+        try:
+            storage_client = storage.Client(project=getattr(settings, 'GCS_PROJECT', None))
+        except DefaultCredentialsError as e:
+            return Response({'error': 'GCS credentials not found', 'details': str(e)}, status=500)
+
+        ext = os.path.splitext(getattr(file_obj, 'name', ''))[1] or '.jpg'
+        blob_name = f'profile_pictures/{request.user.id}/{uuid.uuid4().hex}{ext}'
+        blob = storage_client.bucket(bucket_name).blob(blob_name)
+
+        try:
+            file_obj.seek(0)
+        except:
+            pass
+
+        try:
+            blob.upload_from_file(file_obj, content_type=file_obj.content_type)
+            try:
+                blob.make_public()
+            except:
+                pass
+            request.user.profile_picture = blob.public_url
+            request.user.save(update_fields=['profile_picture'])
+        except Forbidden as e:
+            return Response({'error': 'GCS upload forbidden', 'details': str(e)}, status=403)
+
+        return Response({'profile_picture': request.user.profile_picture}, status=200)
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def user_videos_view(request):
@@ -2229,7 +2277,7 @@ def register_agency_talent_invite_view(request):
 def users_list_view(request):
     """Get list of all users (excluding current user) for messaging"""
     current_user = request.user
-    users = User.objects.exclude(id=current_user.id).values('id', 'username', 'email', 'account_type')
+    users = User.objects.exclude(id=current_user.id).values('id', 'username', 'email', 'account_type', 'profile_picture')
     return Response({
         'users': list(users)
     }, status=status.HTTP_200_OK)
@@ -4050,6 +4098,7 @@ def search_accounts_view(request):
             'genre': account.genre if account.genre else None,
             'is_private': account.privacy_setting == 'private',
             'is_hidden': account.privacy_setting == 'hidden',
+            'profile_picture': account.profile_picture if account.profile_picture else None,
         })
 
     return Response({

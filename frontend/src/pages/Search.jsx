@@ -111,7 +111,11 @@ export default function Search({ onNavigate, onProfileClick, currentUser }) {
         >
             <div className="result-avatar">
                 <div className="avatar-placeholder">
-                    {account.username.charAt(0).toUpperCase()}
+                    {account.profile_picture ? (
+                        <img src={account.profile_picture} alt={account.username} />
+                    ) : (
+                        account.username.charAt(0).toUpperCase()
+                    )}
                 </div>
             </div>
             <div className="result-info">

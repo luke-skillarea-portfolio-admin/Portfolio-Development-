@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight } from "react-icons/fi";
-import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI } from "../services/api";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera } from "react-icons/fi";
+import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI } from "../services/api";
 import { MdHandshake } from "react-icons/md";
 import FolderPopup from "../components/FolderPopup";
 import FolderOptionsModal from "../components/FolderOptionsModal";
@@ -11,13 +11,15 @@ import "../styles/Sidebar.css";
 
 export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onProfileClick, onAgencyTalentClick }) {
     //main profile shows the logged in user's profile
-    const { user } = useAuth();
+    const { user, checkAuth } = useAuth();
 
     const [myVideos, setMyVideos] = useState([]);
     const [myPhotos, setMyPhotos] = useState([]);
     const [videosLoading, setVideosLoading] = useState(true);
     const [videosError, setVideosError] = useState("");
     const [selectedVideo, setSelectedVideo] = useState(null);
+    const [uploadingProfilePic, setUploadingProfilePic] = useState(false);
+    const fileInputRef = useRef(null);
 
     // Remove post-level privacy editing - now folder-level only
     const [editFolderId, setEditFolderId] = useState("");
@@ -159,6 +161,38 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         setFolderCreateError('');
     };
 
+    const handleProfilePictureClick = () => {
+        fileInputRef.current?.click();
+    };
+
+    const handleProfilePictureChange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            alert('Please select an image file');
+            return;
+        }
+
+        if (file.size > 10485760) {
+            alert('Image must be less than 10MB');
+            return;
+        }
+
+        setUploadingProfilePic(true);
+        try {
+            await authAPI.uploadProfilePicture(file);
+            await checkAuth();
+        } catch (error) {
+            alert(error.message || 'Failed to upload profile picture');
+        } finally {
+            setUploadingProfilePic(false);
+            if (fileInputRef.current) {
+                fileInputRef.current.value = '';
+            }
+        }
+    };
+
     const toggleViewMode = () => {
         setViewMode(viewMode === 'posts' ? 'folders' : 'posts');
     };
@@ -283,9 +317,42 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                     </div>
                     {/* Avatar & Info */}
                     <div className="profile-header">
-                        <div className="profile-avatar">
-                            {user.username.charAt(0).toUpperCase()}
+                        <div style={{ position: 'relative', display: 'inline-block', marginBottom: '12px' }}>
+                            <div className="profile-avatar" onClick={handleProfilePictureClick} style={{ cursor: 'pointer', marginBottom: 0 }}>
+                                {user.profile_picture ? (
+                                    <img src={user.profile_picture} alt={user.username} />
+                                ) : (
+                                    user.username.charAt(0).toUpperCase()
+                                )}
+                            </div>
+                            <div onClick={handleProfilePictureClick} style={{
+                                position: 'absolute',
+                                bottom: 0,
+                                right: 0,
+                                background: 'rgba(74, 158, 255, 0.9)',
+                                borderRadius: '50%',
+                                width: '32px',
+                                height: '32px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                border: '2px solid #0a0a0a',
+                                cursor: 'pointer'
+                            }}>
+                                {uploadingProfilePic ? (
+                                    <FiLoader size={16} className="spin" />
+                                ) : (
+                                    <FiCamera size={16} />
+                                )}
+                            </div>
                         </div>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleProfilePictureChange}
+                            style={{ display: 'none' }}
+                        />
                         <h1 className="profile-display-name">{user.username}</h1>
                         {user.genre ? <span className="profile-genre">{user.genre}</span> : null}
                         {user.bio ? <p className="profile-bio">{user.bio}</p> : null}

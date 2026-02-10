@@ -62,7 +62,11 @@ export default function ConversationList({ conversations, currentUser, onSelectC
                     >
                         <div className="conversation-avatar">
                             <div className="avatar-placeholder">
-                                {otherParticipant.username.charAt(0).toUpperCase()}
+                                {otherParticipant.profile_picture ? (
+                                    <img src={otherParticipant.profile_picture} alt={otherParticipant.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                                ) : (
+                                    otherParticipant.username.charAt(0).toUpperCase()
+                                )}
                             </div>
                         </div>
                         <div className="conversation-content">

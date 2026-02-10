@@ -146,7 +146,11 @@ export default function GroupManageView({ group, currentUser, onBack, onGroupUpd
                             {pendingMembers.map((member) => (
                                 <div key={member.id} className="member-item pending-member">
                                     <div className="member-avatar">
-                                        {member.user_data.username.charAt(0).toUpperCase()}
+                                        {member.user_data.profile_picture ? (
+                                            <img src={member.user_data.profile_picture} alt={member.user_data.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                                        ) : (
+                                            member.user_data.username.charAt(0).toUpperCase()
+                                        )}
                                     </div>
                                     <div className="member-info">
                                         <span className="member-name">{member.user_data.username}</span>
@@ -186,7 +190,11 @@ export default function GroupManageView({ group, currentUser, onBack, onGroupUpd
                         {admins.map((member) => (
                             <div key={member.id} className="member-item">
                                 <div className="member-avatar admin-avatar">
-                                    {member.user_data.username.charAt(0).toUpperCase()}
+                                    {member.user_data.profile_picture ? (
+                                        <img src={member.user_data.profile_picture} alt={member.user_data.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                                    ) : (
+                                        member.user_data.username.charAt(0).toUpperCase()
+                                    )}
                                 </div>
                                 <div className="member-info">
                                     <span className="member-name">
@@ -222,7 +230,11 @@ export default function GroupManageView({ group, currentUser, onBack, onGroupUpd
                             {regularMembers.map((member) => (
                                 <div key={member.id} className="member-item">
                                     <div className="member-avatar">
-                                        {member.user_data.username.charAt(0).toUpperCase()}
+                                        {member.user_data.profile_picture ? (
+                                            <img src={member.user_data.profile_picture} alt={member.user_data.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                                        ) : (
+                                            member.user_data.username.charAt(0).toUpperCase()
+                                        )}
                                     </div>
                                     <div className="member-info">
                                         <span className="member-name">{member.user_data.username}</span>

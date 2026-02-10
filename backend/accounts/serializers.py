@@ -173,7 +173,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'profile_picture', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end']
         read_only_fields = ['id', 'date_joined', 'created_at', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end']
 
     def get_can_switch_account(self, obj):
@@ -195,7 +195,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'post_count', 'videos', 'photo_posts', 'date_joined', 'created_at', 'collaboration_count']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'profile_picture', 'post_count', 'videos', 'photo_posts', 'date_joined', 'created_at', 'collaboration_count']
         read_only_fields = ['id', 'date_joined', 'created_at']
 
     def _is_owner(self, obj):
@@ -626,6 +626,7 @@ class GroupMemberSerializer(serializers.ModelSerializer):
             'username': obj.user.username,
             'email': obj.user.email,
             'account_type': obj.user.account_type,
+            'profile_picture': obj.user.profile_picture,
         }
 
 
@@ -644,6 +645,7 @@ class GroupMessageSerializer(serializers.ModelSerializer):
         return {
             'id': obj.sender.id,
             'username': obj.sender.username,
+            'profile_picture': obj.sender.profile_picture,
         }
 
     def get_reply_to_data(self, obj):

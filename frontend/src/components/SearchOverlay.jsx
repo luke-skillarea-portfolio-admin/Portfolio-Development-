@@ -170,7 +170,13 @@ export default function SearchOverlay({ isOpen, onClose, onProfileClick }) {
                                     onClick={() => handleAccountClick(account.username)}
                                 >
                                     <div className="result-avatar">
-                                        {account.username.charAt(0).toUpperCase()}
+                                        <div className="avatar-placeholder">
+                                            {account.profile_picture ? (
+                                                <img src={account.profile_picture} alt={account.username} />
+                                            ) : (
+                                                account.username.charAt(0).toUpperCase()
+                                            )}
+                                        </div>
                                     </div>
                                     <div className="result-info">
                                         <span className="result-username">

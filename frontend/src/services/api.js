@@ -222,6 +222,12 @@ export const authAPI = {
       }),
     });
   },
+
+  uploadProfilePicture: async (file) => {
+    const formData = new FormData();
+    formData.append('profile_picture', file);
+    return apiRequestMultipart('/auth/profile-picture/upload/', formData);
+  },
 };
 
 // Payment API functions
