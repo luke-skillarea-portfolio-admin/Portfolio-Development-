@@ -19,6 +19,8 @@
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
 
+    max-width: 298px;
+
     border-radius: 12px;
     padding: 14px 14px;
     flex: 1;

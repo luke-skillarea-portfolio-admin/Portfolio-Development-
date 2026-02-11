@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI, adminPostsAPI } from '../../services/api';
-import { Volume2, VolumeX, Flag, X, Share, Star, Download, Check, Link, Trash2, AlertOctagon } from 'lucide-react';
+import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link, Trash2, AlertOctagon } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
 import { useAuth } from '../../hooks/useAuth';
@@ -59,8 +59,6 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const activeIndexRef = useRef(0);
   const indicatorTimerRef = useRef(null);
   const pausedStateRef = useRef(false);
-  const longPressTimerRef = useRef(null);
-  const longPressTriggeredRef = useRef(false);
   const { user } = useAuth();
 
   const hasPosts = useMemo(() => Array.isArray(posts) && posts.length > 0, [posts]);
@@ -160,36 +158,20 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     });
   }, [muted]);
 
-  // Long press handlers
-  const handlePressStart = (post, e) => {
-    longPressTriggeredRef.current = false;
-    longPressTimerRef.current = setTimeout(() => {
-      longPressTriggeredRef.current = true;
-      setSelectedPost(post);
-      setShowOptionsModal(true);
-      // Pause video when modal opens
-      const active = videoRefs.current[activeIndex];
-      if (active) {
-        try { active.pause(); } catch {}
-      }
-    }, 500); // 500ms for long press
-  };
+  const handleOpenOptions = (post, e) => {
+    e.stopPropagation();
+    setSelectedPost(post);
+    setShowOptionsModal(true);
 
-  const handlePressEnd = () => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
+    const active = videoRefs.current[activeIndex];
+    if (active) {
+      try { active.pause(); } catch {}
     }
   };
 
   const handleClick = (e) => {
-    // If long press was triggered, don't toggle pause
-    if (longPressTriggeredRef.current) {
-      longPressTriggeredRef.current = false;
-      return;
-    }
-    // If read more was triggered, don't toggle pause
-    if (e.target.classList.contains('readMoreBtn')) {
+    // Check if we clicked "Read More" or any other interactive element
+    if (e.target.closest('.readMoreBtn') || e.target.closest('.feedHeaderOptions')) {
       return;
     }
     togglePause();
@@ -418,17 +400,6 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
   const isAdmin = user?.account_type === 'admin';
 
-  useEffect(() => {
-    return () => {
-      if (indicatorTimerRef.current) {
-        window.clearTimeout(indicatorTimerRef.current);
-      }
-      if (longPressTimerRef.current) {
-        clearTimeout(longPressTimerRef.current);
-      }
-    };
-  }, []);
-
   if (loading) return <div style={{ color: 'white', padding: 16 }}>Loading feed...</div>;
   if (error) return <div style={{ color: 'red', padding: 16 }}>{error}</div>;
   if (!posts.length) return <div style={{ color: 'white', padding: 16 }}>No posts found.</div>;
@@ -442,11 +413,6 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
             className="feedPage"
             ref={(el) => (pageRefs.current[idx] = el)}
             data-index={idx}
-            onMouseDown={(e) => handlePressStart(post, e)}
-            onMouseUp={handlePressEnd}
-            onMouseLeave={handlePressEnd}
-            onTouchStart={(e) => handlePressStart(post, e)}
-            onTouchEnd={handlePressEnd}
             onClick={handleClick}
             role="button"
             tabIndex={0}
@@ -485,6 +451,16 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 </div>
               </div>
             ) : null}
+
+            <div className="feedHeaderOptions">
+                <button 
+                    className="feedIconButton"
+                    onClick={(e) => handleOpenOptions(post, e)}
+                    aria-label="More options"
+                >
+                    <MoreHorizontal size={22} />
+                </button>
+            </div>
 
             {post.type === 'video' && idx === activeIndex ? (
               <div className="feedControls" onClick={(e) => e.stopPropagation()}>
