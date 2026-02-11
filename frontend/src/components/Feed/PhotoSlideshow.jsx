@@ -1,48 +1,118 @@
-import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import '../../styles/Slideshow.css';
 
-export default function PhotoSlideshow({ images = [], isActive }) {
-  const [index, setIndex] = useState(0);
+export default function PhotoSlideshow({ images = [], isActive, children }) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const touchStartX = useRef(0);
+  const touchStartTime = useRef(0);
 
-  if (!images || images.length === 0) return null;
+  // If no images, we still render children (description) if present, or null
+  if (!images || images.length === 0) return <>{children}</>;
 
-  const goToNext = () => setIndex((prev) => (prev + 1) % images.length);
-  const goToPrev = () => setIndex((prev) => (prev - 1 + images.length) % images.length);
-  const src = images[index]?.image_url || images[index]?.url || images[index];
-  
+  const onTouchStart = (e) => {
+    setIsDragging(true);
+    touchStartX.current = e.touches[0].clientX;
+    touchStartTime.current = Date.now();
+  };
+
+  const onTouchMove = (e) => {
+    if (!isDragging) return;
+    
+    const currentX = e.touches[0].clientX;
+    let diff = currentX - touchStartX.current;
+
+    // Restrict movement if trying to swipe past the first or last image
+    const isFirstSlide = currentIndex === 0;
+    const isLastSlide = currentIndex === images.length - 1;
+
+    if ((isFirstSlide && diff > 0) || (isLastSlide && diff < 0)) {
+      diff = diff * 0.3;
+    }
+
+    setDragOffset(diff);
+  };
+
+  const onTouchEnd = (e) => {
+    setIsDragging(false);
+    
+    const touchEndTime = Date.now();
+    const duration = touchEndTime - touchStartTime.current;
+    const distance = dragOffset;
+    const width = e.target.closest('.slideshow-container')?.offsetWidth || window.innerWidth;
+    const threshold = width * 0.4;
+    const isFastFlick = Math.abs(distance) > 20 && duration < 250;
+
+    if (distance < -threshold || (distance < 0 && isFastFlick)) {
+      // Swipe LEFT -> Next
+      if (currentIndex < images.length - 1) {
+        setCurrentIndex(prev => prev + 1);
+      }
+    } else if (distance > threshold || (distance > 0 && isFastFlick)) {
+      // Swipe RIGHT -> Prev
+      if (currentIndex > 0) {
+        setCurrentIndex(prev => prev - 1);
+      }
+    }
+
+    // Reset drag offset so CSS transition snaps to final position
+    setDragOffset(0);
+  };
+
+  const getTransform = () => {
+    const baseTranslate = currentIndex * -100;
+    return `translateX(calc(${baseTranslate}% + ${dragOffset}px))`;
+  };
+
   return (
-    <>
-      <img src={src} alt="post" className="feedVideo" />
-      
-      {images.length > 1 && (
-        <>
-          {index > 0 && (
-            <button
-              className="photo-nav-button photo-nav-prev"
-              onClick={(e) => { e.stopPropagation(); goToPrev(); }}
-              aria-label="Previous photo"
-            >
-              <ChevronLeft size={24} />
-            </button>
-          )}
-          
-          {index < images.length - 1 && (
-            <button
-              className="photo-nav-button photo-nav-next"
-              onClick={(e) => { e.stopPropagation(); goToNext(); }}
-              aria-label="Next photo"
-            >
-              <ChevronRight size={24} />
-            </button>
-          )}
-          
-          <div className="photo-indicators">
+    <div className="slideshow-wrapper">
+      {/* Scrollable Images Container */}
+      <div 
+        className="slideshow-container"
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        style={{ 
+          transform: getTransform(),
+          transition: isDragging ? 'none' : 'transform 0.3s cubic-bezier(0.25, 1, 0.5, 1)' 
+        }}
+      >
+        {images.map((img, idx) => {
+          const src = img?.image_url || img?.url || img;
+          return (
+            <div key={idx} className="slide-item">
+              <img 
+                src={src} 
+                alt={`slide-${idx}`} 
+                className="slide-image" 
+                draggable="false" 
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* The Overlay Stack (Dots + Description) */}
+      <div className="slideshow-overlay">
+        
+        {/* Dots - Only show if multiple images */}
+        {images.length > 1 && (
+          <div className="slideshow-dots">
             {images.map((_, i) => (
-              <span key={i} className={`photo-dot ${i === index ? 'active' : ''}`} />
+              <span 
+                key={i} 
+                className={`dot ${i === currentIndex ? 'active' : ''}`}
+              />
             ))}
           </div>
-        </>
-      )}
-    </>
+        )}
+
+        {/* The Description (passed from VideoFeed) */}
+        <div className="slideshow-content-wrapper">
+          {children}
+        </div>
+      </div>
+    </div>
   );
 }
