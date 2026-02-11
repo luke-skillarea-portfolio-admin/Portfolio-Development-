@@ -93,7 +93,7 @@
     position: absolute;
     left: 12px;
     right: 72px;
-    bottom: 80px;
+    bottom: calc(80px + env(safe-area-inset-bottom, 20px));
 
     color: white;
 }
