@@ -73,11 +73,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
 
     // Long-press handlers for folders
     const handleFolderLongPressStart = (folder, isSubfolder) => {
-        // Agency talent cannot manage folders
-        if (user?.account_type === 'agency_talent') {
-            return;
-        }
-        
         longPressTimerRef.current = setTimeout(() => {
             setFolderOptionsModal({ folder, isSubfolder });
         }, longPressThreshold);
@@ -375,7 +370,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                     {/* Agency Talents Section (only for agency accounts) */}
                     {user?.account_type === 'agency' && (
                         <div className="agency-talents-section" style={{ marginTop: '20px', marginBottom: '20px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', paddingLeft: '16px' }}>
                                 <FiUsers size={18} color="#74a0ff" />
                                 <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: 'rgba(255, 255, 255, 0.9)' }}>
                                     My Agency Talents
@@ -458,9 +453,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         </div>
                     )}
 
-                    {/* Content Grid */}
-                    <div className="content-section">
-                        <div className="content-tabs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
+                    {/* Content Grid - Hidden for agency accounts since they can't post */}
+                    {user?.account_type !== 'agency' && (
+                        <div className="content-section">
+                            <div className="content-tabs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
                             <div className="content-tab active">
                                 <FiGrid size={18} />
                                 <span>{viewMode === 'posts' ? 'Posts' : 'Folders'}</span>
@@ -678,11 +674,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 })
                                             })()}
                                             
-                                            {/* New Folder Button - Only show for non-agency_talent accounts */}
-                                            {user?.account_type !== 'agency_talent' && (
-                                                <button
-                                                    className="new-folder-btn"
-                                                    onClick={() => setShowCreateFolder(true)}
+                                            {/* New Folder Button */}
+                                            <button
+                                                className="new-folder-btn"
+                                                onClick={() => setShowCreateFolder(true)}
                                                     style={{
                                                         display: 'flex',
                                                         alignItems: 'center',
@@ -713,9 +708,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 <FiPlus size={16} />
                                                 <span>New folder</span>
                                             </button>
-                                            )}
 
-                                            {showCreateFolder && user?.account_type !== 'agency_talent' && (
+                                            {showCreateFolder && (
                                                 <div className="create-folder-form" style={{
                                                     padding: '16px',
                                                     marginTop: '16px',
@@ -838,6 +832,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             </div>
                         )}
                     </div>
+                    )}
                 </div>
 
                 {selectedVideo ? (
