@@ -1120,3 +1120,289 @@
     color: rgba(255, 255, 255, 0.5);
     margin: 0;
 }
+
+/* Folder Explorer Tree Styles */
+.folder-explorer {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(116, 160, 255, 0.3) transparent;
+}
+
+.folder-explorer::-webkit-scrollbar {
+    width: 6px;
+}
+
+.folder-explorer::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.folder-explorer::-webkit-scrollbar-thumb {
+    background: rgba(116, 160, 255, 0.3);
+    border-radius: 3px;
+}
+
+.folder-explorer::-webkit-scrollbar-thumb:hover {
+    background: rgba(116, 160, 255, 0.5);
+}
+
+.folder-tree-item {
+    position: relative;
+}
+
+.folder-tree-item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: transparent;
+    border-radius: 0 2px 2px 0;
+    transition: background-color 0.2s ease;
+}
+
+.folder-tree-item:hover::before {
+    background: rgba(116, 160, 255, 0.5);
+}
+
+/* Folder Icon Enhancements */
+.folder-tree-item svg {
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+
+.folder-tree-item:hover svg {
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.3));
+    transform: translateY(-1px);
+    transition: all 0.2s ease;
+}
+
+/* Tree Lines Styling */
+.folder-tree-group {
+    position: relative;
+}
+
+.folder-tree-group::after {
+    content: '';
+    position: absolute;
+    left: 20px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    pointer-events: none;
+}
+
+/* Folder Content Display */
+.folder-content-display {
+    animation: fadeInUp 0.3s ease-out;
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Content Grid for Folder View */
+.folder-content-display .content-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+@media (max-width: 480px) {
+    .folder-content-display .content-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* Smooth transitions */
+.folder-tree-group {
+    overflow: hidden;
+}
+
+.create-folder-form {
+    animation: expandDown 0.2s ease-out;
+}
+
+/* Finder-like root folder grid */
+.folder-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px 16px;
+    padding: 4px 2px 10px;
+}
+
+@media (max-width: 480px) {
+    .folder-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.folder-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 10px 6px 12px;
+    background: radial-gradient(120% 120% at 50% 0%, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 60%, rgba(255,255,255,0.00) 100%);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 14px;
+    color: rgba(255,255,255,0.9);
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.folder-tile:hover {
+    transform: translateY(-2px);
+    border-color: rgba(116,160,255,0.35);
+    box-shadow: 0 6px 16px rgba(0,0,0,0.25);
+}
+
+.folder-tile--selected {
+    border-color: rgba(116,160,255,0.55);
+    box-shadow: 0 8px 20px rgba(35,115,255,0.25);
+}
+
+.folder-tile__icon {
+    width: 68px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+}
+
+.folder-tile__label {
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.2;
+}
+
+.folder-tile__count {
+    font-size: 12px;
+    color: rgba(255,255,255,0.55);
+}
+
+.folder-tile__chev {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    color: rgba(255,255,255,0.55);
+    transform: rotate(0deg);
+    transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.folder-tile__chev.open {
+    transform: rotate(90deg);
+    color: rgba(116,160,255,0.9);
+}
+
+/* Subfolder panel */
+.subfolder-panel {
+    margin-top: 8px;
+    padding: 12px 10px;
+    border-top: 1px dashed rgba(116,160,255,0.25);
+    animation: fadeInUp 0.25s ease-out;
+}
+
+.subfolder-panel.empty { opacity: 0.8; }
+
+.subfolder-panel__root {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.9);
+    margin-bottom: 8px;
+}
+
+.subfolder-panel__tree {
+    position: relative;
+    padding-left: 44px;
+}
+
+.subfolder-panel__line-vert {
+    position: absolute;
+    left: 18px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: rgba(148,163,184,0.35);
+    border-radius: 2px;
+}
+
+.subfolder-list__item {
+    position: relative;
+    margin: 10px 0;
+}
+
+.subfolder-panel__line-horz {
+    position: absolute;
+    left: -26px;
+    top: 16px;
+    width: 28px;
+    height: 2px;
+    background: rgba(148,163,184,0.35);
+    border-radius: 2px;
+}
+
+.subfolder-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.subfolder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.10);
+    background: rgba(255,255,255,0.03);
+    color: rgba(255,255,255,0.85);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.12s ease;
+}
+
+.subfolder-chip:hover {
+    background: rgba(255,255,255,0.07);
+    border-color: rgba(116,160,255,0.35);
+    transform: translateY(-1px);
+}
+
+.subfolder-chip.selected {
+    background: rgba(116,160,255,0.18);
+    border-color: rgba(116,160,255,0.55);
+}
+
+.subfolder-chip__icon {
+    width: 26px;
+    height: 20px;
+    background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+    border: 1px solid #d4a12e;
+    border-radius: 4px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.subfolder-chip__label { font-size: 14px; font-weight: 500; }
+.subfolder-chip__count { font-size: 11px; color: rgba(255,255,255,0.5); margin-left: auto; }
+
+@keyframes expandDown {
+    from {
+        opacity: 0;
+        max-height: 0;
+        transform: scaleY(0.8);
+    }
+    to {
+        opacity: 1;
+        max-height: 500px;
+        transform: scaleY(1);
+    }
+}

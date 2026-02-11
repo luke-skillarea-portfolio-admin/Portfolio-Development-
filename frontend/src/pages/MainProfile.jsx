@@ -4,7 +4,6 @@ import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera } from "react-icons/fi";
 import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI } from "../services/api";
 import { MdHandshake } from "react-icons/md";
-import FolderPopup from "../components/FolderPopup";
 import FolderOptionsModal from "../components/FolderOptionsModal";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
@@ -22,11 +21,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const fileInputRef = useRef(null);
 
     // Remove post-level privacy editing - now folder-level only
-    const [editFolderId, setEditFolderId] = useState("");
-    const [folders, setFolders] = useState([]);
-    const [saving, setSaving] = useState(false);
-    const [saveError, setSaveError] = useState("");
-    const [saveSuccess, setSaveSuccess] = useState(false);
+    // Legacy folder edit states removed (unused)
 
     // New folder structure state
     const [viewMode, setViewMode] = useState('posts'); // 'posts' or 'folders'
@@ -39,6 +34,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [newFolderPrivacy, setNewFolderPrivacy] = useState('public');
     const [creatingFolder, setCreatingFolder] = useState(false);
     const [folderCreateError, setFolderCreateError] = useState('');
+    
+    // Expandable folder tree state
+    const [loadingFolderContent, setLoadingFolderContent] = useState(false);
+    const [expandedRootId, setExpandedRootId] = useState(null);
 
     // Folder options modal state
     const [folderOptionsModal, setFolderOptionsModal] = useState(null);
@@ -202,8 +201,11 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         }
     };
 
-    // Handle folder click
+    // No global tree expansion now; using expandedRootId per root tile
+
+    // Handle folder click - load and display content below
     const handleFolderClick = async (folder, isSubfolder = false) => {
+        setLoadingFolderContent(true);
         try {
             if (isSubfolder) {
                 // Load subfolder content
@@ -221,9 +223,11 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                     photos: [...(publicSection.photo_posts || []), ...(privateSection.photo_posts || [])]
                 });
             }
-            setSelectedFolder(folder);
+            setSelectedFolder({ ...folder, isSubfolder });
         } catch (error) {
             console.error('Failed to load folder content:', error);
+        } finally {
+            setLoadingFolderContent(false);
         }
     };
 
@@ -244,9 +248,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                 const photos = (posts?.posts || []).filter(p => p.type === 'photo' && (p.user === user.id || p.user_username === user.username));
                 setMyPhotos(photos);
 
-                // Load folders for editing
-                const folderData = await foldersAPI.getFolders();
-                setFolders(folderData || []);
+                // Load folders for editing (legacy - no longer needed)
+                // const folderData = await foldersAPI.getFolders();
+                // setFolders(folderData || []);
 
                 // Load content organized by public/private
                 await loadContent();
@@ -348,7 +352,13 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             onChange={handleProfilePictureChange}
                             style={{ display: 'none' }}
                         />
-                        <h1 className="profile-display-name">{user.username}</h1>
+                        <h1 
+                            className="profile-display-name" 
+                            onClick={() => onProfileClick && onProfileClick(user)}
+                            style={{ cursor: onProfileClick ? 'pointer' : undefined }}
+                        >
+                            {user.username}
+                        </h1>
                         {user.genre ? <span className="profile-genre">{user.genre}</span> : null}
                         {user.bio ? <p className="profile-bio">{user.bio}</p> : null}
                     </div>
@@ -534,189 +544,213 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 )}
                             </div>
                         ) : (
-                            <div className="folders-view">
+                            <div className="folders-view" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                 {videosLoading ? (
                                     <div className="profileGridStatus">Loading folders...</div>
                                 ) : (
                                     <>
-                                        {/* Default Folder */}
-                                        <div className="folder-main-section" style={{
-                                            marginBottom: '20px',
-                                            padding: '16px',
-                                            border: '1px solid rgba(116, 116, 116, 0.2)',
-                                            borderRadius: '8px',
-                                            backgroundColor: 'rgba(116, 116, 116, 0.05)'
+                                        {/* Folder Explorer Tree */}
+                                        <div className="folder-explorer" style={{
+                                            border: '1px solid rgba(116, 160, 255, 0.2)',
+                                            borderRadius: '12px',
+                                            backgroundColor: 'rgba(10, 10, 10, 0.6)',
+                                            padding: '14px',
+                                            backdropFilter: 'blur(10px)'
                                         }}>
-                                            <button
-                                                className="folder-main-button"
-                                                onClick={() => handleFolderClick({ name: 'Default', type: 'public' }, false)}
-                                                style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'space-between',
-                                                    width: '100%',
-                                                    background: 'none',
-                                                    border: 'none',
-                                                    color: 'rgba(255, 255, 255, 0.9)',
-                                                    cursor: 'pointer',
-                                                    padding: '8px 0'
-                                                }}
-                                            >
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                    <FiFolder size={18} color="#747474" />
-                                                    <span style={{ fontSize: '16px', fontWeight: '600' }}>Default</span>
-                                                    <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
-                                                        ({(contentData.public?.videos?.length || 0) + (contentData.public?.photo_posts?.length || 0)} items)
-                                                    </span>
-                                                </div>
-                                                <FiFolder size={16} />
-                                            </button>
-                                        </div>
+                                            <div style={{
+                                                fontSize: '13px',
+                                                fontWeight: '600',
+                                                color: 'rgba(255, 255, 255, 0.6)',
+                                                marginBottom: '12px',
+                                                paddingLeft: '8px',
+                                                letterSpacing: '0.5px',
+                                                textTransform: 'uppercase'
+                                            }}>
+                                                Folders
+                                            </div>
 
-                                        {/* All Folders with their Subfolders */}
-                                        <div className="all-folders" style={{ marginBottom: '20px' }}>
+                                            {/* Root Folders Grid (Finder-like) */}
                                             {(() => {
                                                 const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || [])];
-                                                const rootFolders = allFolders.filter(folder => !folder.name.includes(' > '));
-                                                
-                                                return rootFolders.map((folder) => {
-                                                    const subfolders = allFolders.filter(subfolder => 
-                                                        subfolder.name.startsWith(folder.name + ' > ')
-                                                    );
-                                                    
-                                                    return (
-                                                        <div key={`folder-group-${folder.id}`} className="folder-group" style={{ marginBottom: '16px' }}>
-                                                            {/* Root Folder */}
-                                                            <button
-                                                                className="main-folder-button"
-                                                                onClick={() => handleFolderClick(folder, true)}
-                                                                onMouseDown={() => handleFolderLongPressStart(folder, true)}
-                                                                onMouseUp={handleFolderLongPressEnd}
-                                                                onTouchStart={() => handleFolderLongPressStart(folder, true)}
-                                                                onTouchEnd={handleFolderLongPressEnd}
-                                                                style={{
-                                                                    display: 'flex',
-                                                                    alignItems: 'center',
-                                                                    justifyContent: 'space-between',
-                                                                    width: '100%',
-                                                                    padding: '12px 16px',
-                                                                    border: '1px solid rgba(116, 116, 116, 0.2)',
-                                                                    borderRadius: '8px',
-                                                                    backgroundColor: 'rgba(116, 116, 116, 0.05)',
-                                                                    cursor: 'pointer',
-                                                                    color: 'rgba(255, 255, 255, 0.9)',
-                                                                    transition: 'all 0.2s ease'
-                                                                }}
-                                                                onMouseEnter={(e) => {
-                                                                    e.target.style.backgroundColor = 'rgba(116, 116, 116, 0.1)';
-                                                                }}
-                                                                onMouseLeave={(e) => {
-                                                                    e.target.style.backgroundColor = 'rgba(116, 116, 116, 0.05)';
-                                                                    handleFolderLongPressEnd();
-                                                                }}
-                                                            >
-                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                                    <FiFolder size={16} color="#747474" />
-                                                                    <span style={{ fontSize: '16px', fontWeight: '500' }}>{folder.name}</span>
-                                                                    <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
-                                                                        ({(folder.video_count || 0) + (folder.photo_post_count || 0)} items)
-                                                                    </span>
-                                                                </div>
-                                                                <FiFolder size={14} color="#747474" />
-                                                            </button>
-                                                            
-                                                            {/* Subfolders */}
-                                                            {subfolders.map((subfolder) => (
-                                                                <button
-                                                                    key={`subfolder-${subfolder.id}`}
-                                                                    className="subfolder-button"
-                                                                    onClick={() => handleFolderClick(subfolder, true)}
-                                                                    onMouseDown={() => handleFolderLongPressStart(subfolder, true)}
-                                                                    onMouseUp={handleFolderLongPressEnd}
-                                                                    onTouchStart={() => handleFolderLongPressStart(subfolder, true)}
-                                                                    onTouchEnd={handleFolderLongPressEnd}
-                                                                    style={{
-                                                                        display: 'flex',
-                                                                        alignItems: 'center',
-                                                                        justifyContent: 'space-between',
-                                                                        width: '100%',
-                                                                        padding: '8px 16px 8px 32px', // Indent for subfolder
-                                                                        marginTop: '4px',
-                                                                        border: '1px solid rgba(116, 116, 116, 0.1)',
-                                                                        borderRadius: '6px',
-                                                                        backgroundColor: 'rgba(116, 116, 116, 0.02)',
-                                                                        cursor: 'pointer',
-                                                                        color: 'rgba(255, 255, 255, 0.8)',
-                                                                        transition: 'all 0.2s ease'
-                                                                    }}
-                                                                    onMouseEnter={(e) => {
-                                                                        e.target.style.backgroundColor = 'rgba(116, 116, 116, 0.08)';
-                                                                    }}
-                                                                    onMouseLeave={(e) => {
-                                                                        e.target.style.backgroundColor = 'rgba(116, 116, 116, 0.02)';
-                                                                        handleFolderLongPressEnd();
-                                                                    }}
-                                                                >
-                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                                        <FiFolder size={14} color="#999" />
-                                                                        <span style={{ fontSize: '14px', fontWeight: '400' }}>
-                                                                            {subfolder.name.split(' > ').pop()}
-                                                                        </span>
-                                                                        <span style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.5)' }}>
-                                                                            ({(subfolder.video_count || 0) + (subfolder.photo_post_count || 0)} items)
-                                                                        </span>
-                                                                    </div>
-                                                                    <FiFolder size={12} color="#999" />
-                                                                </button>
-                                                            ))}
+                                                const rootFolders = allFolders.filter(f => !f.name.includes(' > '));
+                                                const gridItems = [
+                                                    { key: 'default', name: 'Default', isDefault: true, count: (contentData.public?.videos?.length || 0) + (contentData.public?.photo_posts?.length || 0) },
+                                                    ...rootFolders.map(f => ({ key: `root-${f.id}`, ...f, isDefault: false }))
+                                                ];
+
+                                                const BlueFolderIcon = ({ size = 64 }) => (
+                                                    <svg width={size} height={Math.round(size*0.78)} viewBox="0 0 64 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                        <path d="M4 12C4 9.79086 5.79086 8 8 8H26L30 14H56C58.2091 14 60 15.7909 60 18V42C60 44.2091 58.2091 46 56 46H8C5.79086 46 4 44.2091 4 42V12Z" fill="url(#blue-fold)" stroke="#5aa7ff" strokeWidth="1.2"/>
+                                                        <defs>
+                                                            <linearGradient id="blue-fold" x1="32" y1="8" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+                                                                <stop stopColor="#6ec4ff"/>
+                                                                <stop offset="1" stopColor="#2f86ff"/>
+                                                            </linearGradient>
+                                                        </defs>
+                                                    </svg>
+                                                );
+
+                                                return (
+                                                    <>
+                                                        <div className="folder-grid">
+                                                            {gridItems.map((item) => {
+                                                                const isSelected = item.isDefault
+                                                                    ? (selectedFolder?.name === 'Default' && !selectedFolder?.isSubfolder)
+                                                                    : (selectedFolder?.id === item.id && selectedFolder?.isSubfolder);
+                                                                const isExpanded = !item.isDefault && expandedRootId === item.id;
+                                                                const count = item.isDefault ? item.count : ((item.video_count || 0) + (item.photo_post_count || 0));
+
+                                                                const onClick = () => {
+                                                                    if (item.isDefault) {
+                                                                        handleFolderClick({ name: 'Default', type: 'public' }, false);
+                                                                        setExpandedRootId(null);
+                                                                    } else {
+                                                                        handleFolderClick(item, true);
+                                                                        setExpandedRootId(prev => prev === item.id ? null : item.id);
+                                                                    }
+                                                                };
+
+                                                                return (
+                                                                    <button
+                                                                        key={item.key}
+                                                                        className={`folder-tile ${isSelected ? 'folder-tile--selected' : ''}`}
+                                                                        onClick={onClick}
+                                                                        onContextMenu={(e) => {
+                                                                            if (!item.isDefault) {
+                                                                                e.preventDefault();
+                                                                                setFolderOptionsModal({ folder: item, isSubfolder: true });
+                                                                            }
+                                                                        }}
+                                                                        onMouseDown={() => { if (!item.isDefault) handleFolderLongPressStart(item, true); }}
+                                                                        onMouseUp={handleFolderLongPressEnd}
+                                                                        onTouchStart={() => { if (!item.isDefault) handleFolderLongPressStart(item, true); }}
+                                                                        onTouchEnd={handleFolderLongPressEnd}
+                                                                    >
+                                                                        <div className="folder-tile__icon">
+                                                                            <BlueFolderIcon size={64} />
+                                                                        </div>
+                                                                        <div className="folder-tile__label">{item.name}</div>
+                                                                        <div className="folder-tile__count">{count}</div>
+                                                                        {!item.isDefault && (
+                                                                            <div className={`folder-tile__chev ${isExpanded ? 'open' : ''}`}>
+                                                                                <FiChevronRight size={16} />
+                                                                            </div>
+                                                                        )}
+                                                                    </button>
+                                                                );
+                                                            })}
                                                         </div>
-                                                    );
-                                                })
+
+                                                        {/* Expanded Root Subfolders Panel */}
+                                                        {rootFolders.map((root) => {
+                                                            if (expandedRootId !== root.id) return null;
+                                                            const subfolders = allFolders.filter(sf => sf.name.startsWith(root.name + ' > '));
+                                                            if (!subfolders.length) return (
+                                                                <div key={`panel-${root.id}`} className="subfolder-panel empty">
+                                                                    <div className="subfolder-panel__root">
+                                                                        <BlueFolderIcon size={40} />
+                                                                        <span>{root.name}</span>
+                                                                    </div>
+                                                                    <div className="subfolder-panel__empty">No subfolders yet</div>
+                                                                </div>
+                                                            );
+
+                                                            return (
+                                                                <div key={`panel-${root.id}`} className="subfolder-panel">
+                                                                    <div className="subfolder-panel__root">
+                                                                        <BlueFolderIcon size={40} />
+                                                                        <span>{root.name}</span>
+                                                                    </div>
+                                                                    <div className="subfolder-panel__tree">
+                                                                        <div className="subfolder-panel__line-vert" />
+                                                                        <div className="subfolder-list">
+                                                                            {subfolders.map((sf) => {
+                                                                                const isSubSelected = selectedFolder?.id === sf.id && selectedFolder?.isSubfolder;
+                                                                                return (
+                                                                                    <div key={`sf-${sf.id}`} className="subfolder-list__item">
+                                                                                        <div className="subfolder-panel__line-horz" />
+                                                                                        <button
+                                                                                            className={`subfolder-chip ${isSubSelected ? 'selected' : ''}`}
+                                                                                            onClick={() => handleFolderClick(sf, true)}
+                                                                                            onContextMenu={(e) => { e.preventDefault(); setFolderOptionsModal({ folder: sf, isSubfolder: true }); }}
+                                                                                            onMouseDown={() => handleFolderLongPressStart(sf, true)}
+                                                                                            onMouseUp={handleFolderLongPressEnd}
+                                                                                            onTouchStart={() => handleFolderLongPressStart(sf, true)}
+                                                                                            onTouchEnd={handleFolderLongPressEnd}
+                                                                                        >
+                                                                                            <span className="subfolder-chip__icon"/>
+                                                                                            <span className="subfolder-chip__label">{sf.name.split(' > ').pop()}</span>
+                                                                                            <span className="subfolder-chip__count">{(sf.video_count || 0) + (sf.photo_post_count || 0)}</span>
+                                                                                        </button>
+                                                                                    </div>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </>
+                                                );
                                             })()}
                                             
+                                            {(!contentData.public?.subfolders?.length && !contentData.private?.subfolders?.length) && (
+                                                <div style={{ 
+                                                    fontSize: '13px', 
+                                                    color: 'rgba(255, 255, 255, 0.4)', 
+                                                    textAlign: 'center', 
+                                                    padding: '16px 0',
+                                                    fontStyle: 'italic'
+                                                }}>
+                                                    No folders created yet
+                                                </div>
+                                            )}
+
                                             {/* New Folder Button */}
                                             <button
                                                 className="new-folder-btn"
                                                 onClick={() => setShowCreateFolder(true)}
-                                                    style={{
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        gap: '8px',
-                                                        width: '100%',
-                                                        padding: '12px',
-                                                        border: '2px dashed rgba(255, 255, 255, 0.3)',
-                                                        borderRadius: '6px',
-                                                        backgroundColor: 'transparent',
-                                                        color: 'rgba(255, 255, 255, 0.7)',
-                                                        cursor: 'pointer',
-                                                        fontSize: '14px',
-                                                        fontWeight: '500',
-                                                        transition: 'all 0.2s ease'
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '8px',
+                                                    width: '100%',
+                                                    padding: '10px',
+                                                    marginTop: '8px',
+                                                    border: '1.5px dashed rgba(116, 160, 255, 0.3)',
+                                                    borderRadius: '8px',
+                                                    backgroundColor: 'transparent',
+                                                    color: 'rgba(116, 160, 255, 0.8)',
+                                                    cursor: 'pointer',
+                                                    fontSize: '13px',
+                                                    fontWeight: '500',
+                                                    transition: 'all 0.2s ease'
                                                 }}
                                                 onMouseEnter={(e) => {
-                                                    e.target.style.borderColor = 'rgba(255, 255, 255, 0.5)';
-                                                    e.target.style.color = 'rgba(255, 255, 255, 0.9)';
-                                                    e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                                                    e.currentTarget.style.borderColor = 'rgba(116, 160, 255, 0.6)';
+                                                    e.currentTarget.style.color = 'rgba(116, 160, 255, 1)';
+                                                    e.currentTarget.style.backgroundColor = 'rgba(116, 160, 255, 0.08)';
                                                 }}
                                                 onMouseLeave={(e) => {
-                                                    e.target.style.borderColor = 'rgba(255, 255, 255, 0.3)';
-                                                    e.target.style.color = 'rgba(255, 255, 255, 0.7)';
-                                                    e.target.style.backgroundColor = 'transparent';
+                                                    e.currentTarget.style.borderColor = 'rgba(116, 160, 255, 0.3)';
+                                                    e.currentTarget.style.color = 'rgba(116, 160, 255, 0.8)';
+                                                    e.currentTarget.style.backgroundColor = 'transparent';
                                                 }}
                                             >
-                                                <FiPlus size={16} />
-                                                <span>New folder</span>
+                                                <FiPlus size={14} />
+                                                <span>New Folder</span>
                                             </button>
+                                        </div>
 
-                                            {showCreateFolder && (
-                                                <div className="create-folder-form" style={{
-                                                    padding: '16px',
-                                                    marginTop: '16px',
-                                                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                                                    borderRadius: '8px',
-                                                    backgroundColor: 'rgba(255, 255, 255, 0.05)'
-                                                }}>
+                                        {showCreateFolder && (
+                                            <div className="create-folder-form" style={{
+                                                padding: '16px',
+                                                marginTop: '12px',
+                                                border: '1px solid rgba(116, 160, 255, 0.2)',
+                                                borderRadius: '12px',
+                                                backgroundColor: 'rgba(10, 10, 10, 0.8)'
+                                            }}>
                                                     <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: 'rgba(255, 255, 255, 0.9)' }}>
                                                         Create New Folder
                                                     </h4>
@@ -819,14 +853,129 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                         </button>
                                                     </div>
                                                 </div>
-                                            )}
+                                        )}
 
-                                            {(!contentData.public?.subfolders?.length && !contentData.private?.subfolders?.length) && (
-                                                <div style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.5)', textAlign: 'center', marginBottom: '16px' }}>
-                                                    No folders yet
+                                        {/* Selected Folder Content Display */}
+                                        {selectedFolder && (
+                                            <div className="folder-content-display" style={{
+                                                border: '1px solid rgba(116, 160, 255, 0.2)',
+                                                borderRadius: '12px',
+                                                backgroundColor: 'rgba(10, 10, 10, 0.6)',
+                                                padding: '16px 16px 24px',
+                                                marginBottom: '10px',
+                                                backdropFilter: 'blur(10px)'
+                                            }}>
+                                                <div style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    marginBottom: '16px',
+                                                    paddingBottom: '12px',
+                                                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
+                                                }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                        <FiFolder size={20} color="#74a0ff" />
+                                                        <div>
+                                                            <h3 style={{ 
+                                                                margin: 0, 
+                                                                fontSize: '16px', 
+                                                                fontWeight: '600',
+                                                                color: 'rgba(255, 255, 255, 0.95)'
+                                                            }}>
+                                                                {selectedFolder.isSubfolder && selectedFolder.name.includes(' > ') 
+                                                                    ? selectedFolder.name.split(' > ').pop() 
+                                                                    : selectedFolder.name}
+                                                            </h3>
+                                                            <p style={{
+                                                                margin: '4px 0 0 0',
+                                                                fontSize: '12px',
+                                                                color: 'rgba(255, 255, 255, 0.5)'
+                                                            }}>
+                                                                {(selectedFolderContent.videos.length + selectedFolderContent.photos.length)} items
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        onClick={() => setSelectedFolder(null)}
+                                                        style={{
+                                                            background: 'rgba(255, 255, 255, 0.08)',
+                                                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                                                            borderRadius: '9999px',
+                                                            width: '30px',
+                                                            height: '30px',
+                                                            lineHeight: '30px',
+                                                            cursor: 'pointer',
+                                                            color: 'rgba(255, 255, 255, 0.85)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            transition: 'all 0.2s ease'
+                                                        }}
+                                                        onMouseEnter={(e) => {
+                                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
+                                                            e.currentTarget.style.color = 'rgba(255, 255, 255, 0.95)';
+                                                        }}
+                                                        onMouseLeave={(e) => {
+                                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+                                                            e.currentTarget.style.color = 'rgba(255, 255, 255, 0.75)';
+                                                        }}
+                                                    >
+                                                        <FiX size={16} style={{ display: 'block', transform: 'translateY(0.5px)' }} />
+                                                    </button>
                                                 </div>
-                                            )}
-                                        </div>
+
+                                                {loadingFolderContent ? (
+                                                    <div style={{ 
+                                                        padding: '40px', 
+                                                        textAlign: 'center', 
+                                                        color: 'rgba(255, 255, 255, 0.5)' 
+                                                    }}>
+                                                        <FiLoader size={24} className="spin" style={{ marginBottom: '12px' }} />
+                                                        <p style={{ margin: 0, fontSize: '14px' }}>Loading content...</p>
+                                                    </div>
+                                                ) : (selectedFolderContent.videos.length === 0 && selectedFolderContent.photos.length === 0) ? (
+                                                    <div style={{ 
+                                                        padding: '40px', 
+                                                        textAlign: 'center', 
+                                                        color: 'rgba(255, 255, 255, 0.4)',
+                                                        fontStyle: 'italic',
+                                                        fontSize: '14px'
+                                                    }}>
+                                                        This folder is empty
+                                                    </div>
+                                                ) : (
+                                                    <div className="content-grid" style={{ gap: '12px' }}>
+                                                        {selectedFolderContent.videos.map((video) => (
+                                                            <button
+                                                                key={`video-${video.id}`}
+                                                                type="button"
+                                                                className="content-item content-item--button"
+                                                                onClick={() => setSelectedVideo(video)}
+                                                                aria-label="Open post"
+                                                            >
+                                                                <video
+                                                                    className="content-thumbnail"
+                                                                    src={video.stream_url || video.video_url}
+                                                                    muted
+                                                                    playsInline
+                                                                    preload="metadata"
+                                                                />
+                                                                <div className="content-overlay">▶</div>
+                                                            </button>
+                                                        ))}
+                                                        {selectedFolderContent.photos.map((post) => (
+                                                            <div key={`photo-${post.id}`} className="content-item">
+                                                                <img
+                                                                    className="content-thumbnail"
+                                                                    src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
+                                                                    alt="photo post"
+                                                                />
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </>
                                 )}
                             </div>
@@ -944,16 +1093,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                     </div>
                 </div>
 
-                {/* Folder Popup */}
-                {selectedFolder && (
-                    <FolderPopup
-                        folder={selectedFolder}
-                        isSubfolder={selectedFolder.privacy_type !== undefined}
-                        videos={selectedFolderContent.videos}
-                        photos={selectedFolderContent.photos}
-                        onClose={() => setSelectedFolder(null)}
-                    />
-                )}
+                {/* Folder Popup - Removed, now using inline display */}
 
                 <BottomNav onNavigate={onNavigate} />
             </div>
