@@ -23,33 +23,26 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const [pausedByUser, setPausedByUser] = useState(false);
   const [tapIndicator, setTapIndicator] = useState(null);
   
-  // Tracks a list of ID numbers for posts that are "Open"
+  // Tracks expanded description state
   const [expandedPosts, setExpandedPosts] = useState([]);
 
-  // A helper function to toggle a specific post ID on/off
   const togglePost = (id) => {
     if (expandedPosts.includes(id)) {
-      // If open, close it (remove ID from list)
       setExpandedPosts(expandedPosts.filter(postId => postId !== id));
     } else {
-      // If closed, open it (add ID to list)
       setExpandedPosts([...expandedPosts, id]);
     }
   };
 
-  // Long press & modal state
+  // Modal & Action states
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
-  const [selectedPost, setSelectedPost] = useState(null); // can be video or photo post
+  const [selectedPost, setSelectedPost] = useState(null);
   const [selectedReason, setSelectedReason] = useState('');
   const [reportNote, setReportNote] = useState('');
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Action feedback state
-  const [actionFeedback, setActionFeedback] = useState(null); // { type: 'favorite' | 'share' | 'download', message: string }
-
-  // Admin suspend state
+  const [actionFeedback, setActionFeedback] = useState(null);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
   const [suspendReason, setSuspendReason] = useState('');
   const [isSuspending, setIsSuspending] = useState(false);
@@ -82,23 +75,14 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     fetchPosts();
   }, [refreshKey]);
 
-  // Scroll to specific video when scrollToVideoId is provided
   useEffect(() => {
     if (!scrollToVideoId || !hasPosts || loading) return;
-
     const videoIndex = posts.findIndex(v => v.id === scrollToVideoId);
     if (videoIndex !== -1 && pageRefs.current[videoIndex]) {
-      // Scroll to the video
       pageRefs.current[videoIndex].scrollIntoView({ behavior: 'instant' });
-      
-      // Update active index
       setActiveIndex(videoIndex);
       activeIndexRef.current = videoIndex;
-      
-      // Clear the scrollToVideoId
-      if (onScrollToVideoComplete) {
-        onScrollToVideoComplete();
-      }
+      if (onScrollToVideoComplete) onScrollToVideoComplete();
     }
   }, [scrollToVideoId, hasPosts, loading, posts, onScrollToVideoComplete]);
 
@@ -109,7 +93,6 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
   useEffect(() => {
     if (!hasPosts) return;
-
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries
@@ -127,67 +110,48 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       },
       { threshold: [0.55, 0.65, 0.75] }
     );
-
     pageRefs.current.forEach((el) => el && observer.observe(el));
     return () => observer.disconnect();
   }, [hasPosts, posts]);
 
   useEffect(() => {
     if (!hasPosts) return;
-
     videoRefs.current.forEach((vid, idx) => {
       if (!vid) return;
-      if (idx !== activeIndex) {
-        try { vid.pause(); } catch {}
-      }
+      if (idx !== activeIndex) try { vid.pause(); } catch {}
     });
-
     const active = videoRefs.current[activeIndex];
     if (!active) return;
     if (pausedByUser) return;
-
     const playPromise = active.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {});
-    }
+    if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
   }, [activeIndex, hasPosts, pausedByUser]);
 
   useEffect(() => {
-    videoRefs.current.forEach((vid) => {
-      if (vid) vid.muted = muted;
-    });
+    videoRefs.current.forEach((vid) => { if (vid) vid.muted = muted; });
   }, [muted]);
 
   const handleOpenOptions = (post, e) => {
     e.stopPropagation();
     setSelectedPost(post);
     setShowOptionsModal(true);
-
     const active = videoRefs.current[activeIndex];
-    if (active) {
-      try { active.pause(); } catch {}
-    }
+    if (active) try { active.pause(); } catch {}
   };
 
   const handleClick = (e) => {
-    // Check if we clicked "Read More" or any other interactive element
-    if (e.target.closest('.readMoreBtn') || e.target.closest('.feedHeaderOptions')) {
-      return;
-    }
+    if (e.target.closest('.readMoreBtn') || e.target.closest('.feedHeaderOptions')) return;
     togglePause();
   };
 
   const togglePause = () => {
     const active = videoRefs.current[activeIndex];
     if (!active) return;
-
     if (indicatorTimerRef.current) {
       window.clearTimeout(indicatorTimerRef.current);
       indicatorTimerRef.current = null;
     }
-
     const currentlyPaused = pausedStateRef.current;
-
     if (currentlyPaused) {
       setPausedByUser(false);
       setTapIndicator('play');
@@ -200,23 +164,18 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       pausedStateRef.current = true;
       try { active.pause(); } catch {}
     }
-
     indicatorTimerRef.current = window.setTimeout(() => {
       setTapIndicator(null);
       indicatorTimerRef.current = null;
     }, 900);
   };
 
-  // Modal handlers
+  // Modal Handlers
   const closeOptionsModal = () => {
     setShowOptionsModal(false);
     setSelectedPost(null);
-    // Resume video
     const active = videoRefs.current[activeIndex];
-    if (active && !pausedByUser) {
-      const p = active.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    }
+    if (active && !pausedByUser) active.play().catch(() => {});
   };
 
   const openReportModal = () => {
@@ -233,38 +192,25 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     setSelectedReason('');
     setReportNote('');
     setReportSubmitted(false);
-    // Resume video
     const active = videoRefs.current[activeIndex];
-    if (active && !pausedByUser) {
-      const p = active.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    }
+    if (active && !pausedByUser) active.play().catch(() => {});
   };
 
   const handleSubmitReport = async () => {
     if (!selectedReason || !selectedPost || isSubmitting) return;
-
     setIsSubmitting(true);
     try {
       const postType = selectedPost.type === 'video' ? 'video' : 'photo';
-      await postReportsAPI.submitReport(
-        selectedPost.id,
-        postType,
-        selectedReason,
-        reportNote || null
-      );
+      await postReportsAPI.submitReport(selectedPost.id, postType, selectedReason, reportNote || null);
       setReportSubmitted(true);
-      setTimeout(() => {
-        closeReportModal();
-      }, 2000);
+      setTimeout(() => closeReportModal(), 2000);
     } catch (error) {
-      console.error('Failed to submit report:', error.message);
       alert('Failed to submit report. Please try again.');
     }
     setIsSubmitting(false);
   };
 
-  // Action handlers
+  // Action Handlers
   const showFeedback = (type, message) => {
     setActionFeedback({ type, message });
     setTimeout(() => setActionFeedback(null), 2000);
@@ -273,12 +219,10 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const handleFavorite = async () => {
     if (!selectedPost) return;
     closeOptionsModal();
-    
     try {
       const result = await favoritesAPI.toggleFavorite(selectedPost.id);
       showFeedback('favorite', result.favorited ? 'Added to favorites' : 'Removed from favorites');
     } catch (error) {
-      console.error('Failed to toggle favorite:', error.message);
       showFeedback('favorite', 'Failed to update favorites');
     }
   };
@@ -286,43 +230,20 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const handleShare = () => {
     if (!selectedPost) return;
     closeOptionsModal();
-    
-    // Create shareable link
     const shareUrl = `${window.location.origin}/video/${selectedPost.id}`;
-    
-    // Copy to clipboard
-    navigator.clipboard.writeText(shareUrl).then(() => {
-      showFeedback('share', 'Link copied to clipboard!');
-    }).catch(() => {
-      showFeedback('share', 'Failed to copy link');
-    });
+    navigator.clipboard.writeText(shareUrl)
+      .then(() => showFeedback('share', 'Link copied to clipboard!'))
+      .catch(() => showFeedback('share', 'Failed to copy link'));
   };
 
   const handleDownload = async () => {
     if (!selectedPost) return;
     closeOptionsModal();
-    
     showFeedback('download', 'Preparing download...');
-    
     try {
-      // Get the download URL from backend (includes watermark processing)
       const downloadUrl = videosAPI.getDownloadUrl(selectedPost.id);
-      
-      const response = await fetch(downloadUrl, {
-        method: 'GET',
-        credentials: 'include', // Use session cookies for auth
-      });
-      
-      if (!response.ok) {
-        let errorMsg = 'Download failed';
-        try {
-          const error = await response.json();
-          errorMsg = error.error || errorMsg;
-        } catch (e) {}
-        throw new Error(errorMsg);
-      }
-      
-      // Get the blob and download
+      const response = await fetch(downloadUrl, { method: 'GET', credentials: 'include' });
+      if (!response.ok) throw new Error('Download failed');
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -332,17 +253,14 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      
       showFeedback('download', 'Download complete!');
     } catch (error) {
-      console.error('Failed to download:', error);
-      showFeedback('download', error.message || 'Failed to download video');
+      showFeedback('download', 'Failed to download video');
     }
   };
 
   const canDeleteSelectedPost = () => {
     if (!selectedPost || !user) return false;
-    // Prefer user id if present
     if (selectedPost.user && user.id) return selectedPost.user === user.id;
     if (selectedPost.user_username && user.username) return selectedPost.user_username === user.username;
     return false;
@@ -350,8 +268,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
   const handleDeletePost = async () => {
     if (!selectedPost) return;
-    const confirmDelete = window.confirm('Delete this post? This cannot be undone.');
-    if (!confirmDelete) return;
+    if (!window.confirm('Delete this post?')) return;
     try {
       if (selectedPost.type === 'video') {
         await videosAPI.deleteVideo(selectedPost.id);
@@ -363,23 +280,12 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       closeOptionsModal();
       showFeedback('favorite', 'Post deleted');
     } catch (err) {
-      console.error('Failed to delete post:', err);
       alert(err.message || 'Failed to delete post');
     }
   };
 
-  // Admin suspend functions
-  const openSuspendModal = () => {
-    setShowSuspendModal(true);
-    setSuspendReason('');
-    setShowOptionsModal(false);
-  };
-
-  const closeSuspendModal = () => {
-    setShowSuspendModal(false);
-    setSuspendReason('');
-  };
-
+  const openSuspendModal = () => { setShowSuspendModal(true); setSuspendReason(''); setShowOptionsModal(false); };
+  const closeSuspendModal = () => { setShowSuspendModal(false); setSuspendReason(''); };
   const handleSuspendPost = async () => {
     if (!selectedPost) return;
     setIsSuspending(true);
@@ -387,17 +293,14 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       const postType = selectedPost.type === 'video' ? 'video' : 'photo';
       await adminPostsAPI.suspendPost(postType, selectedPost.id, suspendReason);
       closeSuspendModal();
-      showFeedback('favorite', 'Post suspended. User notified.');
-      // Remove from feed view (it's still in DB but suspended)
+      showFeedback('favorite', 'Post suspended.');
       setPosts((prev) => prev.filter((p) => !(p.type === selectedPost.type && p.id === selectedPost.id)));
     } catch (err) {
-      console.error('Failed to suspend post:', err);
       alert(err.message || 'Failed to suspend post');
     } finally {
       setIsSuspending(false);
     }
   };
-
   const isAdmin = user?.account_type === 'admin';
 
   if (loading) return <div style={{ color: 'white', padding: 16 }}>Loading feed...</div>;
@@ -407,148 +310,142 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   return (
     <>
       <div className="feedScroll">
-        {posts.map((post, idx) => (
-          <div
-            key={`${post.type}-${post.id}`}
-            className="feedPage"
-            ref={(el) => (pageRefs.current[idx] = el)}
-            data-index={idx}
-            onClick={handleClick}
-            role="button"
-            tabIndex={0}
-          >
-            {post.type === 'video' ? (
-              <video
-                className="feedVideo"
-                src={post.stream_url || post.video_url}
-                ref={(el) => (videoRefs.current[idx] = el)}
-                autoPlay={idx === 0}
-                muted={muted}
-                playsInline
-                loop
-                preload="metadata"
-                onPlay={() => {
-                  if (idx !== activeIndexRef.current) return;
-                  pausedStateRef.current = false;
-                }}
-                onPause={() => {
-                  if (idx !== activeIndexRef.current) return;
-                  pausedStateRef.current = true;
-                }}
-              />
-            ) : (
-              <PhotoSlideshow images={post.images || []} isActive={idx === activeIndex} />
-            )}
+        {posts.map((post, idx) => {
+          const renderMetaContent = (isInsideSlideshow = false) => {
+          const fullText = post.description || "";
+          const isExpanded = expandedPosts.includes(post.id);
+          const textDisplay = (isExpanded || fullText.length <= 60) ? fullText : fullText.substring(0, 60) + "...";
 
-            {post.type === 'video' && idx === activeIndex && tapIndicator ? (
-              <div className="feedTapIndicator" aria-hidden="true">
-                <div className="feedTapIndicatorInner">
-                  {tapIndicator === 'pause' ? (
-                    <span className="feedTapIcon">❚❚</span>
-                  ) : (
-                    <span className="feedTapIcon">▶</span>
-                  )}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="feedHeaderOptions">
-                <button 
-                    className="feedIconButton"
-                    onClick={(e) => handleOpenOptions(post, e)}
-                    aria-label="More options"
-                >
-                    <MoreHorizontal size={22} />
-                </button>
-            </div>
-
-            {post.type === 'video' && idx === activeIndex ? (
-              <div className="feedControls" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  className="feedIconButton"
-                  aria-label={muted ? 'Unmute' : 'Mute'}
-                  onClick={() => setMuted((m) => !m)}
-                >
-                  {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                </button>
-              </div>
-            ) : null}
-
-            <div className="feedMeta">
-              {/* Username clickable to profile */}
-              <div
+          const containerStyle = isInsideSlideshow ? { 
+          position: 'relative', 
+          bottom: 'auto', 
+          left: 'auto', 
+          right: 'auto',
+          width: 'auto',
+          margin: '0 12px',
+          marginBottom: 'calc(88px + env(safe-area-inset-bottom, 20px))',
+          pointerEvents: 'auto'
+        } : {};
+          
+          return (
+            <div className="feedMeta" style={containerStyle}>
+              <div 
                 className="feedSub feedSubClickable"
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (onProfileClick) {
-                    onProfileClick(post.user_username || post.username || post.user);
-                  }
+                  if (onProfileClick) onProfileClick(post.user_username || post.username || post.user);
                 }}
               >
                 @{post.user_username || post.username || post.user}
               </div>
 
-              {/* Folder path information - clickable */}
               {(post.subfolder_name || post.folder_path) && (
                 <div 
                   className="feedFolder feedFolderClickable"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (onFolderClick) {
-                      const folderInfo = {
-                        id: post.subfolder || post.folder,
-                        name: post.subfolder_name || post.folder_name,
-                        type: post.subfolder ? 'subfolder' : 'folder',
-                        user: post.user_username || post.username || post.user,
-                        path: post.folder_path
-                      };
-                      onFolderClick(folderInfo);
-                    }
+                    if (onFolderClick) onFolderClick({
+                      id: post.subfolder || post.folder,
+                      name: post.subfolder_name || post.folder_name,
+                      type: post.subfolder ? 'subfolder' : 'folder',
+                      user: post.user_username || post.username || post.user,
+                      path: post.folder_path
+                    });
                   }}
                 >
                   📁 {post.subfolder_name || post.folder_path}
                 </div>
               )}
 
-              {/* Description with Read More / Show Less functionality */}
-              {(() => {
-                const fullText = post.description || "";
-                const descLength = fullText.length;
-                const LIMIT = 60;
-                const isExpanded = expandedPosts.includes(post.id);
-                const textDisplay = (isExpanded || descLength <= LIMIT)
-                  ? fullText
-                  : fullText.substring(0, LIMIT) + "...";
-
-                return (
-                  <div 
-                    key={post.id}
-                    className={`feedDesc ${isExpanded ? "expanded" : ""}`}
-                    >
-                    {textDisplay}
-                    {descLength > LIMIT && (
-                      <button
-                        className="readMoreBtn"
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          togglePost(post.id);
-                        }}
-                      >
-                        {isExpanded ? "Show Less" : "Read More"}
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
-
+              <div className={`feedDesc ${isExpanded ? "expanded" : ""}`}>
+                {textDisplay}
+                {fullText.length > 60 && (
+                  <button
+                    className="readMoreBtn"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePost(post.id);
+                    }}
+                  >
+                    {isExpanded ? "Show Less" : "Read More"}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        };
+
+          return (
+            <div
+              key={`${post.type}-${post.id}`}
+              className="feedPage"
+              ref={(el) => (pageRefs.current[idx] = el)}
+              data-index={idx}
+              onClick={handleClick}
+              role="button"
+              tabIndex={0}
+            >
+              {post.type === 'video' ? (
+                <>
+                  <video
+                    className="feedVideo"
+                    src={post.stream_url || post.video_url}
+                    ref={(el) => (videoRefs.current[idx] = el)}
+                    autoPlay={idx === 0}
+                    muted={muted}
+                    playsInline
+                    loop
+                    preload="metadata"
+                    onPlay={() => { if (idx === activeIndexRef.current) pausedStateRef.current = false; }}
+                    onPause={() => { if (idx === activeIndexRef.current) pausedStateRef.current = true; }}
+                  />
+                  {/* Standard Video Meta Rendering */}
+                  {renderMetaContent(false)}
+                </>
+              ) : (
+                /* Photo: Pass Meta as Children for correct layering */
+                <PhotoSlideshow images={post.images || []} isActive={idx === activeIndex}>
+                  {renderMetaContent(true)}
+                </PhotoSlideshow>
+              )}
+
+              {post.type === 'video' && idx === activeIndex && tapIndicator ? (
+                <div className="feedTapIndicator" aria-hidden="true">
+                  <div className="feedTapIndicatorInner">
+                    {tapIndicator === 'pause' ? <span className="feedTapIcon">❚❚</span> : <span className="feedTapIcon">▶</span>}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="feedHeaderOptions">
+                <button 
+                  className="feedIconButton"
+                  onClick={(e) => handleOpenOptions(post, e)}
+                  aria-label="More options"
+                >
+                  <MoreHorizontal size={22} />
+                </button>
+              </div>
+
+              {post.type === 'video' && idx === activeIndex ? (
+                <div className="feedControls" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="feedIconButton"
+                    aria-label={muted ? 'Unmute' : 'Mute'}
+                    onClick={() => setMuted((m) => !m)}
+                  >
+                    {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
 
-      {/* Action Feedback Toast */}
+      {/* Modals and Feedback */}
       {actionFeedback && (
         <div className="action-feedback-toast">
           {actionFeedback.type === 'favorite' && <Star size={18} />}
@@ -558,181 +455,93 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
         </div>
       )}
 
-      {/* Options Modal */}
       {showOptionsModal && selectedPost && (
         <div className="video-modal-overlay" onClick={closeOptionsModal}>
           <div className="video-options-modal" onClick={(e) => e.stopPropagation()}>
             <div className="video-options-header">
               <span>@{selectedPost.user_username || selectedPost.username}</span>
-              <button className="modal-close-x" onClick={closeOptionsModal}>
-                <X size={20} />
-              </button>
+              <button className="modal-close-x" onClick={closeOptionsModal}><X size={20} /></button>
             </div>
             <div className="video-options-list">
               <button className="video-option-btn" onClick={() => {
                 if (selectedPost?.type !== 'video') return showFeedback('favorite', 'Favorites available for videos');
                 handleFavorite();
               }}>
-                <Star size={20} />
-                <span>Favorite</span>
+                <Star size={20} /><span>Favorite</span>
               </button>
               <button className="video-option-btn" onClick={handleShare}>
-                <Share size={20} />
-                <span>Share</span>
+                <Share size={20} /><span>Share</span>
               </button>
               <button className="video-option-btn" onClick={() => {
                 if (selectedPost?.type !== 'video') return showFeedback('download', 'Download available for videos');
                 handleDownload();
               }}>
-                <Download size={20} />
-                <span>Download</span>
+                <Download size={20} /><span>Download</span>
               </button>
               <button className="video-option-btn report-option" onClick={openReportModal}>
-                <Flag size={20} />
-                <span>Report Post</span>
+                <Flag size={20} /><span>Report Post</span>
               </button>
               {canDeleteSelectedPost() && (
                 <button className="video-option-btn report-option" onClick={handleDeletePost}>
-                  <Trash2 size={20} />
-                  <span>Delete Post</span>
+                  <Trash2 size={20} /><span>Delete Post</span>
                 </button>
               )}
               {isAdmin && (
                 <button className="video-option-btn report-option" onClick={openSuspendModal}>
-                  <AlertOctagon size={20} />
-                  <span>Suspend Post</span>
+                  <AlertOctagon size={20} /><span>Suspend Post</span>
                 </button>
               )}
             </div>
-            <button className="video-options-cancel" onClick={closeOptionsModal}>
-              Cancel
-            </button>
+            <button className="video-options-cancel" onClick={closeOptionsModal}>Cancel</button>
           </div>
         </div>
       )}
 
-      {/* Report Modal */}
       {showReportModal && selectedPost && (
-        <div className="video-modal-overlay" onClick={closeReportModal}>
-          <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
-            {reportSubmitted ? (
-              <div className="report-success">
-                <div className="success-icon">✓</div>
-                <h3>Report Submitted</h3>
-                <p>Thank you for helping keep SkillArea safe.</p>
-              </div>
-            ) : (
-              <>
-                <div className="report-modal-header">
-                  <h2>Report Post</h2>
-                  <button className="modal-close-x" onClick={closeReportModal}>
-                    <X size={20} />
-                  </button>
-                </div>
-
-                <div className="report-modal-body">
-                  <p className="report-modal-desc">
-                    Why are you reporting this post?
-                  </p>
-                  <div className="report-video-info">
-                    <span>Post by @{selectedPost.user_username || selectedPost.username}</span>
-                    {selectedPost.title && <span> · {selectedPost.title}</span>}
+          <div className="video-modal-overlay" onClick={closeReportModal}>
+            <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
+              {reportSubmitted ? (
+                 <div className="report-success">
+                   <div className="success-icon">✓</div>
+                   <h3>Report Submitted</h3>
+                 </div>
+              ) : (
+                <>
+                  <div className="report-modal-header"><h2>Report Post</h2><button className="modal-close-x" onClick={closeReportModal}><X size={20} /></button></div>
+                  <div className="report-modal-body">
+                    <div className="report-reasons">
+                      {REPORT_REASONS.map((r) => (
+                        <label key={r.id} className="report-reason-item">
+                          <input type="radio" name="r" value={r.id} checked={selectedReason === r.id} onChange={(e) => setSelectedReason(e.target.value)} />
+                          <span className="reason-label">{r.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="report-note-section">
+                       <textarea value={reportNote} onChange={e => setReportNote(e.target.value)} placeholder="Details..." rows={3} />
+                    </div>
                   </div>
-
-                  <div className="report-reasons">
-                    {REPORT_REASONS.map((reason) => (
-                      <label key={reason.id} className="report-reason-item">
-                        <input
-                          type="radio"
-                          name="reportReason"
-                          value={reason.id}
-                          checked={selectedReason === reason.id}
-                          onChange={(e) => setSelectedReason(e.target.value)}
-                        />
-                        <span className="reason-label">{reason.label}</span>
-                      </label>
-                    ))}
+                  <div className="report-modal-footer">
+                    <button className="report-submit-btn" onClick={handleSubmitReport} disabled={!selectedReason || isSubmitting}>Submit</button>
                   </div>
-
-                  <div className="report-note-section">
-                    <label htmlFor="reportNote">Additional details (optional)</label>
-                    <textarea
-                      id="reportNote"
-                      value={reportNote}
-                      onChange={(e) => setReportNote(e.target.value)}
-                      placeholder="Provide more context..."
-                      rows={3}
-                    />
-                  </div>
-                </div>
-
-                <div className="report-modal-footer">
-                  <button className="report-cancel-btn" onClick={closeReportModal} disabled={isSubmitting}>
-                    Cancel
-                  </button>
-                  <button
-                    className="report-submit-btn"
-                    onClick={handleSubmitReport}
-                    disabled={!selectedReason || isSubmitting}
-                  >
-                    {isSubmitting ? 'Submitting...' : 'Submit Report'}
-                  </button>
-                </div>
-              </>
-            )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
       )}
 
-      {/* Admin Suspend Modal */}
       {showSuspendModal && selectedPost && (
-        <div className="video-modal-overlay" onClick={closeSuspendModal}>
-          <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="report-modal-header">
-              <h2>Suspend Post</h2>
-              <button className="modal-close-x" onClick={closeSuspendModal}>
-                <X size={20} />
-              </button>
+         <div className="video-modal-overlay" onClick={closeSuspendModal}>
+            <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
+               <div className="report-modal-header"><h2>Suspend Post</h2><button className="modal-close-x" onClick={closeSuspendModal}><X size={20} /></button></div>
+               <div className="report-modal-body">
+                  <textarea value={suspendReason} onChange={e => setSuspendReason(e.target.value)} placeholder="Reason..." rows={4} />
+               </div>
+               <div className="report-modal-footer">
+                 <button className="report-submit-btn" onClick={handleSuspendPost} disabled={isSuspending} style={{background: '#dc2626'}}>Suspend</button>
+               </div>
             </div>
-
-            <div className="report-modal-body">
-              <div className="report-video-info" style={{ marginBottom: '16px' }}>
-                <span>Post by @{selectedPost.user_username || selectedPost.username}</span>
-                {selectedPost.title && <span> · {selectedPost.title}</span>}
-              </div>
-
-              <div className="report-note-section">
-                <label htmlFor="suspendReason">
-                  Suspension Reason
-                  <span style={{ color: 'rgba(255,255,255,0.5)', fontWeight: 'normal', marginLeft: '8px' }}>
-                    (will be sent to the user)
-                  </span>
-                </label>
-                <textarea
-                  id="suspendReason"
-                  value={suspendReason}
-                  onChange={(e) => setSuspendReason(e.target.value)}
-                  placeholder="Enter the reason for suspending this post..."
-                  rows={4}
-                />
-              </div>
-            </div>
-
-            <div className="report-modal-footer">
-              <button className="report-cancel-btn" onClick={closeSuspendModal} disabled={isSuspending}>
-                Cancel
-              </button>
-              <button
-                className="report-submit-btn"
-                onClick={handleSuspendPost}
-                disabled={isSuspending}
-                style={{ background: '#dc2626' }}
-              >
-                {isSuspending ? 'Suspending...' : 'Suspend Post'}
-              </button>
-            </div>
-          </div>
-        </div>
+         </div>
       )}
     </>
   );

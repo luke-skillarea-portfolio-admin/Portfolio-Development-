@@ -41,16 +41,15 @@
     transform: scale(0.98);
 }
 
-/* 2. The Scrollable Area - Now holds content AND footer */
 .settings-content {
     flex: 1; 
-    overflow-y: auto; /* <--- THE SCROLLBAR LIVES HERE NOW */
+    overflow-y: auto;
     
-    display: flex; /* These ensure footer sits at bottom if content is short */
+    display: flex;
     flex-direction: column; 
     
     padding: 20px;
-    padding-bottom: 40px; /* Adds space at the very bottom */
+    padding-bottom: 40px;
 }
 
 .settings-header {
@@ -254,7 +253,6 @@
     cursor: not-allowed;
 }
 
-/* Responsive */
 @media (max-width: 768px) {
     .settings-content {
         padding: 15px;
@@ -265,7 +263,6 @@
     }
 }
 
-/* 1. The Main Container */
 .settings-page .footer-logo-container {
     margin-left: -20px;
     margin-top: auto;
