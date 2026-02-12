@@ -173,8 +173,8 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'profile_picture', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end']
-        read_only_fields = ['id', 'date_joined', 'created_at', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'profile_picture', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
+        read_only_fields = ['id', 'date_joined', 'created_at', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
 
     def get_can_switch_account(self, obj):
         return obj.can_switch_account_type()
@@ -203,11 +203,42 @@ class UserProfileSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         return request and request.user.is_authenticated and request.user.id == obj.id
 
+    def _has_profile_access(self, obj):
+        """Check if the request user has been granted profile access to this user"""
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return False
+        if request.user.id == obj.id:
+            return True  # Owner always has access
+        # Check if user has been granted ProfileAccess
+        return ProfileAccess.objects.filter(
+            profile_owner=obj,
+            granted_to=request.user
+        ).exists()
+
     def get_post_count(self, obj):
         # Count posts for display
+        from django.db.models import Q
+
         if self._is_owner(obj):
             video_count = obj.videos.count()
             photo_count = obj.photo_posts.count()
+        elif self._has_profile_access(obj):
+            # Users with profile access can see public and private folder posts
+            video_count = obj.videos.filter(
+                is_suspended=False
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |
+                Q(subfolder__privacy__in=['public', 'private']) |
+                Q(subfolder__isnull=True, folder__privacy__in=['public', 'private'])
+            ).count()
+            photo_count = obj.photo_posts.filter(
+                is_suspended=False
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |
+                Q(subfolder__privacy__in=['public', 'private']) |
+                Q(subfolder__isnull=True, folder__privacy__in=['public', 'private'])
+            ).count()
         else:
             video_count = obj.videos.filter(is_suspended=False, privacy='public').count()
             photo_count = obj.photo_posts.filter(is_suspended=False, privacy='public').count()
@@ -215,11 +246,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     def get_videos(self, obj):
         request = self.context.get('request')
+        from django.db.models import Q
+
         if self._is_owner(obj):
             # Owner sees all videos from public folders only (for posts view)
-            from django.db.models import Q
             from .models import Video
-            
+
             # Agency accounts don't have their own posts - they view talents' posts individually
             if obj.account_type == 'agency':
                 videos = Video.objects.none()  # Agency has no videos
@@ -230,9 +262,17 @@ class UserProfileSerializer(serializers.ModelSerializer):
                     Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
                 )
                 videos = videos[:20]
+        elif self._has_profile_access(obj):
+            # Users with profile access can see public AND private folder content
+            videos = obj.videos.filter(
+                is_suspended=False
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy__in=['public', 'private']) |  # In public or private subfolder
+                Q(subfolder__isnull=True, folder__privacy__in=['public', 'private'])  # In public or private PostFolder
+            )[:20]
         else:
             # Others only see public, non-suspended videos from public folders
-            from django.db.models import Q
             videos = obj.videos.filter(
                 is_suspended=False,
                 privacy='public'
@@ -245,11 +285,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     def get_photo_posts(self, obj):
         request = self.context.get('request')
+        from django.db.models import Q
+
         if self._is_owner(obj):
             # Owner sees all photo posts from public folders only (for posts view)
-            from django.db.models import Q
             from .models import PhotoPost
-            
+
             # Agency accounts don't have their own posts - they view talents' posts individually
             if obj.account_type == 'agency':
                 photo_posts = PhotoPost.objects.none()  # Agency has no photo posts
@@ -260,9 +301,17 @@ class UserProfileSerializer(serializers.ModelSerializer):
                     Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
                 )
                 photo_posts = photo_posts[:20]
+        elif self._has_profile_access(obj):
+            # Users with profile access can see public AND private folder content
+            photo_posts = obj.photo_posts.filter(
+                is_suspended=False
+            ).filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy__in=['public', 'private']) |  # In public or private subfolder
+                Q(subfolder__isnull=True, folder__privacy__in=['public', 'private'])  # In public or private PostFolder
+            )[:20]
         else:
             # Others only see public, non-suspended photo posts from public folders
-            from django.db.models import Q
             photo_posts = obj.photo_posts.filter(
                 is_suspended=False,
                 privacy='public'

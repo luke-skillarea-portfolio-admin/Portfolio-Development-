@@ -958,3 +958,33 @@
     padding: 20px;
     margin: 0;
 }
+
+/* Access Denied Message */
+.access-denied-message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.access-denied-message svg {
+    margin-bottom: 20px;
+    color: rgba(255, 255, 255, 0.3);
+}
+
+.access-denied-message h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: white;
+    margin: 0 0 12px 0;
+}
+
+.access-denied-message p {
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0;
+    max-width: 280px;
+}

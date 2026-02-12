@@ -974,11 +974,12 @@
     text-align: center;
 }
 
-/* Users table: 4 columns (No, Username, Join Date, MR) */
-.user-list-header-users .user-list-header-item:nth-child(1) { flex: 0.5; text-align: left; } 
-.user-list-header-users .user-list-header-item:nth-child(2) { flex: 1.5; text-align: left; } 
-.user-list-header-users .user-list-header-item:nth-child(3) { flex: 1; } 
-.user-list-header-users .user-list-header-item:nth-child(4) { flex: 0.5; } 
+/* Users table: 5 columns (No, Username, Join Date, MR, Action) */
+.user-list-header-users .user-list-header-item:nth-child(1) { flex: 0.5; text-align: left; }
+.user-list-header-users .user-list-header-item:nth-child(2) { flex: 1.5; text-align: left; }
+.user-list-header-users .user-list-header-item:nth-child(3) { flex: 1; }
+.user-list-header-users .user-list-header-item:nth-child(4) { flex: 0.4; }
+.user-list-header-users .user-list-header-item:nth-child(5) { flex: 0.6; } 
 
 /* Talents table: 7 columns (No, Username, Join Date, MR, PR, PS, Action) */
 .user-list-header-talents .user-list-header-item:nth-child(1) { flex: 0.4; text-align: left; }
@@ -1033,10 +1034,11 @@
     text-align: left !important;
 }
 
-.user-list-item-users .user-list-cell:nth-child(1) { flex: 0.5; text-align: left; } 
-.user-list-item-users .user-list-cell:nth-child(2) { flex: 1.5; } 
-.user-list-item-users .user-list-cell:nth-child(3) { flex: 1; } 
-.user-list-item-users .user-list-cell:nth-child(4) { flex: 0.5; } 
+.user-list-item-users .user-list-cell:nth-child(1) { flex: 0.5; text-align: left; }
+.user-list-item-users .user-list-cell:nth-child(2) { flex: 1.5; }
+.user-list-item-users .user-list-cell:nth-child(3) { flex: 1; }
+.user-list-item-users .user-list-cell:nth-child(4) { flex: 0.4; }
+.user-list-item-users .user-list-cell:nth-child(5) { flex: 0.6; } 
 
 .user-list-item-talents .user-list-cell:nth-child(1) { flex: 0.4; text-align: left; }
 .user-list-item-talents .user-list-cell:nth-child(2) { flex: 1.2; }

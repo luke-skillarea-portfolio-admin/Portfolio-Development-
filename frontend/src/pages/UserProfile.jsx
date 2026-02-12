@@ -1,11 +1,20 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle, FiGlobe } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle, FiGlobe, FiAlertOctagon, FiUserX } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
-import { usersAPI, talentFavoritesAPI, profileAccessAPI } from "../services/api";
+import { usersAPI, talentFavoritesAPI, profileAccessAPI, adminPostsAPI } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 import "../styles/UserProfile.css";
 
+const SUSPEND_ACCOUNT_REASON_OPTIONS = [
+    { value: 'violation', label: 'Terms of Service Violation' },
+    { value: 'inappropriate', label: 'Inappropriate Behavior' },
+    { value: 'spam', label: 'Spam or Fraudulent Activity' },
+    { value: 'harassment', label: 'Harassment or Bullying' },
+];
+
 export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser, initialSubfolder }) {
+    const { user } = useAuth();
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -23,6 +32,18 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
     const [contentData, setContentData] = useState({ public: {}, private: {} });
     const [selectedFolder, setSelectedFolder] = useState(null);
     const [selectedFolderContent, setSelectedFolderContent] = useState({ videos: [], photos: [] });
+
+    // Admin suspend post functionality
+    const [showSuspendModal, setShowSuspendModal] = useState(false);
+    const [suspendReason, setSuspendReason] = useState('');
+    const [isSuspending, setIsSuspending] = useState(false);
+
+    // Admin suspend account functionality
+    const [showSuspendAccountModal, setShowSuspendAccountModal] = useState(false);
+    const [suspendAccountReason, setSuspendAccountReason] = useState('');
+    const [isSuspendingAccount, setIsSuspendingAccount] = useState(false);
+
+    const isAdmin = user?.account_type === 'admin' || user?.is_staff || user?.is_superuser;
 
     useEffect(() => {
         const fetchProfile = async () => {
@@ -144,6 +165,65 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
 
     const toggleViewMode = () => {
         setViewMode(viewMode === 'posts' ? 'folders' : 'posts');
+    };
+
+    // Admin suspend handlers
+    const openSuspendModal = () => {
+        setShowSuspendModal(true);
+        setSuspendReason('');
+    };
+
+    const closeSuspendModal = () => {
+        setShowSuspendModal(false);
+        setSuspendReason('');
+    };
+
+    const handleSuspendPost = async () => {
+        if (!selectedPost || !suspendReason.trim()) return;
+        setIsSuspending(true);
+        try {
+            const postType = selectedPost.type === 'video' ? 'video' : 'photo';
+            await adminPostsAPI.suspendPost(postType, selectedPost.id, suspendReason);
+            closeSuspendModal();
+            closePostModal();
+            alert('Post suspended successfully. User has been notified.');
+            // Refresh profile to remove suspended post
+            const data = await usersAPI.getUserProfile(username);
+            setProfile(data.profile);
+        } catch (err) {
+            alert(err.message || 'Failed to suspend post');
+        } finally {
+            setIsSuspending(false);
+        }
+    };
+
+    // Admin suspend account handlers
+    const openSuspendAccountModal = () => {
+        setShowSuspendAccountModal(true);
+        setSuspendAccountReason('');
+    };
+
+    const closeSuspendAccountModal = () => {
+        setShowSuspendAccountModal(false);
+        setSuspendAccountReason('');
+    };
+
+    const handleSuspendAccount = async () => {
+        if (!profile?.id || !suspendAccountReason) return;
+        setIsSuspendingAccount(true);
+        try {
+            const reasonLabel = SUSPEND_ACCOUNT_REASON_OPTIONS.find(opt => opt.value === suspendAccountReason)?.label || suspendAccountReason;
+            await adminPostsAPI.suspendAccount(profile.id, reasonLabel);
+            closeSuspendAccountModal();
+            alert(`Account @${profile.username} has been suspended.`);
+            // Refresh profile to show suspended status
+            const data = await usersAPI.getUserProfile(username);
+            setProfile(data.profile);
+        } catch (err) {
+            alert('Failed to suspend account: ' + (err.message || 'Unknown error'));
+        } finally {
+            setIsSuspendingAccount(false);
+        }
     };
 
     // Load content from API
@@ -370,12 +450,35 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             className="message-btn"
                             onClick={() => {
                                 if (onMessage) {
-                                    onMessage(profile.username, profile.username);
+                                    onMessage(profile.id, profile.username);
                                 }
                             }}
                         >
                             Message
                         </button>
+                        {isAdmin && !isOwnProfile && (
+                            <button
+                                className="suspend-account-btn"
+                                onClick={openSuspendAccountModal}
+                                style={{
+                                    padding: '10px 20px',
+                                    background: profile.is_suspended ? '#666' : '#dc2626',
+                                    border: 'none',
+                                    borderRadius: '8px',
+                                    color: 'white',
+                                    fontSize: '14px',
+                                    fontWeight: '600',
+                                    cursor: profile.is_suspended ? 'not-allowed' : 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px'
+                                }}
+                                disabled={profile.is_suspended}
+                            >
+                                <FiUserX size={16} />
+                                {profile.is_suspended ? 'Account Suspended' : 'Suspend Account'}
+                            </button>
+                        )}
                     </div>
 
                     {/* Content Grid */}
@@ -727,6 +830,203 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             <div className="videoInfoPanel">
                                 <h3 className="videoInfoTitle">{selectedPost.title || "Untitled"}</h3>
                                 <p className="postOwner">@{profile.username}</p>
+                                {isAdmin && (
+                                    <button
+                                        className="admin-suspend-btn"
+                                        onClick={openSuspendModal}
+                                        style={{
+                                            marginTop: '12px',
+                                            padding: '8px 16px',
+                                            background: '#dc2626',
+                                            border: 'none',
+                                            borderRadius: '6px',
+                                            color: 'white',
+                                            fontSize: '14px',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '6px'
+                                        }}
+                                    >
+                                        <FiAlertOctagon size={16} />
+                                        Suspend Post
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Admin Suspend Post Modal */}
+                {showSuspendModal && selectedPost && (
+                    <div className="profileModalOverlay" onClick={closeSuspendModal}>
+                        <div className="profileModal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+                            <div className="profileModalHeader">
+                                <h3 style={{ margin: 0, color: 'white' }}>Suspend Post</h3>
+                                <button
+                                    type="button"
+                                    className="profileModalClose"
+                                    onClick={closeSuspendModal}
+                                    aria-label="Close"
+                                >
+                                    <FiX size={20} />
+                                </button>
+                            </div>
+                            <div style={{ padding: '16px' }}>
+                                <p style={{ color: 'rgba(255,255,255,0.7)', marginBottom: '12px' }}>
+                                    This will suspend the post and notify the user.
+                                </p>
+                                <textarea
+                                    value={suspendReason}
+                                    onChange={(e) => setSuspendReason(e.target.value)}
+                                    placeholder="Enter suspension reason..."
+                                    rows={4}
+                                    style={{
+                                        width: '100%',
+                                        padding: '12px',
+                                        background: '#2a2a2a',
+                                        border: '1px solid #444',
+                                        borderRadius: '8px',
+                                        color: 'white',
+                                        fontSize: '14px',
+                                        resize: 'none',
+                                        boxSizing: 'border-box'
+                                    }}
+                                />
+                                <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
+                                    <button
+                                        onClick={closeSuspendModal}
+                                        style={{
+                                            flex: 1,
+                                            padding: '10px',
+                                            background: '#444',
+                                            border: 'none',
+                                            borderRadius: '6px',
+                                            color: 'white',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={handleSuspendPost}
+                                        disabled={!suspendReason.trim() || isSuspending}
+                                        style={{
+                                            flex: 1,
+                                            padding: '10px',
+                                            background: isSuspending ? '#666' : '#dc2626',
+                                            border: 'none',
+                                            borderRadius: '6px',
+                                            color: 'white',
+                                            cursor: isSuspending ? 'wait' : 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '6px'
+                                        }}
+                                    >
+                                        <FiAlertOctagon size={16} />
+                                        {isSuspending ? 'Suspending...' : 'Suspend'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Admin Suspend Account Modal */}
+                {showSuspendAccountModal && (
+                    <div className="profileModalOverlay" onClick={closeSuspendAccountModal}>
+                        <div className="profileModal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+                            <div className="profileModalHeader">
+                                <h3 style={{ margin: 0, color: 'white' }}>Suspend Account</h3>
+                                <button
+                                    type="button"
+                                    className="profileModalClose"
+                                    onClick={closeSuspendAccountModal}
+                                    aria-label="Close"
+                                >
+                                    <FiX size={20} />
+                                </button>
+                            </div>
+                            <div style={{ padding: '16px' }}>
+                                <p style={{ color: 'rgba(255,255,255,0.7)', marginBottom: '12px' }}>
+                                    Suspending account: <strong style={{ color: 'white' }}>@{profile.username}</strong>
+                                </p>
+                                <p style={{ color: 'rgba(255,255,255,0.6)', marginBottom: '16px', fontSize: '13px' }}>
+                                    This will prevent the user from logging in and hide all their content.
+                                </p>
+                                <label style={{ display: 'block', marginBottom: '8px', color: 'rgba(255,255,255,0.8)', fontSize: '14px' }}>
+                                    Suspension Reason
+                                </label>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    {SUSPEND_ACCOUNT_REASON_OPTIONS.map((option) => (
+                                        <label
+                                            key={option.value}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '10px',
+                                                padding: '10px 12px',
+                                                background: suspendAccountReason === option.value ? 'rgba(220, 38, 38, 0.2)' : 'rgba(255,255,255,0.05)',
+                                                border: suspendAccountReason === option.value ? '1px solid #dc2626' : '1px solid rgba(255,255,255,0.1)',
+                                                borderRadius: '8px',
+                                                cursor: 'pointer',
+                                                transition: 'all 0.2s ease'
+                                            }}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="suspendAccountReason"
+                                                value={option.value}
+                                                checked={suspendAccountReason === option.value}
+                                                onChange={(e) => setSuspendAccountReason(e.target.value)}
+                                                style={{ accentColor: '#dc2626' }}
+                                            />
+                                            <span style={{ color: 'white', fontSize: '14px' }}>{option.label}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                                <div style={{ display: 'flex', gap: '12px', marginTop: '20px' }}>
+                                    <button
+                                        onClick={closeSuspendAccountModal}
+                                        style={{
+                                            flex: 1,
+                                            padding: '12px',
+                                            background: '#444',
+                                            border: 'none',
+                                            borderRadius: '8px',
+                                            color: 'white',
+                                            cursor: 'pointer',
+                                            fontSize: '14px',
+                                            fontWeight: '500'
+                                        }}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={handleSuspendAccount}
+                                        disabled={!suspendAccountReason || isSuspendingAccount}
+                                        style={{
+                                            flex: 1,
+                                            padding: '12px',
+                                            background: (!suspendAccountReason || isSuspendingAccount) ? '#666' : '#dc2626',
+                                            border: 'none',
+                                            borderRadius: '8px',
+                                            color: 'white',
+                                            cursor: (!suspendAccountReason || isSuspendingAccount) ? 'not-allowed' : 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '6px',
+                                            fontSize: '14px',
+                                            fontWeight: '600'
+                                        }}
+                                    >
+                                        <FiUserX size={16} />
+                                        {isSuspendingAccount ? 'Suspending...' : 'Suspend Account'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera } from "react-icons/fi";
-import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI } from "../services/api";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff } from "react-icons/fi";
+import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privacyAPI } from "../services/api";
 import { MdHandshake } from "react-icons/md";
 import FolderOptionsModal from "../components/FolderOptionsModal";
 import "../styles/UserProfile.css";
@@ -50,6 +50,37 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
 
     // Sidebar state
     const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    // Profile visibility modal state
+    const [showVisibilityModal, setShowVisibilityModal] = useState(false);
+    const [savingVisibility, setSavingVisibility] = useState(false);
+
+    // Only allow talent, agency_talent, and agency to change visibility
+    const allowedVisibilityTypes = ['talent', 'agency_talent', 'agency'];
+    const canChangeVisibility = user && allowedVisibilityTypes.includes(user.account_type);
+    // Agency Talents can only use Public and Hidden (not Private)
+    const isAgencyTalent = user?.account_type === 'agency_talent';
+
+    const visibilityOptions = [
+        {
+            value: 'public',
+            label: 'Public Profile',
+            description: 'Visible to everyone. Your profile appears in search results.',
+            icon: FiGlobe
+        },
+        ...(isAgencyTalent ? [] : [{
+            value: 'private',
+            label: 'Private Profile',
+            description: 'Users must request access to view your profile and content.',
+            icon: FiLock
+        }]),
+        {
+            value: 'hidden',
+            label: 'Hidden Profile',
+            description: 'Not discoverable in search, but accessible via direct link.',
+            icon: FiEyeOff
+        }
+    ];
         const handleMenuItemClick = (page) => {
             setSidebarOpen(false);
             if (onMenuNavigate) {
@@ -191,6 +222,21 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         setViewMode(viewMode === 'posts' ? 'folders' : 'posts');
     };
 
+    const handleVisibilityChange = async (newSetting) => {
+        if (newSetting === user.privacy_setting || savingVisibility) return;
+
+        setSavingVisibility(true);
+        try {
+            await privacyAPI.updatePrivacySettings(newSetting);
+            await checkAuth(); // Refresh user data to get updated privacy_setting
+            setShowVisibilityModal(false);
+        } catch (err) {
+            alert('Failed to update profile visibility: ' + (err.message || 'Unknown error'));
+        } finally {
+            setSavingVisibility(false);
+        }
+    };
+
     // Load content from API
     const loadContent = async () => {
         try {
@@ -299,14 +345,22 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
 
                 {/* Profile Content */}
                 <div className="profile-content">
-                    {/* Privacy Indicator */}
-                    <div className="privacy-container">
-                        {user.privacy_setting === 'private' ? (
-                            <FiLock size={20} style={{ color: '#74a0ff' }} title="Private Profile" />
-                        ) : (
-                            <FiGlobe size={20} style={{ color: '#74a0ff' }} title="Public Profile" />
-                        )}
-                    </div>
+                    {/* Privacy Indicator - Only shown for talent/agency accounts */}
+                    {canChangeVisibility && (
+                        <button
+                            className="privacy-container"
+                            onClick={() => setShowVisibilityModal(true)}
+                            title="Change Profile Visibility"
+                        >
+                            {user.privacy_setting === 'private' ? (
+                                <FiLock size={20} style={{ color: '#74a0ff' }} />
+                            ) : user.privacy_setting === 'hidden' ? (
+                                <FiEyeOff size={20} style={{ color: '#74a0ff' }} />
+                            ) : (
+                                <FiGlobe size={20} style={{ color: '#74a0ff' }} />
+                            )}
+                        </button>
+                    )}
                     {/* Collaboration Logo */}
                     <div className="collab-container">
                         <MdHandshake size={22}/>
@@ -1094,6 +1148,115 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                 </div>
 
                 {/* Folder Popup - Removed, now using inline display */}
+
+                {/* Profile Visibility Modal */}
+                {showVisibilityModal && (
+                    <div className="profileModalOverlay" onClick={() => setShowVisibilityModal(false)}>
+                        <div className="profileModal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+                            <div className="profileModalHeader">
+                                <h3 style={{ margin: 0, color: 'white', fontSize: '18px', fontWeight: '600' }}>Profile Visibility</h3>
+                                <button
+                                    type="button"
+                                    className="profileModalClose"
+                                    onClick={() => setShowVisibilityModal(false)}
+                                    aria-label="Close"
+                                >
+                                    <FiX size={20} />
+                                </button>
+                            </div>
+                            <div style={{ padding: '16px' }}>
+                                <p style={{ color: 'rgba(255,255,255,0.6)', marginBottom: '16px', fontSize: '14px' }}>
+                                    Choose who can see your profile and content
+                                </p>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                    {visibilityOptions.map((option) => {
+                                        const Icon = option.icon;
+                                        const isSelected = user.privacy_setting === option.value;
+                                        return (
+                                            <button
+                                                key={option.value}
+                                                onClick={() => handleVisibilityChange(option.value)}
+                                                disabled={savingVisibility}
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'flex-start',
+                                                    gap: '14px',
+                                                    padding: '14px 16px',
+                                                    background: isSelected ? 'rgba(116, 160, 255, 0.15)' : 'rgba(255,255,255,0.05)',
+                                                    border: isSelected ? '1px solid #74a0ff' : '1px solid rgba(255,255,255,0.1)',
+                                                    borderRadius: '12px',
+                                                    cursor: savingVisibility ? 'wait' : 'pointer',
+                                                    transition: 'all 0.2s ease',
+                                                    textAlign: 'left',
+                                                    width: '100%'
+                                                }}
+                                            >
+                                                <div style={{
+                                                    width: '40px',
+                                                    height: '40px',
+                                                    borderRadius: '10px',
+                                                    background: isSelected ? 'rgba(116, 160, 255, 0.2)' : 'rgba(255,255,255,0.08)',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    flexShrink: 0
+                                                }}>
+                                                    <Icon size={20} style={{ color: isSelected ? '#74a0ff' : 'rgba(255,255,255,0.6)' }} />
+                                                </div>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{
+                                                        fontSize: '15px',
+                                                        fontWeight: '500',
+                                                        color: isSelected ? '#74a0ff' : 'white',
+                                                        marginBottom: '4px'
+                                                    }}>
+                                                        {option.label}
+                                                    </div>
+                                                    <div style={{
+                                                        fontSize: '13px',
+                                                        color: 'rgba(255,255,255,0.5)',
+                                                        lineHeight: '1.4'
+                                                    }}>
+                                                        {option.description}
+                                                    </div>
+                                                </div>
+                                                {isSelected && (
+                                                    <div style={{
+                                                        width: '24px',
+                                                        height: '24px',
+                                                        borderRadius: '50%',
+                                                        background: '#74a0ff',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        flexShrink: 0,
+                                                        alignSelf: 'center'
+                                                    }}>
+                                                        <FiCheck size={14} style={{ color: 'white' }} />
+                                                    </div>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {savingVisibility && (
+                                    <div style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '8px',
+                                        marginTop: '16px',
+                                        color: 'rgba(255,255,255,0.6)',
+                                        fontSize: '14px'
+                                    }}>
+                                        <FiLoader size={16} className="spin" />
+                                        <span>Updating...</span>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <BottomNav onNavigate={onNavigate} />
             </div>

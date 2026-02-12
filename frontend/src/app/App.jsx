@@ -38,6 +38,7 @@ function AppContent() {
     const [selectedSubfolder, setSelectedSubfolder] = useState(null);
     const [privateFolderInviteCode, setPrivateFolderInviteCode] = useState(null);
     const [selectedAgencyTalent, setSelectedAgencyTalent] = useState(null);
+    const [messageTargetUserId, setMessageTargetUserId] = useState(null);
     const { user, loading } = useAuth();
     const [timerActive, setTimerActive] = useState(true);
 
@@ -219,7 +220,8 @@ function AppContent() {
     };
 
     // Handle message from profile
-    const handleMessageFromProfile = (username, displayName) => {
+    const handleMessageFromProfile = (userId, username) => {
+        setMessageTargetUserId(userId);
         setCurrentPage("messages");
     };
 
@@ -374,6 +376,8 @@ function AppContent() {
                     setGroupInviteCode(null);
                     localStorage.removeItem('pendingGroupInvite');
                 }}
+                messageTargetUserId={messageTargetUserId}
+                onClearMessageTarget={() => setMessageTargetUserId(null)}
             />
         );
     }
