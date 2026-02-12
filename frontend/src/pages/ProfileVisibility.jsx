@@ -3,19 +3,17 @@ import BottomNav from "../components/layout/BottomNav";
 import { privacyAPI, contentAPI, profileAccessAPI } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import {
-    FiArrowLeft, FiGlobe, FiLock, FiLoader, FiCheck,
+    FiGlobe, FiLock, FiLoader, FiCheck,
     FiChevronRight, FiUserCheck, FiUserX, FiUsers, FiTrash2, FiEyeOff
 } from "react-icons/fi";
 import "../styles/Settings.css";
 import "../styles/ProfileVisibility.css";
-import FooterLogo from "../assets/FooterLogo.png";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
 
 export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate, onNavigateToFolder }) {
     const { user } = useAuth();
     const [privacySetting, setPrivacySetting] = useState('public');
     const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
 
@@ -30,34 +28,9 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
     const [respondingTo, setRespondingTo] = useState(null);
     const [revokingUser, setRevokingUser] = useState(null);
 
-    // Agency Talents can only use Public and Hidden (not Private)
-    const isAgencyTalent = user?.account_type === 'agency_talent';
-
-    const allPrivacyOptions = [
-        {
-            value: 'public',
-            label: 'Public Profile',
-            description: 'Visible to everyone. Your profile appears in search results.',
-            icon: FiGlobe
-        },
-        {
-            value: 'private',
-            label: 'Private Profile',
-            description: 'Users must request access to view your profile and content.',
-            icon: FiLock,
-            hideForAgencyTalent: true
-        },
-        {
-            value: 'hidden',
-            label: 'Hidden Profile',
-            description: 'Not discoverable in search, but accessible via direct link.',
-            icon: FiEyeOff
-        }
-    ];
-
-    const profilePrivacyOptions = isAgencyTalent
-        ? allPrivacyOptions.filter(opt => !opt.hideForAgencyTalent)
-        : allPrivacyOptions;
+    // Only allow talent, agency_talent, and agency account types
+    const allowedAccountTypes = ['talent', 'agency_talent', 'agency'];
+    const isAllowedAccountType = user && allowedAccountTypes.includes(user.account_type);
 
     useEffect(() => {
         fetchData();
@@ -94,33 +67,6 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
             console.error(err);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handleProfilePrivacyChange = async (newSetting) => {
-        if (newSetting === privacySetting || saving) return;
-
-        const totalContent = publicCount + privateCount + hiddenCount;
-        const confirmMsg = totalContent > 0
-            ? `This will move ALL your content (${totalContent} items) to the ${newSetting} folder. Continue?`
-            : `Set your profile to ${newSetting}?`;
-
-        if (!window.confirm(confirmMsg)) return;
-
-        setSaving(true);
-        setError(null);
-        setSuccess(null);
-
-        try {
-            await privacyAPI.updatePrivacySettings(newSetting);
-            setPrivacySetting(newSetting);
-            await fetchData();
-            showSuccessMessage(`Profile set to ${newSetting}. All content moved.`);
-        } catch (err) {
-            setError('Failed to update profile privacy');
-            console.error(err);
-        } finally {
-            setSaving(false);
         }
     };
 
@@ -189,9 +135,31 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
         }
     };
 
+    // Restrict access to only talent, agency_talent, and agency accounts
+    if (!isAllowedAccountType) {
+        return (
+            <div className="appShell">
+                <SettingsLayout
+                    onNavigateToMainProfile={onNavigateToMainProfile}
+                    className="profile-visibility"
+                >
+                    <div className="settings-header">
+                        <h1>Profile Visibility</h1>
+                    </div>
+                    <div className="access-denied-message">
+                        <FiLock size={48} />
+                        <h2>Access Restricted</h2>
+                        <p>Profile Visibility settings are only available for Talent, Agency Talent, and Agency accounts.</p>
+                    </div>
+                </SettingsLayout>
+                <BottomNav onNavigate={onNavigate} />
+            </div>
+        );
+    }
+
     return (
         <div className="appShell">
-            <SettingsLayout 
+            <SettingsLayout
             onNavigateToMainProfile={onNavigateToMainProfile}
             className="profile-visibility"
             >
@@ -216,37 +184,6 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
                                 <span>{success}</span>
                             </div>
                         )}
-
-                        {/* Profile Visibility Section */}
-                        <div className="privacy-section">
-                            <h2 className="privacy-section-title">Profile Discoverability</h2>
-                            <div className="privacy-options">
-                                {profilePrivacyOptions.map((option) => {
-                                    const Icon = option.icon;
-                                    const isSelected = privacySetting === option.value;
-
-                                    return (
-                                        <button
-                                            key={option.value}
-                                            className={`privacy-option ${isSelected ? 'selected' : ''}`}
-                                            onClick={() => handleProfilePrivacyChange(option.value)}
-                                            disabled={saving}
-                                        >
-                                            <div className="privacy-option-icon">
-                                                <Icon size={24} />
-                                            </div>
-                                            <div className="privacy-option-content">
-                                                <span className="privacy-option-label">{option.label}</span>
-                                                <span className="privacy-option-description">{option.description}</span>
-                                            </div>
-                                            <div className={`privacy-option-radio ${isSelected ? 'checked' : ''}`}>
-                                                {isSelected && <div className="radio-dot" />}
-                                            </div>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
 
                         {/* Content Folders Section */}
                         <div className="privacy-section">
@@ -400,14 +337,7 @@ export default function ProfileVisibility({ onNavigateToMainProfile, onNavigate,
                             </div>
                         )}
 
-                        <div className="privacy-note">
-                            <p>
-                                <strong>Public:</strong> Visible to everyone<br />
-                                {!isAgencyTalent && <><strong>Private:</strong> Only you and users you grant access can view<br /></>}
-                                <strong>Hidden:</strong> Not discoverable, but accessible via direct link
-                            </p>
-                        </div>
-                    </>
+                                            </>
                 )}
                 <BottomNav onNavigate={onNavigate} />
             </SettingsLayout>

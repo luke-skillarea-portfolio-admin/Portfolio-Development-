@@ -1,19 +1,27 @@
 import { useState, useEffect, useRef } from "react";
-import { FiUser, FiFolder, FiUsers, FiBriefcase, FiGift, FiAlertCircle, FiTrash2, FiCheckCircle, FiStar, FiFlag, FiMessageSquare, FiChevronDown } from "react-icons/fi";
+import { FiUser, FiUserCheck, FiUserX, FiFolder, FiFolderPlus, FiUsers, FiBriefcase, FiGift, FiAlertCircle, FiTrash2, FiCheckCircle, FiStar, FiFlag, FiMessageSquare, FiChevronDown } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import { notificationsAPI } from "../services/api";
 import "../styles/Notifications.css";
 
+// User notification types (displayed in Notifications tab)
 const NOTIFICATION_ICONS = {
+    // Profile Access
     profile_access_request: FiUser,
+    profile_access_granted: FiUserCheck,
+    profile_access_denied: FiUserX,
+    // Folder Access
     folder_access_request: FiFolder,
+    private_folder_access_granted: FiFolderPlus,
+    private_folder_access_denied: FiFolder,
+    // Group Access
     group_invite: FiUsers,
     group_join_request: FiUsers,
+    // Account
     agency_talent_linked: FiBriefcase,
     referral_added: FiGift,
+    // Moderation
     post_suspended: FiAlertCircle,
-    new_message: FiMessageSquare,
-    new_group_message: FiUsers,
     // Admin notifications
     admin_new_talent: FiStar,
     admin_new_agency: FiBriefcase,
@@ -22,25 +30,38 @@ const NOTIFICATION_ICONS = {
 };
 
 const NOTIFICATION_COLORS = {
+    // Profile Access
     profile_access_request: '#3b82f6',
+    profile_access_granted: '#10b981',
+    profile_access_denied: '#ef4444',
+    // Folder Access
     folder_access_request: '#8b5cf6',
+    private_folder_access_granted: '#10b981',
+    private_folder_access_denied: '#ef4444',
+    // Group Access
     group_invite: '#10b981',
     group_join_request: '#10b981',
+    // Account
     agency_talent_linked: '#f59e0b',
     referral_added: '#22c55e',
+    // Moderation
     post_suspended: '#ef4444',
-    new_message: '#3b82f6',
-    new_group_message: '#8b5cf6',
+    // Admin notifications
     admin_new_talent: '#8b5cf6',
     admin_new_agency: '#f59e0b',
     admin_post_report: '#ef4444',
     admin_message_report: '#ef4444',
 };
 
+// Message notification types (excluded from Notifications tab - shown only in Messages tab)
+const MESSAGE_NOTIFICATION_TYPES = ['new_message', 'new_group_message'];
+
 const ADMIN_TYPE_FILTERS = [
     { value: 'all', label: 'All' },
     { value: 'admin_new_talent', label: 'New Talent' },
     { value: 'admin_new_agency', label: 'New Agency' },
+    { value: 'admin_post_report', label: 'Post Reports' },
+    { value: 'admin_message_report', label: 'Message Reports' },
 ];
 
 export default function Notifications({ onNavigate, onBack, currentUser }) {
@@ -79,8 +100,14 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
                 filters.type = adminTypeFilter;
             }
             const data = await notificationsAPI.getNotifications(filters);
-            setNotifications(data.notifications || []);
-            setUnreadCount(data.unread_count || 0);
+            // Filter out message notifications - they should only appear in Messages tab
+            const filteredNotifications = (data.notifications || []).filter(
+                n => !MESSAGE_NOTIFICATION_TYPES.includes(n.notification_type)
+            );
+            setNotifications(filteredNotifications);
+            // Also filter unread count to exclude message notifications
+            const filteredUnreadCount = filteredNotifications.filter(n => !n.is_read).length;
+            setUnreadCount(filteredUnreadCount);
         } catch (error) {
             console.error('Error fetching notifications:', error);
         } finally {
@@ -231,18 +258,13 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
                             {notifications.map((notification) => {
                                 const Icon = getIcon(notification.notification_type);
                                 const color = getColor(notification.notification_type);
-                                const isMessageNotification = notification.notification_type === 'new_message' || notification.notification_type === 'new_group_message';
                                 return (
                                     <div
                                         key={notification.id}
-                                        className={`notification-item ${!notification.is_read ? 'unread' : ''} ${isMessageNotification ? 'clickable' : ''}`}
+                                        className={`notification-item ${!notification.is_read ? 'unread' : ''}`}
                                         onClick={() => {
                                             if (!notification.is_read) {
                                                 handleMarkAsRead(notification.id);
-                                            }
-                                            // Navigate to messages if it's a message notification
-                                            if (isMessageNotification && onNavigate) {
-                                                onNavigate('messages');
                                             }
                                         }}
                                     >
@@ -256,9 +278,6 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
                                             <p className="notification-message">{notification.message}</p>
                                             <span className="notification-time">{notification.time_ago}</span>
                                         </div>
-                                        {isMessageNotification && (
-                                            <div className="notification-arrow">→</div>
-                                        )}
                                     </div>
                                 );
                             })}

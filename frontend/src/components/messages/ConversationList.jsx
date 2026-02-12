@@ -1,7 +1,7 @@
-import { MessageCircle, Plus } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import '../../styles/Messages.css';
 
-export default function ConversationList({ conversations, currentUser, onSelectConversation, onNewMessage }) {
+export default function ConversationList({ conversations, currentUser, onSelectConversation }) {
     const getOtherParticipant = (conversation) => {
         if (conversation.participant1_data.id === currentUser.id) {
             return conversation.participant2_data;
@@ -35,17 +35,11 @@ export default function ConversationList({ conversations, currentUser, onSelectC
 
     return (
         <>
-            <div className="new-message-button-container">
-                <button className="new-message-button" onClick={onNewMessage}>
-                    <Plus size={20} />
-                    <span>New Message</span>
-                </button>
-            </div>
             {conversations.length === 0 ? (
                 <div className="conversations-empty">
                     <MessageCircle size={48} />
                     <p>No conversations yet</p>
-                    <p className="conversations-empty-subtitle">Start a conversation to get started!</p>
+                    <p className="conversations-empty-subtitle">Message someone from their profile to start a conversation</p>
                 </div>
             ) : (
                 <div className="conversations-list">

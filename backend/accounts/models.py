@@ -96,6 +96,7 @@ class User(AbstractUser):
     stripe_subscription_id = models.CharField(max_length=255, blank=True, null=True)
     subscription_status = models.CharField(max_length=50, blank=True, null=True)  # active, past_due, canceled, etc.
     subscription_current_period_end = models.DateTimeField(null=True, blank=True)
+    upgraded_at = models.DateTimeField(null=True, blank=True)  # When user upgraded to Talent/Agency via subscription
     
     class Meta:
         db_table = 'users'

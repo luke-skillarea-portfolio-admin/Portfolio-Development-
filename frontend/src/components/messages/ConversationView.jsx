@@ -21,6 +21,13 @@ export default function ConversationView({ conversation, currentUser, onBack, on
         setReplyingTo(null);
         messageRefs.current = {};
         loadMessages();
+
+        // Poll for new messages every 3 seconds
+        const pollInterval = setInterval(() => {
+            pollForNewMessages();
+        }, 3000);
+
+        return () => clearInterval(pollInterval);
     }, [conversation.id]);
 
     useEffect(() => {
@@ -63,6 +70,22 @@ export default function ConversationView({ conversation, currentUser, onBack, on
             console.error('Error loading messages:', err);
         } finally {
             setLoading(false);
+        }
+    };
+
+    // Poll for new messages without resetting loading state
+    const pollForNewMessages = async () => {
+        try {
+            const data = await messagesAPI.getConversationMessages(conversation.id);
+            const newMessages = data.messages || [];
+
+            if (newMessages.length > messages.length) {
+                setMessages(newMessages);
+                const newUnread = newMessages.slice(messages.length);
+                markUnreadAsRead(newUnread);
+            }
+        } catch (err) {
+            console.error('Error polling messages:', err);
         }
     };
 

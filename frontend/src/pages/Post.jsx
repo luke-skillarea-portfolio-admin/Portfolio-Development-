@@ -6,7 +6,7 @@ import "../styles/Feed.css";
 
 export default function Post({ onNavigate }) {
   const { user } = useAuth();
-  const canPost = ['talent', 'agency_talent', 'admin'].includes(user?.account_type);
+  const canPost = ['talent', 'agency_talent'].includes(user?.account_type);
 
   return (
     <div className="appShell">
@@ -17,7 +17,7 @@ export default function Post({ onNavigate }) {
               <div className="uploadHeader">
                 <h2>Posting disabled</h2>
                 <p style={{ marginTop: 8 }}>
-                  Only Talent, Agency Talent, and Admin accounts can post.
+                  Only Talent and Agency Talent accounts can post content.
                 </p>
               </div>
             </div>

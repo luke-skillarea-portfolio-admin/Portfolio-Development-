@@ -3,7 +3,6 @@ import { useAuth } from '../hooks/useAuth';
 import { messagesAPI, groupsAPI } from '../services/api';
 import ConversationList from '../components/messages/ConversationList';
 import ConversationView from '../components/messages/ConversationView';
-import NewMessageView from '../components/messages/NewMessageView';
 import GroupList from '../components/messages/GroupList';
 import GroupChatView from '../components/messages/GroupChatView';
 import CreateGroupView from '../components/messages/CreateGroupView';
@@ -12,13 +11,12 @@ import JoinGroupView from '../components/messages/JoinGroupView';
 import BottomNav from '../components/layout/BottomNav';
 import '../styles/Messages.css';
 
-export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onClearInviteCode }) {
+export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onClearInviteCode, messageTargetUserId, onClearMessageTarget }) {
     const { user } = useAuth();
     const [conversations, setConversations] = useState([]);
     const [groups, setGroups] = useState([]);
     const [selectedConversation, setSelectedConversation] = useState(null);
     const [selectedGroup, setSelectedGroup] = useState(null);
-    const [showNewMessage, setShowNewMessage] = useState(false);
     const [showCreateGroup, setShowCreateGroup] = useState(false);
     const [showManageGroup, setShowManageGroup] = useState(null);
     const [showJoinGroup, setShowJoinGroup] = useState(false);
@@ -27,7 +25,16 @@ export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onC
 
     useEffect(() => {
         loadData();
-    }, []);
+
+        // Poll for new conversations/messages every 5 seconds
+        const pollInterval = setInterval(() => {
+            if (!selectedConversation && !selectedGroup) {
+                pollData();
+            }
+        }, 5000);
+
+        return () => clearInterval(pollInterval);
+    }, [selectedConversation, selectedGroup]);
 
     // Handle invite code from URL
     useEffect(() => {
@@ -35,6 +42,29 @@ export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onC
             setShowJoinGroup(true);
         }
     }, [inviteCode]);
+
+    // Handle message target from profile - auto open/create conversation
+    useEffect(() => {
+        const openConversationWithUser = async () => {
+            if (messageTargetUserId && user) {
+                try {
+                    const data = await messagesAPI.createOrGetConversation(messageTargetUserId);
+                    setSelectedConversation(data.conversation);
+                    if (onClearMessageTarget) {
+                        onClearMessageTarget();
+                    }
+                    loadData();
+                } catch (err) {
+                    console.error('Failed to open conversation:', err);
+                    setError('Failed to open conversation');
+                    if (onClearMessageTarget) {
+                        onClearMessageTarget();
+                    }
+                }
+            }
+        };
+        openConversationWithUser();
+    }, [messageTargetUserId, user]);
 
     const loadData = async () => {
         try {
@@ -53,6 +83,21 @@ export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onC
         }
     };
 
+    // Poll for new data without resetting loading state
+    const pollData = async () => {
+        try {
+            const [convData, groupsData] = await Promise.all([
+                messagesAPI.getConversations(),
+                groupsAPI.getMyGroups()
+            ]);
+            setConversations(convData.conversations || []);
+            setGroups(groupsData.groups || []);
+        } catch (err) {
+            // Silently fail on poll errors
+            console.error('Error polling messages:', err);
+        }
+    };
+
     const handleSelectConversation = (conversation) => {
         setSelectedConversation(conversation);
     };
@@ -66,27 +111,6 @@ export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onC
         setSelectedGroup(null);
         setShowManageGroup(null);
         loadData();
-    };
-
-    const handleNewMessage = () => {
-        setShowNewMessage(true);
-        setSelectedConversation(null);
-    };
-
-    const handleStartConversation = async (participantId) => {
-        try {
-            const data = await messagesAPI.createOrGetConversation(participantId);
-            setSelectedConversation(data.conversation);
-            setShowNewMessage(false);
-            loadData();
-        } catch (err) {
-            setError('Failed to start conversation');
-            console.error('Error starting conversation:', err);
-        }
-    };
-
-    const handleBackFromNewMessage = () => {
-        setShowNewMessage(false);
     };
 
     const handleCreateGroup = () => {
@@ -173,26 +197,6 @@ export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onC
         );
     }
 
-    // Show new message view
-    if (showNewMessage) {
-        return (
-            <div className="appShell">
-                <div className="messages-page">
-                    <div className="messages-top-bar">
-                        <button className="back-to-feed-button" onClick={handleBackFromNewMessage}>
-                            ← Back
-                        </button>
-                    </div>
-                    <NewMessageView
-                        currentUser={user}
-                        onSelectUser={handleStartConversation}
-                    />
-                    <BottomNav onNavigate={onNavigate} />
-                </div>
-            </div>
-        );
-    }
-
     // Show individual conversation view
     if (selectedConversation) {
         return (
@@ -259,7 +263,6 @@ export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onC
                                 conversations={conversations}
                                 currentUser={user}
                                 onSelectConversation={handleSelectConversation}
-                                onNewMessage={handleNewMessage}
                             />
                         </div>
                     </div>
