@@ -116,6 +116,7 @@ export default function UserList({ users, userType, onBack, onRefresh }) {
                     <div className="user-list-header-item">{getNoLabel()}</div>
                     <div className="user-list-header-item">Username</div>
                     <div className="user-list-header-item">Join Date</div>
+                    <div className="user-list-header-item">MR</div>
                     <div className="user-list-header-item">Action</div>
                 </div>
             );
@@ -124,7 +125,7 @@ export default function UserList({ users, userType, onBack, onRefresh }) {
                 <div className="user-list-header user-list-header-talents">
                     <div className="user-list-header-item">{getNoLabel()}</div>
                     <div className="user-list-header-item">Username</div>
-                    <div className="user-list-header-item">Join Date</div>
+                    <div className="user-list-header-item">Talent Date</div>
                     <div className="user-list-header-item">MR</div>
                     <div className="user-list-header-item">PR</div>
                     <div className="user-list-header-item">PS</div>
@@ -136,7 +137,7 @@ export default function UserList({ users, userType, onBack, onRefresh }) {
                 <div className="user-list-header user-list-header-agencies">
                     <div className="user-list-header-item">{getNoLabel()}</div>
                     <div className="user-list-header-item">Username</div>
-                    <div className="user-list-header-item">Join Date</div>
+                    <div className="user-list-header-item">Agency Date</div>
                     <div className="user-list-header-item">MR</div>
                     <div className="user-list-header-item">PR</div>
                     <div className="user-list-header-item">PS</div>
@@ -175,6 +176,7 @@ export default function UserList({ users, userType, onBack, onRefresh }) {
                     <div className="user-list-cell">{index + 1}</div>
                     <div className="user-list-cell user-list-username">{user.username}</div>
                     <div className="user-list-cell">{formatDate(user.join_date)}</div>
+                    <div className="user-list-cell">{user.message_reports || 0}</div>
                     <div className="user-list-cell">{actionButton}</div>
                 </div>
             );
@@ -183,7 +185,7 @@ export default function UserList({ users, userType, onBack, onRefresh }) {
                 <div key={user.id} className="user-list-item user-list-item-talents">
                     <div className="user-list-cell">{index + 1}</div>
                     <div className="user-list-cell user-list-username">{user.username}</div>
-                    <div className="user-list-cell">{formatDate(user.join_date)}</div>
+                    <div className="user-list-cell">{user.talent_date ? formatDate(user.talent_date) : '-'}</div>
                     <div className="user-list-cell">{user.message_reports || 0}</div>
                     <div className="user-list-cell">{user.post_reports || 0}</div>
                     <div className="user-list-cell">{user.post_suspends || 0}</div>
@@ -195,7 +197,7 @@ export default function UserList({ users, userType, onBack, onRefresh }) {
                 <div key={user.id} className="user-list-item user-list-item-agencies">
                     <div className="user-list-cell">{index + 1}</div>
                     <div className="user-list-cell user-list-username">{user.username}</div>
-                    <div className="user-list-cell">{formatDate(user.join_date)}</div>
+                    <div className="user-list-cell">{user.agency_date ? formatDate(user.agency_date) : '-'}</div>
                     <div className="user-list-cell">{user.message_reports || 0}</div>
                     <div className="user-list-cell">{user.post_reports || 0}</div>
                     <div className="user-list-cell">{user.post_suspends || 0}</div>

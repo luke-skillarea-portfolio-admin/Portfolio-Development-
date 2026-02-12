@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { FiUserPlus, FiBriefcase, FiBell, FiChevronDown } from "react-icons/fi";
+import { FiUserPlus, FiBriefcase, FiBell, FiChevronDown, FiFlag, FiMessageSquare } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
 
 const FILTER_OPTIONS = [
     { value: 'all', label: 'All' },
     { value: 'new_talent', label: 'New Talents' },
     { value: 'new_agency', label: 'New Agencies' },
+    { value: 'post_report', label: 'Post Reports' },
+    { value: 'message_report', label: 'Message Reports' },
 ];
 
 export default function NotificationsList({ notifications }) {
@@ -48,6 +50,10 @@ export default function NotificationsList({ notifications }) {
                 return <FiUserPlus size={20} />;
             case "new_agency":
                 return <FiBriefcase size={20} />;
+            case "post_report":
+                return <FiFlag size={20} />;
+            case "message_report":
+                return <FiMessageSquare size={20} />;
             default:
                 return <FiBell size={20} />;
         }
@@ -59,6 +65,10 @@ export default function NotificationsList({ notifications }) {
                 return "purple";
             case "new_agency":
                 return "orange";
+            case "post_report":
+                return "red";
+            case "message_report":
+                return "red";
             default:
                 return "blue";
         }

@@ -276,17 +276,21 @@ export default function CustomerSupportPanel({ onViewVideo }) {
                 ) : reports.length === 0 ? (
                     <div className="no-reports">No post reports found</div>
                 ) : (
-                    reports.map((report) => (
-                        <div key={report.id} className="report-item">
+                    reports.map((report) => {
+                        const isSuspended = report.status === 'suspended';
+                        const isClickable = onViewVideo && report.video && !isSuspended;
+
+                        return (
+                        <div key={report.id} className="report-item" style={isSuspended ? { opacity: 0.7 } : {}}>
                             <div
                                 className="report-clickable-area"
-                                onClick={() => handleViewPost(report)}
-                                style={{ cursor: onViewVideo && report.video ? 'pointer' : 'default' }}
+                                onClick={() => isClickable && handleViewPost(report)}
+                                style={{ cursor: isClickable ? 'pointer' : 'default' }}
                             >
                                 <div className="report-reporter">
                                     <span className="reporter-name">{report.reporter_username}</span>
                                     <span className="reported-separator">→</span>
-                                    <span className="reported-name">
+                                    <span className="reported-name" style={isSuspended ? { textDecoration: 'line-through', opacity: 0.6 } : {}}>
                                         {report.post_title || (report.video ? `Video #${report.video}` : `Photo #${report.photo_post}`)}
                                     </span>
                                     {report.post_type && (
@@ -294,7 +298,12 @@ export default function CustomerSupportPanel({ onViewVideo }) {
                                             ({report.post_type})
                                         </span>
                                     )}
-                                    {onViewVideo && report.video && <FiExternalLink size={12} style={{ marginLeft: '6px', opacity: 0.5 }} />}
+                                    {isSuspended && (
+                                        <span style={{ marginLeft: '8px', color: '#dc2626', fontSize: '11px', fontWeight: '600' }}>
+                                            [SUSPENDED]
+                                        </span>
+                                    )}
+                                    {isClickable && <FiExternalLink size={12} style={{ marginLeft: '6px', opacity: 0.5 }} />}
                                 </div>
                                 <div className="report-video-owner">
                                     by @{report.post_owner_username || report.video_owner_username}
@@ -308,6 +317,7 @@ export default function CustomerSupportPanel({ onViewVideo }) {
                                     {formatDate(report.created_at)}
                                 </div>
                                 <div className="report-actions">
+                                    {!isSuspended && (
                                     <button
                                         onClick={() => openSuspendModal(report)}
                                         disabled={suspendingId === report.id}
@@ -328,6 +338,7 @@ export default function CustomerSupportPanel({ onViewVideo }) {
                                         <FiAlertOctagon size={14} />
                                         Suspend Post
                                     </button>
+                                    )}
                                     <select
                                         value={report.status}
                                         onChange={(e) => handleStatusChange(report.id, e.target.value)}
@@ -352,7 +363,8 @@ export default function CustomerSupportPanel({ onViewVideo }) {
                                 </div>
                             </div>
                         </div>
-                    ))
+                        );
+                    })
                 )}
             </div>
 

@@ -72,7 +72,9 @@ from rest_framework.views import APIView
 
 
 def _is_admin(user):
-    return getattr(user, 'account_type', None) == 'admin'
+    return (getattr(user, 'account_type', None) == 'admin' or
+            getattr(user, 'is_staff', False) or
+            getattr(user, 'is_superuser', False))
 
 
 def _is_agency(user):
@@ -86,13 +88,13 @@ class VideoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Only allow talent, agency_talent, and admin to post
+        # Only allow talent and agency_talent to post (not admin, agency, or user)
         if _is_admin(request.user):
-            pass
-        else:
-            acct = getattr(request.user, 'account_type', None)
-            if acct in ('agency', 'user'):
-                return Response({'error': 'Agency and user accounts cannot post videos.'}, status=403)
+            return Response({'error': 'Admin accounts cannot post content.'}, status=403)
+
+        acct = getattr(request.user, 'account_type', None)
+        if acct not in ('talent', 'agency_talent'):
+            return Response({'error': 'Only Talent and Agency Talent accounts can post videos.'}, status=403)
 
         file_obj = request.FILES.get('video')
         folder_id = request.data.get('folder_id', None)
@@ -202,13 +204,13 @@ class PhotoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Only allow talent, agency_talent, and admin to post
+        # Only allow talent and agency_talent to post (not admin, agency, or user)
         if _is_admin(request.user):
-            pass
-        else:
-            acct = getattr(request.user, 'account_type', None)
-            if acct in ('agency', 'user'):
-                return Response({'error': 'Agency and user accounts cannot post photos.'}, status=403)
+            return Response({'error': 'Admin accounts cannot post content.'}, status=403)
+
+        acct = getattr(request.user, 'account_type', None)
+        if acct not in ('talent', 'agency_talent'):
+            return Response({'error': 'Only Talent and Agency Talent accounts can post photos.'}, status=403)
 
         files = request.FILES.getlist('images')
         folder_id = request.data.get('folder_id', None)
@@ -1549,19 +1551,6 @@ def send_group_message_view(request, group_id):
     # Update group's updated_at
     group.save()
 
-    # Create notifications for all group members (except sender)
-    msg_preview = content[:50] if content else '[Attachment]'
-    members = group.members.exclude(user=user).exclude(role='pending').select_related('user')
-    for membership in members:
-        Notification.create_notification(
-            recipient=membership.user,
-            notification_type='new_group_message',
-            message=f'@{user.username} in {group.name}: "{msg_preview}"',
-            actor=user,
-            related_object_type='group',
-            related_object_id=group.id,
-        )
-
     serializer = GroupMessageSerializer(message)
     return Response({
         'message': serializer.data
@@ -2648,18 +2637,6 @@ def send_message_view(request, conversation_id):
         # Update conversation's updated_at
         conversation.save()
 
-        # Create notification for the recipient
-        recipient = conversation.participant2 if conversation.participant1 == user else conversation.participant1
-        msg_preview = serializer.validated_data.get('content', '')[:50] or '[Attachment]'
-        Notification.create_notification(
-            recipient=recipient,
-            notification_type='new_message',
-            message=f'@{user.username} sent you a message: "{msg_preview}"',
-            actor=user,
-            related_object_type='conversation',
-            related_object_id=conversation.id,
-        )
-
         response_serializer = MessageSerializer(message)
         return Response({
             'message': response_serializer.data
@@ -3093,10 +3070,11 @@ def admin_talents_list_view(request):
             'username': talent.username,
             'email': talent.email,
             'join_date': talent.date_joined.isoformat(),
-            'talent_date': talent.talent_date.isoformat() if talent.talent_date else talent.date_joined.isoformat(),
+            'talent_date': talent.upgraded_at.isoformat() if talent.upgraded_at else None,
             'message_reports': talent.message_reports_count,
             'post_reports': talent.post_reports_count,
             'post_suspends': talent.post_suspends_count,
+            'is_suspended': talent.is_suspended,
         })
 
     return Response({
@@ -3128,10 +3106,11 @@ def admin_agencies_list_view(request):
             'username': agency.username,
             'email': agency.email,
             'join_date': agency.date_joined.isoformat(),
-            'agency_date': agency.agency_date.isoformat() if agency.agency_date else agency.date_joined.isoformat(),
+            'agency_date': agency.upgraded_at.isoformat() if agency.upgraded_at else None,
             'message_reports': agency.message_reports_count,
             'post_reports': agency.post_reports_count,
             'post_suspends': agency.post_suspends_count,
+            'is_suspended': agency.is_suspended,
         })
 
     return Response({
@@ -4237,19 +4216,19 @@ def upgrade_account_view(request):
     
     # Update account type
     user.account_type = new_account_type
-    
-    # Set the appropriate date field
+
+    # Set the upgrade date
     from django.utils import timezone
+    user.upgraded_at = timezone.now()
+
     if new_account_type == 'talent':
-        user.talent_date = timezone.now()
         user.agency_tier = None  # Clear agency tier for talent accounts
     elif new_account_type == 'agency':
-        user.agency_date = timezone.now()
         user.agency_tier = agency_tier
         # Generate agency invite code
         if not user.agency_invite_code:
             user.agency_invite_code = uuid.uuid4().hex[:32]
-    
+
     user.save()
     
     return Response({
@@ -4465,11 +4444,11 @@ def handle_checkout_session_completed(session):
     user_id = session['metadata'].get('user_id')
     if not user_id:
         return
-    
+
     try:
         user = User.objects.get(id=user_id)
         subscription_id = session.get('subscription')
-        
+
         if subscription_id:
             subscription = stripe.Subscription.retrieve(subscription_id)
             user.stripe_subscription_id = subscription_id
@@ -4477,6 +4456,9 @@ def handle_checkout_session_completed(session):
             user.subscription_current_period_end = timezone.datetime.fromtimestamp(
                 subscription.current_period_end, tz=timezone.utc
             )
+            # Set upgraded_at if not already set (first subscription)
+            if not user.upgraded_at:
+                user.upgraded_at = timezone.now()
             user.save()
     except User.DoesNotExist:
         pass

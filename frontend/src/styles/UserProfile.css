@@ -550,11 +550,23 @@
     top: 70px;
     left: 17px;
     background: rgba(255, 255, 255, 0.10);
-    width: 21px;
-    height: 21px;
-    padding: 6px;
+    width: 33px;
+    height: 33px;
+    min-width: 33px;
+    max-width: 33px;
+    padding: 0;
     color: #74a0ff;
     border-radius: 10px;
+    border: none;
+    box-sizing: border-box;
+}
+
+button.privacy-container {
+    cursor: pointer;
+}
+
+button.privacy-container:hover {
+    background: rgba(255, 255, 255, 0.18);
 }
 
 .collab-container {

@@ -301,7 +301,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       setIsSuspending(false);
     }
   };
-  const isAdmin = user?.account_type === 'admin';
+  const isAdmin = user?.account_type === 'admin' || user?.is_staff || user?.is_superuser;
 
   if (loading) return <div style={{ color: 'white', padding: 16 }}>Loading feed...</div>;
   if (error) return <div style={{ color: 'red', padding: 16 }}>{error}</div>;
@@ -532,13 +532,50 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
       {showSuspendModal && selectedPost && (
          <div className="video-modal-overlay" onClick={closeSuspendModal}>
-            <div className="video-report-modal" onClick={(e) => e.stopPropagation()}>
-               <div className="report-modal-header"><h2>Suspend Post</h2><button className="modal-close-x" onClick={closeSuspendModal}><X size={20} /></button></div>
-               <div className="report-modal-body">
-                  <textarea value={suspendReason} onChange={e => setSuspendReason(e.target.value)} placeholder="Reason..." rows={4} />
+            <div className="video-report-modal" onClick={(e) => e.stopPropagation()} style={{ width: '90%', maxWidth: '400px' }}>
+               <div className="report-modal-header">
+                  <h2>Suspend Post</h2>
+                  <button className="modal-close-x" onClick={closeSuspendModal}><X size={20} /></button>
                </div>
-               <div className="report-modal-footer">
-                 <button className="report-submit-btn" onClick={handleSuspendPost} disabled={isSuspending} style={{background: '#dc2626'}}>Suspend</button>
+               <div className="report-modal-body" style={{ padding: '16px' }}>
+                  <p style={{ color: 'rgba(255,255,255,0.7)', marginBottom: '12px', fontSize: '14px' }}>
+                     This will suspend the post and notify the user.
+                  </p>
+                  <textarea
+                     value={suspendReason}
+                     onChange={e => setSuspendReason(e.target.value)}
+                     placeholder="Enter suspension reason (e.g., Inappropriate content, Bullying, etc.)"
+                     rows={4}
+                     style={{
+                        width: '100%',
+                        padding: '12px',
+                        background: '#2a2a2a',
+                        border: '1px solid #444',
+                        borderRadius: '8px',
+                        color: 'white',
+                        fontSize: '14px',
+                        resize: 'none',
+                        boxSizing: 'border-box',
+                        minHeight: '100px'
+                     }}
+                  />
+               </div>
+               <div className="report-modal-footer" style={{ padding: '0 16px 16px' }}>
+                 <button
+                    className="report-submit-btn"
+                    onClick={handleSuspendPost}
+                    disabled={!suspendReason.trim() || isSuspending}
+                    style={{
+                       background: (!suspendReason.trim() || isSuspending) ? '#666' : '#dc2626',
+                       width: '100%',
+                       padding: '12px',
+                       borderRadius: '8px',
+                       fontSize: '16px',
+                       fontWeight: '600'
+                    }}
+                 >
+                    {isSuspending ? 'Suspending...' : 'Suspend Post'}
+                 </button>
                </div>
             </div>
          </div>
