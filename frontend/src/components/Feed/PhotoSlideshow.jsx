@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import '../../styles/Slideshow.css';
 
 export default function PhotoSlideshow({ images = [], isActive, children }) {
@@ -7,6 +7,31 @@ export default function PhotoSlideshow({ images = [], isActive, children }) {
   const [isDragging, setIsDragging] = useState(false);
   const touchStartX = useRef(0);
   const touchStartTime = useRef(0);
+
+  useEffect(() => {
+    if (!isActive) return; // Only listen if this post is currently visible
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault(); // Stop page from scrolling horizontally
+        if (currentIndex < images.length - 1) {
+          setCurrentIndex((prev) => prev + 1);
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (currentIndex > 0) {
+          setCurrentIndex((prev) => prev - 1);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    // Cleanup listener when user scrolls away
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isActive, currentIndex, images.length]);
 
   // If no images, we still render children (description) if present, or null
   if (!images || images.length === 0) return <>{children}</>;

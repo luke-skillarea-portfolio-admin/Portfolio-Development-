@@ -224,6 +224,7 @@
     transition: max-height 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
     background-color: rgba(255, 255, 255, 0);
     box-shadow: 0 0 0 12px rgba(255, 255, 255, 0), 0 0 0 14px rgba(0, 217, 255, 0);
+    white-space: pre-wrap;
 }
 
 .feedDesc.expanded {

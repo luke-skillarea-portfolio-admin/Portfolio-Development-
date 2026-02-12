@@ -312,20 +312,48 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       <div className="feedScroll">
         {posts.map((post, idx) => {
           const renderMetaContent = (isInsideSlideshow = false) => {
-          const fullText = post.description || "";
-          const isExpanded = expandedPosts.includes(post.id);
-          const textDisplay = (isExpanded || fullText.length <= 60) ? fullText : fullText.substring(0, 60) + "...";
+            const fullText = post.description || "";
 
-          const containerStyle = isInsideSlideshow ? { 
-          position: 'relative', 
-          bottom: 'auto', 
-          left: 'auto', 
-          right: 'auto',
-          width: 'auto',
-          margin: '0 12px',
-          marginBottom: 'calc(88px + env(safe-area-inset-bottom, 20px))',
-          pointerEvents: 'auto'
-        } : {};
+            // LOGIC: Check for length OR newlines
+            const LIMIT = 60;
+            const newLinesCount = (fullText.match(/\n/g) || []).length;
+            // If text is long OR has 2+ new lines, it needs truncation
+            const needsTruncation = fullText.length > LIMIT || newLinesCount >= 3;
+
+            const isExpanded = expandedPosts.includes(post.id);
+            let textDisplay = fullText;
+  
+            if (!isExpanded && needsTruncation) {
+              // If it has multiple lines, just take the first line (or first 60 chars)
+              if (newLinesCount >= 2) {
+                const splitLines = fullText.split('\n');
+                // Take the first TWO lines
+                let previewLines = splitLines.slice(0, 2);
+                let previewText = previewLines.join('\n');
+
+                // Sanity check: If these 2 lines are massively long combined, clip them slightly
+                // (e.g. limit to 100 chars so 2 lines don't take up half the screen)
+                if (previewText.length > 100) {
+                    previewText = previewText.substring(0, 100);
+                }
+
+                textDisplay = previewText + "...";
+              } else {
+                // Standard character truncation (no newlines involved)
+                textDisplay = fullText.substring(0, LIMIT) + "...";
+              }
+            }
+
+            const containerStyle = isInsideSlideshow ? { 
+            position: 'relative', 
+            bottom: 'auto', 
+            left: 'auto', 
+            right: 'auto',
+            width: 'auto',
+            margin: '0 12px',
+            marginBottom: 'calc(88px + env(safe-area-inset-bottom, 20px))',
+            pointerEvents: 'auto'
+          } : {};
           
           return (
             <div className="feedMeta" style={containerStyle}>
@@ -359,7 +387,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
 
               <div className={`feedDesc ${isExpanded ? "expanded" : ""}`}>
                 {textDisplay}
-                {fullText.length > 60 && (
+                {needsTruncation && (
                   <button
                     className="readMoreBtn"
                     type="button"
