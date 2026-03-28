@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI, adminPostsAPI } from '../../services/api';
-import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link, Trash2, AlertOctagon } from 'lucide-react';
+import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link, Trash2, AlertOctagon, Folder } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
 import { useAuth } from '../../hooks/useAuth';
@@ -381,7 +381,17 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                     });
                   }}
                 >
-                  📁 {post.subfolder_name || post.folder_path}
+                  {(() => {
+                    const name = post.subfolder_name || post.folder_path;
+                    const parts = name.split(' > ');
+                    return parts.map((part, i) => (
+                      <span key={i} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                        {i > 0 && <span style={{ margin: '0 3px', opacity: 0.5 }}>&gt;</span>}
+                        <Folder size={11} style={{ marginRight: 3, flexShrink: 0 }} />
+                        {part}
+                      </span>
+                    ));
+                  })()}
                 </div>
               )}
 

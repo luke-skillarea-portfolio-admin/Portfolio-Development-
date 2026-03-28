@@ -1258,7 +1258,7 @@ button.privacy-container:hover {
     transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.folder-tile:hover {
+/* .folder-tile:hover {
     transform: translateY(-2px);
     border-color: rgba(116,160,255,0.35);
     box-shadow: 0 6px 16px rgba(0,0,0,0.25);
@@ -1267,6 +1267,18 @@ button.privacy-container:hover {
 .folder-tile--selected {
     border-color: rgba(116,160,255,0.55);
     box-shadow: 0 8px 20px rgba(35,115,255,0.25);
+} */
+
+.folder-tile:hover {
+    transform: translateY(-3px);
+    border-color: rgba(116, 160, 255, 0.4);
+    box-shadow: 0 8px 24px rgba(35, 115, 255, 0.15), 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.folder-tile--selected {
+    border-color: rgba(116, 160, 255, 0.6);
+    box-shadow: 0 8px 24px rgba(35, 115, 255, 0.2), 0 0 0 1px rgba(116, 160, 255, 0.3);
+    background: radial-gradient(120% 120% at 50% 0%, rgba(116, 160, 255, 0.1) 0%, rgba(116, 160, 255, 0.03) 60%, rgba(255, 255, 255, 0.00) 100%);
 }
 
 .folder-tile__icon {
@@ -1274,6 +1286,36 @@ button.privacy-container:hover {
     height: 54px;
     display: grid;
     place-items: center;
+}
+
+.folder-tile__preview {
+    width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.folder-tile__thumbs {
+    display: flex;
+    gap: 2px;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.folder-tile__thumb {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+}
+
+.folder-tile__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
 .folder-tile__label {
@@ -1303,7 +1345,7 @@ button.privacy-container:hover {
 }
 
 /* Subfolder panel */
-.subfolder-panel {
+/* .subfolder-panel {
     margin-top: 8px;
     padding: 12px 10px;
     border-top: 1px dashed rgba(116,160,255,0.25);
@@ -1389,6 +1431,141 @@ button.privacy-container:hover {
     border: 1px solid #d4a12e;
     border-radius: 4px;
     box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+} */
+
+/* ── Subfolder grid panel (replaces tree) ── */
+.subfolder-grid-panel {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 14px;
+    background: rgba(116, 160, 255, 0.04);
+    border: 1px solid rgba(116, 160, 255, 0.12);
+    animation: fadeInUp 0.25s ease-out;
+}
+
+.subfolder-grid-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.subfolder-grid-panel__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.subfolder-grid-panel__badge {
+    font-size: 11px;
+    color: rgba(116, 160, 255, 0.8);
+    background: rgba(116, 160, 255, 0.1);
+    padding: 3px 10px;
+    border-radius: 20px;
+}
+
+.subfolder-grid-panel__empty {
+    text-align: center;
+    padding: 20px 0;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.35);
+    font-style: italic;
+}
+
+/* Mini card grid for subfolders */
+.subfolder-mini-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+@media (min-width: 480px) {
+    .subfolder-mini-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+.subfolder-mini-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.subfolder-mini-card:hover {
+    background: rgba(116, 160, 255, 0.08);
+    border-color: rgba(116, 160, 255, 0.3);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.subfolder-mini-card--selected {
+    background: rgba(116, 160, 255, 0.12);
+    border-color: rgba(116, 160, 255, 0.5);
+    box-shadow: 0 0 16px rgba(116, 160, 255, 0.15);
+}
+
+.subfolder-mini-card__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(116, 160, 255, 0.2), rgba(116, 160, 255, 0.08));
+    display: grid;
+    place-items: center;
+    color: #74a0ff;
+}
+
+.subfolder-mini-card__preview {
+    width: 100%;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.subfolder-mini-card__thumbs {
+    display: flex;
+    gap: 2px;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.subfolder-mini-card__thumb {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+}
+
+.subfolder-mini-card__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.subfolder-mini-card__name {
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.2;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.subfolder-mini-card__count {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
 }
 
 .subfolder-chip__label { font-size: 14px; font-weight: 500; }
