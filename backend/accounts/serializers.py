@@ -14,11 +14,12 @@ class SubfolderSerializer(serializers.ModelSerializer):
     user_username = serializers.CharField(source='user.username', read_only=True)
     video_count = serializers.SerializerMethodField()
     photo_post_count = serializers.SerializerMethodField()
+    preview_images = serializers.SerializerMethodField()
 
     class Meta:
         model = Subfolder
         fields = ['id', 'user', 'user_username', 'name', 'description', 'privacy', 'privacy_type',
-                  'video_count', 'photo_post_count', 'created_at', 'updated_at']
+                  'video_count', 'photo_post_count', 'preview_images', 'created_at', 'updated_at']
         read_only_fields = ['id', 'user', 'created_at', 'updated_at']
 
     def get_video_count(self, obj):
@@ -26,6 +27,16 @@ class SubfolderSerializer(serializers.ModelSerializer):
 
     def get_photo_post_count(self, obj):
         return obj.photo_posts.count()
+
+    def get_preview_images(self, obj):
+        """Return up to 3 image URLs for folder tile previews."""
+        urls = []
+        photo_posts = obj.photo_posts.order_by('-created_at')[:3]
+        for post in photo_posts:
+            first_photo = post.photos.order_by('order', 'id').first()
+            if first_photo and first_photo.image_url:
+                urls.append(first_photo.image_url)
+        return urls
 
 
 class SubfolderAccessPermissionSerializer(serializers.ModelSerializer):

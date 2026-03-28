@@ -644,6 +644,24 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                     </svg>
                                                 );
 
+                                                const getFolderPreviewImages = (item) => {
+                                                    if (item.isDefault) {
+                                                        const posts = [
+                                                            ...(contentData.public?.photo_posts || []),
+                                                            ...(contentData.private?.photo_posts || [])
+                                                        ];
+                                                        const urls = [];
+                                                        for (const post of posts) {
+                                                            if (post.images && post.images.length > 0) {
+                                                                urls.push(post.images[0].image_url);
+                                                                if (urls.length >= 3) break;
+                                                            }
+                                                        }
+                                                        return urls;
+                                                    }
+                                                    return item.preview_images || [];
+                                                };
+
                                                 return (
                                                     <>
                                                         <div className="folder-grid">
@@ -680,8 +698,26 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                         onTouchStart={() => { if (!item.isDefault) handleFolderLongPressStart(item, true); }}
                                                                         onTouchEnd={handleFolderLongPressEnd}
                                                                     >
-                                                                        <div className="folder-tile__icon">
-                                                                            <BlueFolderIcon size={64} />
+                                                                        <div className="folder-tile__preview">
+                                                                            {(() => {
+                                                                                const previewUrls = getFolderPreviewImages(item);
+                                                                                if (previewUrls.length === 0) {
+                                                                                    return (
+                                                                                        <div className="folder-tile__icon">
+                                                                                            <BlueFolderIcon size={64} />
+                                                                                        </div>
+                                                                                    );
+                                                                                }
+                                                                                return (
+                                                                                    <div className="folder-tile__thumbs">
+                                                                                        {previewUrls.slice(0, 3).map((url, i) => (
+                                                                                            <div key={i} className="folder-tile__thumb">
+                                                                                                <img src={url} alt="" loading="lazy" onError={(e) => { e.target.style.display = 'none'; }} />
+                                                                                            </div>
+                                                                                        ))}
+                                                                                    </div>
+                                                                                );
+                                                                            })()}
                                                                         </div>
                                                                         <div className="folder-tile__label">{item.name}</div>
                                                                         <div className="folder-tile__count">{count}</div>
@@ -699,49 +735,101 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                         {rootFolders.map((root) => {
                                                             if (expandedRootId !== root.id) return null;
                                                             const subfolders = allFolders.filter(sf => sf.name.startsWith(root.name + ' > '));
-                                                            if (!subfolders.length) return (
-                                                                <div key={`panel-${root.id}`} className="subfolder-panel empty">
-                                                                    <div className="subfolder-panel__root">
-                                                                        <BlueFolderIcon size={40} />
-                                                                        <span>{root.name}</span>
-                                                                    </div>
-                                                                    <div className="subfolder-panel__empty">No subfolders yet</div>
-                                                                </div>
-                                                            );
+                                                            // if (!subfolders.length) return (
+                                                            //     <div key={`panel-${root.id}`} className="subfolder-panel empty">
+                                                            //         <div className="subfolder-panel__root">
+                                                            //             <BlueFolderIcon size={40} />
+                                                            //             <span>{root.name}</span>
+                                                            //         </div>
+                                                            //         <div className="subfolder-panel__empty">No subfolders yet</div>
+                                                            //     </div>
+                                                            // );
 
                                                             return (
-                                                                <div key={`panel-${root.id}`} className="subfolder-panel">
-                                                                    <div className="subfolder-panel__root">
-                                                                        <BlueFolderIcon size={40} />
-                                                                        <span>{root.name}</span>
-                                                                    </div>
-                                                                    <div className="subfolder-panel__tree">
-                                                                        <div className="subfolder-panel__line-vert" />
-                                                                        <div className="subfolder-list">
-                                                                            {subfolders.map((sf) => {
-                                                                                const isSubSelected = selectedFolder?.id === sf.id && selectedFolder?.isSubfolder;
-                                                                                return (
-                                                                                    <div key={`sf-${sf.id}`} className="subfolder-list__item">
-                                                                                        <div className="subfolder-panel__line-horz" />
-                                                                                        <button
-                                                                                            className={`subfolder-chip ${isSubSelected ? 'selected' : ''}`}
-                                                                                            onClick={() => handleFolderClick(sf, true)}
-                                                                                            onContextMenu={(e) => { e.preventDefault(); setFolderOptionsModal({ folder: sf, isSubfolder: true }); }}
-                                                                                            onMouseDown={() => handleFolderLongPressStart(sf, true)}
-                                                                                            onMouseUp={handleFolderLongPressEnd}
-                                                                                            onTouchStart={() => handleFolderLongPressStart(sf, true)}
-                                                                                            onTouchEnd={handleFolderLongPressEnd}
-                                                                                        >
-                                                                                            <span className="subfolder-chip__icon"/>
-                                                                                            <span className="subfolder-chip__label">{sf.name.split(' > ').pop()}</span>
-                                                                                            <span className="subfolder-chip__count">{(sf.video_count || 0) + (sf.photo_post_count || 0)}</span>
-                                                                                        </button>
-                                                                                    </div>
-                                                                                );
-                                                                            })}
-                                                                        </div>
-                                                                    </div>
+                                                                // <div key={`panel-${root.id}`} className="subfolder-panel">
+                                                                //     <div className="subfolder-panel__root">
+                                                                //         <BlueFolderIcon size={40} />
+                                                                //         <span>{root.name}</span>
+                                                                //     </div>
+                                                                //     <div className="subfolder-panel__tree">
+                                                                //         <div className="subfolder-panel__line-vert" />
+                                                                //         <div className="subfolder-list">
+                                                                //             {subfolders.map((sf) => {
+                                                                //                 const isSubSelected = selectedFolder?.id === sf.id && selectedFolder?.isSubfolder;
+                                                                //                 return (
+                                                                //                     <div key={`sf-${sf.id}`} className="subfolder-list__item">
+                                                                //                         <div className="subfolder-panel__line-horz" />
+                                                                //                         <button
+                                                                //                             className={`subfolder-chip ${isSubSelected ? 'selected' : ''}`}
+                                                                //                             onClick={() => handleFolderClick(sf, true)}
+                                                                //                             onContextMenu={(e) => { e.preventDefault(); setFolderOptionsModal({ folder: sf, isSubfolder: true }); }}
+                                                                //                             onMouseDown={() => handleFolderLongPressStart(sf, true)}
+                                                                //                             onMouseUp={handleFolderLongPressEnd}
+                                                                //                             onTouchStart={() => handleFolderLongPressStart(sf, true)}
+                                                                //                             onTouchEnd={handleFolderLongPressEnd}
+                                                                //                         >
+                                                                //                             <span className="subfolder-chip__icon"/>
+                                                                //                             <span className="subfolder-chip__label">{sf.name.split(' > ').pop()}</span>
+                                                                //                             <span className="subfolder-chip__count">{(sf.video_count || 0) + (sf.photo_post_count || 0)}</span>
+                                                                //                         </button>
+                                                                //                     </div>
+                                                                //                 );
+                                                                //             })}
+                                                                //         </div>
+                                                                //     </div>
+                                                                // </div>
+                                                                <div key={`panel-${root.id}`} className="subfolder-grid-panel">
+                                                                <div className="subfolder-grid-panel__header">
+                                                                    <span className="subfolder-grid-panel__title">{root.name}</span>
+                                                                    <span className="subfolder-grid-panel__badge">{subfolders.length} subfolder{subfolders.length !== 1 ? 's' : ''}</span>
                                                                 </div>
+                                                                {subfolders.length === 0 ? (
+                                                                    <div className="subfolder-grid-panel__empty">No subfolders yet</div>
+                                                                ) : (
+                                                                    <div className="subfolder-mini-grid">
+                                                                        {subfolders.map((sf) => {
+                                                                            const isSubSelected = selectedFolder?.id === sf.id && selectedFolder?.isSubfolder;
+                                                                            const count = (sf.video_count || 0) + (sf.photo_post_count || 0);
+                                                                            return (
+                                                                                <button
+                                                                                    key={`sf-${sf.id}`}
+                                                                                    className={`subfolder-mini-card ${isSubSelected ? 'subfolder-mini-card--selected' : ''}`}
+                                                                                    onClick={() => handleFolderClick(sf, true)}
+                                                                                    onContextMenu={(e) => { e.preventDefault(); setFolderOptionsModal({ folder: sf, isSubfolder: true }); }}
+                                                                                    onMouseDown={() => handleFolderLongPressStart(sf, true)}
+                                                                                    onMouseUp={handleFolderLongPressEnd}
+                                                                                    onTouchStart={() => handleFolderLongPressStart(sf, true)}
+                                                                                    onTouchEnd={handleFolderLongPressEnd}
+                                                                                >
+                                                                                    <div className="subfolder-mini-card__preview">
+                                                                                        {(() => {
+                                                                                            const previewUrls = sf.preview_images || [];
+                                                                                            if (previewUrls.length === 0) {
+                                                                                                return (
+                                                                                                    <div className="subfolder-mini-card__icon">
+                                                                                                        <FiFolder size={22} />
+                                                                                                    </div>
+                                                                                                );
+                                                                                            }
+                                                                                            return (
+                                                                                                <div className="subfolder-mini-card__thumbs">
+                                                                                                    {previewUrls.slice(0, 3).map((url, i) => (
+                                                                                                        <div key={i} className="subfolder-mini-card__thumb">
+                                                                                                            <img src={url} alt="" loading="lazy" onError={(e) => { e.target.style.display = 'none'; }} />
+                                                                                                        </div>
+                                                                                                    ))}
+                                                                                                </div>
+                                                                                            );
+                                                                                        })()}
+                                                                                    </div>
+                                                                                    <span className="subfolder-mini-card__name">{sf.name.split(' > ').pop()}</span>
+                                                                                    <span className="subfolder-mini-card__count">{count} item{count !== 1 ? 's' : ''}</span>
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                )}
+                                                            </div>
                                                             );
                                                         })}
                                                     </>
