@@ -1,4 +1,8 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api';
+const defaultApiBaseUrl = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+  ? 'http://127.0.0.1:8000/api'
+  : 'https://api.portf4olio.com/api';
+
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || defaultApiBaseUrl;
 
 // Helper function to make API requests
 async function apiRequest(endpoint, options = {}) {

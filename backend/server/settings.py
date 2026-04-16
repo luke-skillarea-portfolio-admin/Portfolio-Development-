@@ -141,11 +141,11 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 # Session cookie settings (for cross-origin cookies)
-# Force None/Secure even in DEBUG because we are connecting from localhost to HTTPS Cloud Run
+# Secure cookies should only be required in production HTTPS environments.
 SESSION_COOKIE_SAMESITE = 'None'
-SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SAMESITE = 'None'
-CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
