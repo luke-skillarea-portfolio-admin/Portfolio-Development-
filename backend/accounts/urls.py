@@ -58,6 +58,14 @@ from .views import (
 
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
+    path('verify-email/', views.verify_email_view, name='verify_email'),
+    path('resend-verification/', views.resend_verification_code_view, name='resend_verification'),
+    path('password-reset/request/', views.password_reset_request_view, name='password_reset_request'),
+    path('password-reset/confirm/', views.password_reset_confirm_view, name='password_reset_confirm'),
+    path('change-password/', views.change_password_view, name='change_password'),
+    path('me/bio/', views.update_bio_view, name='update_bio'),
+    # DEV-ONLY (gated on settings.DEBUG in the view)
+    path('_debug/otp/<str:email>/', views._debug_pending_otp_view, name='_debug_pending_otp'),
     path('register/talent/', views.register_talent_view, name='register_talent'),
     path('register/agency/', views.register_agency_view, name='register_agency'),
     path('register/agency-talent/', views.register_agency_talent_view, name='register_agency_talent'),

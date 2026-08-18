@@ -5,6 +5,7 @@ import { MdHandshake } from "react-icons/md";
 import { usersAPI, talentFavoritesAPI, profileAccessAPI, adminPostsAPI } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import "../styles/UserProfile.css";
+import { sanitizeBioHtml } from "../utils/bio";
 
 const SUSPEND_ACCOUNT_REASON_OPTIONS = [
     { value: 'violation', label: 'Terms of Service Violation' },
@@ -433,7 +434,12 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                         </div>
                         <h1 className="profile-display-name">{profile.username}</h1>
                         {profile.genre && <span className="profile-genre">{profile.genre}</span>}
-                        {profile.bio && <p className="profile-bio">{profile.bio}</p>}
+                        {profile.bio && (
+                          <p
+                            className="profile-bio"
+                            dangerouslySetInnerHTML={{ __html: sanitizeBioHtml(profile.bio) }}
+                          />
+                        )}
                     </div>
 
                     {/* Stats */}

@@ -97,6 +97,19 @@ class User(AbstractUser):
     subscription_status = models.CharField(max_length=50, blank=True, null=True)  # active, past_due, canceled, etc.
     subscription_current_period_end = models.DateTimeField(null=True, blank=True)
     upgraded_at = models.DateTimeField(null=True, blank=True)  # When user upgraded to Talent/Agency via subscription
+
+    # Email verification (OTP)
+    is_email_verified = models.BooleanField(default=False)
+    email_verification_code = models.CharField(max_length=6, blank=True, null=True)
+    email_verification_expires_at = models.DateTimeField(null=True, blank=True)
+    email_verification_attempts = models.PositiveIntegerField(default=0)
+    email_verification_sent_at = models.DateTimeField(null=True, blank=True)
+
+    # Password reset (OTP)
+    password_reset_code = models.CharField(max_length=6, blank=True, null=True)
+    password_reset_expires_at = models.DateTimeField(null=True, blank=True)
+    password_reset_attempts = models.PositiveIntegerField(default=0)
+    password_reset_sent_at = models.DateTimeField(null=True, blank=True)
     
     class Meta:
         db_table = 'users'
@@ -147,6 +160,116 @@ class User(AbstractUser):
         self.private_folder_invite_code = secrets.token_urlsafe(16)
         self.save(update_fields=['private_folder_invite_code'])
         return self.private_folder_invite_code
+
+    def generate_email_verification_code(self):
+        """Generate a 6-digit OTP for email verification. 10 min expiry."""
+        import secrets
+        from datetime import timedelta
+        from django.utils import timezone
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self.email_verification_code = code
+        self.email_verification_expires_at = timezone.now() + timedelta(minutes=10)
+        self.email_verification_attempts = 0
+        self.email_verification_sent_at = timezone.now()
+        self.save(update_fields=[
+            'email_verification_code',
+            'email_verification_expires_at',
+            'email_verification_attempts',
+            'email_verification_sent_at',
+        ])
+        return code
+
+    def verify_email_code(self, submitted_code):
+        """Verify submitted OTP. Returns (ok: bool, reason: str)."""
+        from django.utils import timezone
+        if self.is_email_verified:
+            return True, 'already_verified'
+        if not self.email_verification_code or not self.email_verification_expires_at:
+            return False, 'no_code_pending'
+        if timezone.now() > self.email_verification_expires_at:
+            return False, 'expired'
+        if self.email_verification_attempts >= 5:
+            return False, 'too_many_attempts'
+        # Constant-time-ish comparison
+        if str(submitted_code).strip() != self.email_verification_code:
+            self.email_verification_attempts += 1
+            self.save(update_fields=['email_verification_attempts'])
+            return False, 'invalid_code'
+        self.is_email_verified = True
+        self.email_verification_code = None
+        self.email_verification_expires_at = None
+        self.email_verification_attempts = 0
+        self.save(update_fields=[
+            'is_email_verified',
+            'email_verification_code',
+            'email_verification_expires_at',
+            'email_verification_attempts',
+        ])
+        return True, 'verified'
+
+    def can_resend_verification(self):
+        """Rate-limit resends to 1 per 60 seconds. Returns (ok, seconds_remaining)."""
+        from django.utils import timezone
+        if not self.email_verification_sent_at:
+            return True, 0
+        delta = (timezone.now() - self.email_verification_sent_at).total_seconds()
+        if delta >= 60:
+            return True, 0
+        return False, int(60 - delta)
+
+    def generate_password_reset_code(self):
+        """Generate a 6-digit OTP for password reset. 10 min expiry."""
+        import secrets
+        from datetime import timedelta
+        from django.utils import timezone
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self.password_reset_code = code
+        self.password_reset_expires_at = timezone.now() + timedelta(minutes=10)
+        self.password_reset_attempts = 0
+        self.password_reset_sent_at = timezone.now()
+        self.save(update_fields=[
+            'password_reset_code',
+            'password_reset_expires_at',
+            'password_reset_attempts',
+            'password_reset_sent_at',
+        ])
+        return code
+
+    def verify_password_reset_code(self, submitted_code):
+        """Check a submitted reset OTP without consuming it. Returns (ok, reason)."""
+        from django.utils import timezone
+        if not self.password_reset_code or not self.password_reset_expires_at:
+            return False, 'no_code_pending'
+        if timezone.now() > self.password_reset_expires_at:
+            return False, 'expired'
+        if self.password_reset_attempts >= 5:
+            return False, 'too_many_attempts'
+        if str(submitted_code).strip() != self.password_reset_code:
+            self.password_reset_attempts += 1
+            self.save(update_fields=['password_reset_attempts'])
+            return False, 'invalid_code'
+        return True, 'ok'
+
+    def consume_password_reset(self):
+        """Clear reset state after a successful password change."""
+        self.password_reset_code = None
+        self.password_reset_expires_at = None
+        self.password_reset_attempts = 0
+        self.save(update_fields=[
+            'password_reset_code',
+            'password_reset_expires_at',
+            'password_reset_attempts',
+        ])
+
+    def can_resend_password_reset(self):
+        """Rate-limit reset sends to 1 per 60 seconds."""
+        from django.utils import timezone
+        if not self.password_reset_sent_at:
+            return True, 0
+        delta = (timezone.now() - self.password_reset_sent_at).total_seconds()
+        if delta >= 60:
+            return True, 0
+        return False, int(60 - delta)
 
     def generate_agency_invite_code(self):
         """Generate a unique invite code for agency talent registration (agencies only)"""

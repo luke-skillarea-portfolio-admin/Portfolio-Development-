@@ -45,11 +45,60 @@ export function AuthProvider({ children }) {
 
   const register = async (username, email, password, passwordConfirm) => {
     try {
-      const data = await authAPI.register(username, email, password, passwordConfirm);
+      const data = await authAPI.registerUser(username, email, password, passwordConfirm);
+      // Do NOT set user here — signup no longer auto-logs in; user must verify email first.
+      return { success: true, verificationRequired: !!data.verification_required, email: data.user?.email };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
+  const verifyEmail = async (email, code) => {
+    try {
+      const data = await authAPI.verifyEmail(email, code);
+      // Backend logs the user in on successful verification.
       setUser(data.user);
       return { success: true };
     } catch (error) {
-      return { success: false, error: error.message };
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
+  const resendVerification = async (email) => {
+    try {
+      await authAPI.resendVerification(email);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
+  const passwordResetRequest = async (email) => {
+    try {
+      await authAPI.passwordResetRequest(email);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
+  const passwordResetConfirm = async (email, code, newPassword, newPasswordConfirm) => {
+    try {
+      await authAPI.passwordResetConfirm(email, code, newPassword, newPasswordConfirm);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
+  const updateBio = async (bio) => {
+    try {
+      const data = await authAPI.updateBio(bio);
+      // The server returns the sanitized bio + full user object — keep the local user in sync.
+      if (data?.user) setUser(data.user);
+      return { success: true, bio: data?.bio };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
     }
   };
 
@@ -65,7 +114,20 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, adminLogin, register, logout, checkAuth }}>
+    <AuthContext.Provider value={{
+      user,
+      loading,
+      login,
+      adminLogin,
+      register,
+      logout,
+      checkAuth,
+      verifyEmail,
+      resendVerification,
+      passwordResetRequest,
+      passwordResetConfirm,
+      updateBio,
+    }}>
       {children}
     </AuthContext.Provider>
   );

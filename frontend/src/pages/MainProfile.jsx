@@ -1,12 +1,14 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff } from "react-icons/fi";
-import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privacyAPI } from "../services/api";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff, FiTrash2, FiMoreVertical } from "react-icons/fi";
+import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privacyAPI, photosAPI } from "../services/api";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { MdHandshake } from "react-icons/md";
 import FolderOptionsModal from "../components/FolderOptionsModal";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
+import { sanitizeBioHtml } from "../utils/bio";
 
 export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onProfileClick, onAgencyTalentClick }) {
     //main profile shows the logged in user's profile
@@ -137,6 +139,42 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         // Close folder view if it's open
         if (selectedFolder && selectedFolder.id === folderId) {
             setSelectedFolder(null);
+        }
+    };
+
+    // Post delete (video or photo) — invoked from the trash icon on each thumbnail.
+    const [pendingDeletePost, setPendingDeletePost] = useState(null); // { kind: 'video'|'photo', id, preview }
+    const [deletingPost, setDeletingPost] = useState(false);
+
+    const requestDeletePost = (kind, id, preview) => {
+        setPendingDeletePost({ kind, id, preview });
+    };
+
+    const performDeletePost = async () => {
+        if (!pendingDeletePost) return;
+        setDeletingPost(true);
+        try {
+            if (pendingDeletePost.kind === 'video') {
+                await videosAPI.deleteVideo(pendingDeletePost.id);
+                setSelectedFolderContent((prev) => ({
+                    videos: prev.videos.filter((v) => v.id !== pendingDeletePost.id),
+                    photos: prev.photos,
+                }));
+            } else {
+                await photosAPI.deletePost(pendingDeletePost.id);
+                setSelectedFolderContent((prev) => ({
+                    videos: prev.videos,
+                    photos: prev.photos.filter((p) => p.id !== pendingDeletePost.id),
+                }));
+            }
+            setPendingDeletePost(null);
+            // Refresh folder counts so the tile badges update.
+            await loadContent();
+        } catch (err) {
+            console.error('Delete post failed:', err);
+            alert(err?.message || 'Failed to delete post');
+        } finally {
+            setDeletingPost(false);
         }
     };
 
@@ -414,7 +452,12 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             {user.username}
                         </h1>
                         {user.genre ? <span className="profile-genre">{user.genre}</span> : null}
-                        {user.bio ? <p className="profile-bio">{user.bio}</p> : null}
+                        {user.bio ? (
+                          <p
+                            className="profile-bio"
+                            dangerouslySetInnerHTML={{ __html: sanitizeBioHtml(user.bio) }}
+                          />
+                        ) : null}
                     </div>
 
                     {/* Stats */}
@@ -726,6 +769,30 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                                 <FiChevronRight size={16} />
                                                                             </div>
                                                                         )}
+                                                                        {!item.isDefault && (
+                                                                            <span
+                                                                                role="button"
+                                                                                tabIndex={0}
+                                                                                aria-label={`Folder options for ${item.name}`}
+                                                                                className="folder-tile__options"
+                                                                                onClick={(e) => {
+                                                                                    e.preventDefault();
+                                                                                    e.stopPropagation();
+                                                                                    setFolderOptionsModal({ folder: item, isSubfolder: true });
+                                                                                }}
+                                                                                onKeyDown={(e) => {
+                                                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                                                        e.preventDefault();
+                                                                                        e.stopPropagation();
+                                                                                        setFolderOptionsModal({ folder: item, isSubfolder: true });
+                                                                                    }
+                                                                                }}
+                                                                                onMouseDown={(e) => { e.stopPropagation(); }}
+                                                                                onTouchStart={(e) => { e.stopPropagation(); }}
+                                                                            >
+                                                                                <FiMoreVertical size={16} />
+                                                                            </span>
+                                                                        )}
                                                                     </button>
                                                                 );
                                                             })}
@@ -824,6 +891,28 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                                     </div>
                                                                                     <span className="subfolder-mini-card__name">{sf.name.split(' > ').pop()}</span>
                                                                                     <span className="subfolder-mini-card__count">{count} item{count !== 1 ? 's' : ''}</span>
+                                                                                    <span
+                                                                                        role="button"
+                                                                                        tabIndex={0}
+                                                                                        aria-label={`Folder options for ${sf.name}`}
+                                                                                        className="folder-tile__options"
+                                                                                        onClick={(e) => {
+                                                                                            e.preventDefault();
+                                                                                            e.stopPropagation();
+                                                                                            setFolderOptionsModal({ folder: sf, isSubfolder: true });
+                                                                                        }}
+                                                                                        onKeyDown={(e) => {
+                                                                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                                                                e.preventDefault();
+                                                                                                e.stopPropagation();
+                                                                                                setFolderOptionsModal({ folder: sf, isSubfolder: true });
+                                                                                            }
+                                                                                        }}
+                                                                                        onMouseDown={(e) => { e.stopPropagation(); }}
+                                                                                        onTouchStart={(e) => { e.stopPropagation(); }}
+                                                                                    >
+                                                                                        <FiMoreVertical size={16} />
+                                                                                    </span>
                                                                                 </button>
                                                                             );
                                                                         })}
@@ -1088,22 +1177,32 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 ) : (
                                                     <div className="content-grid" style={{ gap: '12px' }}>
                                                         {selectedFolderContent.videos.map((video) => (
-                                                            <button
-                                                                key={`video-${video.id}`}
-                                                                type="button"
-                                                                className="content-item content-item--button"
-                                                                onClick={() => setSelectedVideo(video)}
-                                                                aria-label="Open post"
-                                                            >
-                                                                <video
-                                                                    className="content-thumbnail"
-                                                                    src={video.stream_url || video.video_url}
-                                                                    muted
-                                                                    playsInline
-                                                                    preload="metadata"
-                                                                />
-                                                                <div className="content-overlay">▶</div>
-                                                            </button>
+                                                            <div key={`video-${video.id}`} className="content-item">
+                                                                <button
+                                                                    type="button"
+                                                                    className="content-item--button"
+                                                                    onClick={() => setSelectedVideo(video)}
+                                                                    aria-label="Open post"
+                                                                >
+                                                                    <video
+                                                                        className="content-thumbnail"
+                                                                        src={video.stream_url || video.video_url}
+                                                                        muted
+                                                                        playsInline
+                                                                        preload="metadata"
+                                                                    />
+                                                                    <div className="content-overlay">▶</div>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="content-item__delete"
+                                                                    onClick={(e) => { e.stopPropagation(); requestDeletePost('video', video.id, video.stream_url || video.video_url); }}
+                                                                    aria-label="Delete video"
+                                                                    title="Delete"
+                                                                >
+                                                                    <FiTrash2 size={14} />
+                                                                </button>
+                                                            </div>
                                                         ))}
                                                         {selectedFolderContent.photos.map((post) => (
                                                             <div key={`photo-${post.id}`} className="content-item">
@@ -1112,6 +1211,15 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                     src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
                                                                     alt="photo post"
                                                                 />
+                                                                <div
+                                                                    type="button"
+                                                                    className="content-item__delete"
+                                                                    onClick={(e) => { e.stopPropagation(); requestDeletePost('photo', post.id, post.images?.[0]?.image_url); }}
+                                                                    aria-label="Delete post"
+                                                                    title="Delete"
+                                                                >
+                                                                    <FiTrash2 size={14} />
+                                                                </div>
                                                             </div>
                                                         ))}
                                                     </div>
@@ -1165,6 +1273,16 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         onDelete={handleDeleteFolder}
                     />
                 )}
+
+                <ConfirmDialog
+                    open={!!pendingDeletePost}
+                    title="Delete this post?"
+                    message="This can't be undone."
+                    confirmLabel="Delete"
+                    busy={deletingPost}
+                    onConfirm={performDeletePost}
+                    onCancel={() => setPendingDeletePost(null)}
+                />
 
                 {/* Sidebar Overlay */}
                 {sidebarOpen && (

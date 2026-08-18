@@ -3,6 +3,7 @@ import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI, adminPost
 import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link, Trash2, AlertOctagon, Folder } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
+import ConfirmDialog from '../ConfirmDialog';
 import { useAuth } from '../../hooks/useAuth';
 
 const REPORT_REASONS = [
@@ -259,16 +260,26 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     }
   };
 
-  const canDeleteSelectedPost = () => {
-    if (!selectedPost || !user) return false;
-    if (selectedPost.user && user.id) return selectedPost.user === user.id;
-    if (selectedPost.user_username && user.username) return selectedPost.user_username === user.username;
+  const isPostMine = (post) => {
+    if (!post || !user) return false;
+    if (post.user && user.id) return post.user === user.id;
+    if (post.user_username && user.username) return post.user_username === user.username;
     return false;
   };
 
-  const handleDeletePost = async () => {
+  const canDeleteSelectedPost = () => isPostMine(selectedPost);
+
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  const handleDeletePost = () => {
     if (!selectedPost) return;
-    if (!window.confirm('Delete this post?')) return;
+    setDeleteConfirmOpen(true);
+  };
+
+  const performDeletePost = async () => {
+    if (!selectedPost) return;
+    setDeleteBusy(true);
     try {
       if (selectedPost.type === 'video') {
         await videosAPI.deleteVideo(selectedPost.id);
@@ -277,10 +288,13 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
         await photosAPI.deletePost(selectedPost.id);
         setPosts((prev) => prev.filter((p) => !(p.type === 'photo' && p.id === selectedPost.id)));
       }
+      setDeleteConfirmOpen(false);
       closeOptionsModal();
       showFeedback('favorite', 'Post deleted');
     } catch (err) {
       alert(err.message || 'Failed to delete post');
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -457,7 +471,21 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
               ) : null}
 
               <div className="feedHeaderOptions">
-                <button 
+                {isPostMine(post) && (
+                  <button
+                    className="feedIconButton feedIconButton--danger"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedPost(post);
+                      setDeleteConfirmOpen(true);
+                    }}
+                    aria-label="Delete post"
+                    title="Delete post"
+                  >
+                    <Trash2 size={20} />
+                  </button>
+                )}
+                <button
                   className="feedIconButton"
                   onClick={(e) => handleOpenOptions(post, e)}
                   aria-label="More options"
@@ -618,6 +646,19 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
             </div>
          </div>
       )}
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="Delete this post?"
+        message="This can't be undone."
+        details={selectedPost?.type === 'photo' && Array.isArray(selectedPost?.images) && selectedPost.images.length > 1
+          ? `All ${selectedPost.images.length} images in this post will be removed.`
+          : null}
+        confirmLabel="Delete"
+        busy={deleteBusy}
+        onConfirm={performDeletePost}
+        onCancel={() => setDeleteConfirmOpen(false)}
+      />
     </>
   );
 };

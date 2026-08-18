@@ -8,6 +8,7 @@ import {
 } from "react-icons/fi";
 import "../styles/Settings.css";
 import "../styles/FolderPage.css";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function FolderPage({ folderType, onNavigate, onBack, onNavigateToSubfolder }) {
     const [loading, setLoading] = useState(true);
@@ -21,6 +22,7 @@ export default function FolderPage({ folderType, onNavigate, onBack, onNavigateT
     // Subfolder creation
     const [showCreateSubfolder, setShowCreateSubfolder] = useState(false);
     const [newSubfolderName, setNewSubfolderName] = useState('');
+    const [newSubfolderPrivacy, setNewSubfolderPrivacy] = useState('public');
     const [creatingSubfolder, setCreatingSubfolder] = useState(false);
 
     // Drag and drop
@@ -86,9 +88,12 @@ export default function FolderPage({ folderType, onNavigate, onBack, onNavigateT
 
         setCreatingSubfolder(true);
         try {
-            await contentAPI.createSubfolder(newSubfolderName.trim(), folderType);
+            // User-chosen privacy overrides the parent section. Fall back to the
+            // section's privacy when unset so we keep backwards-compatible defaults.
+            await contentAPI.createSubfolder(newSubfolderName.trim(), newSubfolderPrivacy || folderType);
             await fetchContent();
             setNewSubfolderName('');
+            setNewSubfolderPrivacy('public');
             setShowCreateSubfolder(false);
             showSuccessMessage('Subfolder created');
         } catch (err) {
@@ -98,15 +103,26 @@ export default function FolderPage({ folderType, onNavigate, onBack, onNavigateT
         }
     };
 
-    const handleDeleteSubfolder = async (subfolderId) => {
-        if (!window.confirm('Delete this subfolder? Content will be moved out.')) return;
+    const [pendingDeleteSubfolder, setPendingDeleteSubfolder] = useState(null);
+    const [deletingSubfolder, setDeletingSubfolder] = useState(false);
 
+    const handleDeleteSubfolder = (subfolderId) => {
+        const target = subfolders.find((s) => s.id === subfolderId);
+        setPendingDeleteSubfolder(target || { id: subfolderId, name: 'this subfolder', video_count: 0, photo_post_count: 0 });
+    };
+
+    const performDeleteSubfolder = async () => {
+        if (!pendingDeleteSubfolder) return;
+        setDeletingSubfolder(true);
         try {
-            await contentAPI.deleteSubfolder(subfolderId, false);
+            await contentAPI.deleteSubfolder(pendingDeleteSubfolder.id, false);
             await fetchContent();
             showSuccessMessage('Subfolder deleted');
+            setPendingDeleteSubfolder(null);
         } catch (err) {
-            setError('Failed to delete subfolder');
+            setError(err?.message || 'Failed to delete subfolder');
+        } finally {
+            setDeletingSubfolder(false);
         }
     };
 
@@ -354,6 +370,16 @@ export default function FolderPage({ folderType, onNavigate, onBack, onNavigateT
                                             onKeyPress={(e) => e.key === 'Enter' && handleCreateSubfolder()}
                                             autoFocus
                                         />
+                                        <select
+                                            aria-label="Subfolder privacy"
+                                            className="subfolder-privacy-select"
+                                            value={newSubfolderPrivacy}
+                                            onChange={(e) => setNewSubfolderPrivacy(e.target.value)}
+                                        >
+                                            <option value="public">Public</option>
+                                            <option value="private">Private</option>
+                                            <option value="hidden">Hidden</option>
+                                        </select>
                                         <button
                                             className="confirm-btn"
                                             onClick={handleCreateSubfolder}
@@ -366,6 +392,7 @@ export default function FolderPage({ folderType, onNavigate, onBack, onNavigateT
                                             onClick={() => {
                                                 setShowCreateSubfolder(false);
                                                 setNewSubfolderName('');
+                                                setNewSubfolderPrivacy('public');
                                             }}
                                         >
                                             Cancel
@@ -498,6 +525,21 @@ export default function FolderPage({ folderType, onNavigate, onBack, onNavigateT
 
                 <BottomNav onNavigate={onNavigate} />
             </div>
+
+            <ConfirmDialog
+                open={!!pendingDeleteSubfolder}
+                title={`Delete "${pendingDeleteSubfolder?.name || 'subfolder'}"?`}
+                message="This can't be undone."
+                details={
+                    pendingDeleteSubfolder && ((pendingDeleteSubfolder.video_count || 0) + (pendingDeleteSubfolder.photo_post_count || 0)) > 0
+                        ? `${pendingDeleteSubfolder.video_count || 0} video(s) and ${pendingDeleteSubfolder.photo_post_count || 0} photo post(s) inside will move to the parent section.`
+                        : null
+                }
+                confirmLabel="Delete"
+                busy={deletingSubfolder}
+                onConfirm={performDeleteSubfolder}
+                onCancel={() => setPendingDeleteSubfolder(null)}
+            />
         </div>
     );
 }

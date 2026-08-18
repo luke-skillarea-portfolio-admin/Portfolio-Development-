@@ -10,6 +10,7 @@ from django.conf import settings
 from django.db.models import Sum
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from .storage import save_media, UploadFailed
 from .models import (
     User, Conversation, Message, Video, PostReport, FavoriteVideo, FavoriteTalent,
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
@@ -83,6 +84,53 @@ def _is_agency(user):
 def _is_user(user):
     return getattr(user, 'account_type', None) == 'user'
 
+
+def _human_size(n_bytes):
+    if n_bytes >= 1024 * 1024:
+        return f"{n_bytes / (1024 * 1024):.1f} MB"
+    if n_bytes >= 1024:
+        return f"{n_bytes / 1024:.1f} KB"
+    return f"{n_bytes} B"
+
+
+def validate_upload(file_obj, *, allowed_mime_types, max_bytes, kind='file'):
+    """Validate an uploaded file's size and MIME type.
+
+    Returns (True, None) when valid, or (False, drf_response) when not — the caller
+    just returns the response as-is. Keeping this in one place means every upload
+    endpoint gives the same error shape/copy.
+    """
+    if not file_obj:
+        return False, Response({'error': f'No {kind} provided.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    size = getattr(file_obj, 'size', 0) or 0
+    if size <= 0:
+        return False, Response({'error': 'File appears to be empty.'}, status=status.HTTP_400_BAD_REQUEST)
+    if size > max_bytes:
+        return False, Response(
+            {
+                'error': f'File too large. Maximum size is {_human_size(max_bytes)}; this file is {_human_size(size)}.',
+                'max_bytes': max_bytes,
+                'file_bytes': size,
+            },
+            # 413 Payload Too Large — the semantically correct status.
+            status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        )
+
+    content_type = (getattr(file_obj, 'content_type', '') or '').lower().split(';')[0].strip()
+    if content_type not in allowed_mime_types:
+        pretty = ', '.join(sorted({m.split('/')[-1] for m in allowed_mime_types}))
+        return False, Response(
+            {
+                'error': f'Unsupported file type "{content_type or "unknown"}". Allowed: {pretty}.',
+                'content_type': content_type,
+                'allowed': sorted(allowed_mime_types),
+            },
+            status=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+        )
+    return True, None
+
+
 class VideoUploadView(APIView):
     parser_classes = (MultiPartParser, FormParser)
     permission_classes = [IsAuthenticated]
@@ -99,71 +147,31 @@ class VideoUploadView(APIView):
         file_obj = request.FILES.get('video')
         folder_id = request.data.get('folder_id', None)
         description = request.data.get('description', '')
-        if not file_obj:
-            return Response({'error': 'No video file provided.'}, status=400)
 
-        content_type = getattr(file_obj, 'content_type', '') or ''
-        if not content_type.startswith('video/'):
-            return Response({'error': 'Only video files are allowed.'}, status=400)
-
-        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
-        if not bucket_name:
-            return Response({'error': 'GCS_BUCKET is not set in your environment/.env'}, status=500)
+        ok, err = validate_upload(
+            file_obj,
+            allowed_mime_types=settings.ALLOWED_VIDEO_MIME_TYPES,
+            max_bytes=settings.MAX_UPLOAD_SIZE,
+            kind='video',
+        )
+        if not ok:
+            return err
+        content_type = (getattr(file_obj, 'content_type', '') or '').lower().split(';')[0].strip()
 
         try:
-            project = getattr(settings, 'GCS_PROJECT', None)
-            storage_client = storage.Client(project=project)
-        except DefaultCredentialsError as e:
-            return Response(
-                {
-                    'error': 'Google Cloud credentials not found for GCS upload.',
-                    'details': str(e),
-                    'hint': 'Local dev: run `gcloud auth application-default login` OR set GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON. Cloud Run: use a service account with Storage permissions (no key file).',
-                },
-                status=500,
+            result = save_media(
+                file_obj,
+                folder='user_videos',
+                user_id=request.user.id,
+                content_type=content_type,
+                request=request,
             )
-        bucket = storage_client.bucket(bucket_name)
+        except UploadFailed as e:
+            return Response({'error': str(e), 'details': e.details}, status=e.status_code)
 
-        ext = os.path.splitext(getattr(file_obj, 'name', '') or '')[1] or '.mp4'
-        safe_name = f"{uuid.uuid4().hex}{ext}"
-        blob_name = f'user_videos/{request.user.id}/{safe_name}'
-        blob = bucket.blob(blob_name)
-
-        # Ensure we are at the beginning of the uploaded stream
-        try:
-            file_obj.seek(0)
-        except Exception:
-            pass
-
-        try:
-            blob.upload_from_file(file_obj, content_type=content_type)
-
-            is_public = False
-            public_warning = None
-            try:
-                blob.make_public()
-                is_public = True
-            except BadRequest as e:
-                # Common case: uniform bucket-level access enabled (ACLs disabled)
-                public_warning = (
-                    'Bucket has uniform bucket-level access enabled, so legacy ACLs are disabled and make_public() cannot be used. '
-                    'If you need a publicly viewable URL, make the bucket public via IAM (allUsers:objectViewer) or switch to signed/proxied URLs.'
-                )
-            except Forbidden:
-                public_warning = (
-                    'Uploaded but could not set public ACL (forbidden). If you need public access, adjust bucket permissions or switch to signed/proxied URLs.'
-                )
-
-            video_url = blob.public_url
-        except Forbidden as e:
-            return Response(
-                {
-                    'error': 'GCS upload forbidden. This is usually bucket IAM permissions or billing is disabled for the bucket project.',
-                    'details': str(e),
-                    'bucket': bucket_name,
-                },
-                status=403,
-            )
+        video_url = result['url']
+        is_public = result['is_public']
+        public_warning = result['warning']
 
         # Handle folder assignment and privacy
         subfolder = None
@@ -220,37 +228,31 @@ class PhotoUploadView(APIView):
         if len(files) > 5:
             return Response({'error': 'You can upload at most 5 images.'}, status=400)
 
-        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
-        if not bucket_name:
-            return Response({'error': 'GCS_BUCKET is not set in your environment/.env'}, status=500)
-
-        try:
-            storage_client = storage.Client()
-        except DefaultCredentialsError as e:
-            return Response({
-                'error': 'Google Cloud credentials not found for GCS upload.',
-                'details': str(e),
-            }, status=500)
-
-        bucket = storage_client.bucket(bucket_name)
+        # Validate every image up-front so a mid-batch failure doesn't leave orphan blobs.
+        for f in files:
+            ok, err = validate_upload(
+                f,
+                allowed_mime_types=settings.ALLOWED_IMAGE_MIME_TYPES,
+                max_bytes=settings.MAX_UPLOAD_SIZE,
+                kind='image',
+            )
+            if not ok:
+                return err
 
         urls = []
-        for idx, f in enumerate(files):
-            content_type = getattr(f, 'content_type', '') or ''
-            if not content_type.startswith('image/'):
-                return Response({'error': 'Only image files are allowed.'}, status=400)
-
-            ext = os.path.splitext(getattr(f, 'name', '') or '')[1] or '.jpg'
-            safe_name = f"{uuid.uuid4().hex}{ext}"
-            blob_name = f'user_photos/{request.user.id}/{safe_name}'
-            blob = bucket.blob(blob_name)
-            try:
-                f.seek(0)
-            except Exception:
-                pass
-            blob.upload_from_file(f, content_type=content_type)
-            # Use public URL for simplicity; may be non-public depending on bucket settings
-            urls.append(blob.public_url)
+        try:
+            for f in files:
+                content_type = (getattr(f, 'content_type', '') or '').lower().split(';')[0].strip()
+                result = save_media(
+                    f,
+                    folder='user_photos',
+                    user_id=request.user.id,
+                    content_type=content_type,
+                    request=request,
+                )
+                urls.append(result['url'])
+        except UploadFailed as e:
+            return Response({'error': str(e), 'details': e.details}, status=e.status_code)
 
         # Handle folder assignment and privacy
         folder = None
@@ -287,71 +289,38 @@ class MessageAttachmentUploadView(APIView):
 
     def post(self, request, *args, **kwargs):
         file_obj = request.FILES.get('file')
-        if not file_obj:
-            return Response({'error': 'No file provided.'}, status=400)
+        allowed = settings.ALLOWED_IMAGE_MIME_TYPES | settings.ALLOWED_VIDEO_MIME_TYPES
+        ok, err = validate_upload(
+            file_obj,
+            allowed_mime_types=allowed,
+            max_bytes=settings.MAX_UPLOAD_SIZE,
+            kind='file',
+        )
+        if not ok:
+            return err
 
-        # Check file size (300MB max)
-        max_size = getattr(settings, 'MAX_MESSAGE_ATTACHMENT_SIZE', 314572800)  # 300MB default
-        if file_obj.size > max_size:
-            max_size_mb = max_size / (1024 * 1024)
-            file_size_mb = file_obj.size / (1024 * 1024)
-            return Response({
-                'error': f'File too large. Maximum size is {max_size_mb:.0f}MB. Your file is {file_size_mb:.1f}MB.'
-            }, status=400)
-
-        content_type = getattr(file_obj, 'content_type', '') or ''
-
-        if content_type.startswith('image/'):
+        content_type = (getattr(file_obj, 'content_type', '') or '').lower().split(';')[0].strip()
+        if content_type in settings.ALLOWED_IMAGE_MIME_TYPES:
             attachment_type = 'photo'
             folder = 'message_photos'
-        elif content_type.startswith('video/'):
+        else:
             attachment_type = 'video'
             folder = 'message_videos'
-        else:
-            return Response({'error': 'Only image and video files are allowed.'}, status=400)
-
-        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
-        if not bucket_name:
-            return Response({'error': 'GCS_BUCKET is not set'}, status=500)
 
         try:
-            project = getattr(settings, 'GCS_PROJECT', None)
-            storage_client = storage.Client(project=project)
-        except DefaultCredentialsError as e:
-            return Response({
-                'error': 'Google Cloud credentials not found.',
-                'details': str(e),
-            }, status=500)
-
-        bucket = storage_client.bucket(bucket_name)
-
-        ext = os.path.splitext(getattr(file_obj, 'name', '') or '')[1] or ('.jpg' if attachment_type == 'photo' else '.mp4')
-        safe_name = f"{uuid.uuid4().hex}{ext}"
-        blob_name = f'{folder}/{request.user.id}/{safe_name}'
-        blob = bucket.blob(blob_name)
-
-        try:
-            file_obj.seek(0)
-        except Exception:
-            pass
-
-        try:
-            blob.upload_from_file(file_obj, content_type=content_type)
-            try:
-                blob.make_public()
-            except (BadRequest, Forbidden):
-                pass  
-
-            attachment_url = blob.public_url
-        except Forbidden as e:
-            return Response({
-                'error': 'GCS upload forbidden.',
-                'details': str(e),
-            }, status=403)
+            result = save_media(
+                file_obj,
+                folder=folder,
+                user_id=request.user.id,
+                content_type=content_type,
+                request=request,
+            )
+        except UploadFailed as e:
+            return Response({'error': str(e), 'details': e.details}, status=e.status_code)
 
         return Response({
             'attachment_type': attachment_type,
-            'attachment_url': attachment_url,
+            'attachment_url': result['url'],
             'message': 'File uploaded successfully'
         }, status=201)
 
@@ -363,44 +332,31 @@ class ProfilePictureUploadView(APIView):
 
     def post(self, request):
         file_obj = request.FILES.get('profile_picture')
-        if not file_obj:
-            return Response({'error': 'No file provided.'}, status=400)
+        # Profile avatars: cap at 10 MB and disallow GIFs (per product decision — avatars are static).
+        avatar_types = settings.ALLOWED_IMAGE_MIME_TYPES - {'image/gif'}
+        ok, err = validate_upload(
+            file_obj,
+            allowed_mime_types=avatar_types,
+            max_bytes=settings.MAX_PROFILE_PICTURE_SIZE,
+            kind='image',
+        )
+        if not ok:
+            return err
 
-        if not getattr(file_obj, 'content_type', '').startswith('image/'):
-            return Response({'error': 'Only image files allowed.'}, status=400)
-
-        if file_obj.size > 10485760:  # 10MB
-            return Response({'error': 'Image must be less than 10MB.'}, status=400)
-
-        bucket_name = getattr(settings, 'GCS_BUCKET', '') or os.environ.get('GCS_BUCKET', '')
-        if not bucket_name:
-            return Response({'error': 'GCS_BUCKET not configured'}, status=500)
-
+        content_type = (getattr(file_obj, 'content_type', '') or '').lower().split(';')[0].strip()
         try:
-            storage_client = storage.Client(project=getattr(settings, 'GCS_PROJECT', None))
-        except DefaultCredentialsError as e:
-            return Response({'error': 'GCS credentials not found', 'details': str(e)}, status=500)
+            result = save_media(
+                file_obj,
+                folder='profile_pictures',
+                user_id=request.user.id,
+                content_type=content_type,
+                request=request,
+            )
+        except UploadFailed as e:
+            return Response({'error': str(e), 'details': e.details}, status=e.status_code)
 
-        ext = os.path.splitext(getattr(file_obj, 'name', ''))[1] or '.jpg'
-        blob_name = f'profile_pictures/{request.user.id}/{uuid.uuid4().hex}{ext}'
-        blob = storage_client.bucket(bucket_name).blob(blob_name)
-
-        try:
-            file_obj.seek(0)
-        except:
-            pass
-
-        try:
-            blob.upload_from_file(file_obj, content_type=file_obj.content_type)
-            try:
-                blob.make_public()
-            except:
-                pass
-            request.user.profile_picture = blob.public_url
-            request.user.save(update_fields=['profile_picture'])
-        except Forbidden as e:
-            return Response({'error': 'GCS upload forbidden', 'details': str(e)}, status=403)
-
+        request.user.profile_picture = result['url']
+        request.user.save(update_fields=['profile_picture'])
         return Response({'profile_picture': request.user.profile_picture}, status=200)
 
 
@@ -550,8 +506,15 @@ def video_stream_view(request, video_id):
 
     video_url = getattr(video, 'video_url', '') or ''
     parsed = urlparse(video_url)
-    # Expected: https://storage.googleapis.com/<bucket>/<object>
-    # Path: /<bucket>/<object>
+
+    # Local-storage videos live under MEDIA_URL. Redirect the client to Django's
+    # media handler instead of trying to stream through GCS.
+    from django.http import HttpResponseRedirect
+    media_prefix = settings.MEDIA_URL.rstrip('/')
+    if parsed.path.startswith(media_prefix + '/'):
+        return HttpResponseRedirect(video_url)
+
+    # Expected GCS shape: https://storage.googleapis.com/<bucket>/<object>
     path = unquote(parsed.path or '')
     path = path.lstrip('/')
     parts = path.split('/', 1)
@@ -1412,23 +1375,15 @@ def check_private_folder_access_view(request, username):
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_talent_view(request):
-    """Register a new talent account"""
-    serializer = TalentRegisterSerializer(data=request.data)
-    if serializer.is_valid():
-        user = serializer.save()
-        # Notify admins of new talent signup
-        Notification.notify_admins(
-            notification_type='admin_new_talent',
-            message=f'New talent signed up: @{user.username}',
-            actor=user,
-            related_object_type='user',
-            related_object_id=user.id
-        )
-        return Response({
-            'user': UserSerializer(user).data,
-            'message': 'Registration successful'
-        }, status=status.HTTP_201_CREATED)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    """DISABLED: public talent signup is no longer allowed.
+
+    Public sign-up is restricted to `user` accounts. Talent accounts are created
+    by upgrading from an existing user account (see /api/auth/account/upgrade/).
+    """
+    return Response(
+        {'error': 'Public signup is restricted to user accounts. Upgrade an existing user account to become a talent.'},
+        status=status.HTTP_403_FORBIDDEN,
+    )
 
 
 # Group Messaging Views
@@ -2068,42 +2023,324 @@ def check_talent_favorite_view(request, talent_id):
     }, status=status.HTTP_200_OK)
 
 
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def _debug_pending_otp_view(request, email):
+    """DEV-ONLY: return the current pending OTP for an email so e2e tests can read it.
+
+    Refuses to run unless settings.DEBUG is True — safe to leave in the tree.
+    """
+    if not settings.DEBUG:
+        return Response({'error': 'Not available.'}, status=status.HTTP_404_NOT_FOUND)
+    user = User.objects.filter(email__iexact=email, account_type='user').first()
+    if not user:
+        return Response({'error': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    return Response({
+        'email': user.email,
+        'is_email_verified': user.is_email_verified,
+        'email_verification_code': user.email_verification_code,
+        'password_reset_code': user.password_reset_code,
+    })
+
+
+def _send_verification_email(user, code):
+    """Send OTP verification email. Console backend prints to server log in dev."""
+    subject = 'Your verification code'
+    body = (
+        f"Hi {user.username},\n\n"
+        f"Your verification code is: {code}\n\n"
+        f"This code expires in 10 minutes.\n\n"
+        f"If you did not sign up, you can ignore this email."
+    )
+    send_mail(
+        subject=subject,
+        message=body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[user.email],
+        fail_silently=False,
+    )
+
+
 @csrf_exempt
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_user_view(request):
-    """Register a new regular user account"""
+    """Register a new regular user account and send an email verification OTP.
+
+    The user is NOT logged in on signup; they must verify their email first.
+    """
     serializer = UserRegisterSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.save()
+        code = user.generate_email_verification_code()
+        try:
+            _send_verification_email(user, code)
+        except Exception as e:
+            # If email dispatch fails, still return success so the user can request a resend.
+            # Log the error so it's visible in the server console.
+            print(f"[register_user_view] email send failed for {user.email}: {e}")
         return Response({
             'user': UserSerializer(user).data,
-            'message': 'Registration successful'
+            'message': 'Registration successful. Please check your email for a verification code.',
+            'verification_required': True,
         }, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def verify_email_view(request):
+    """Verify an account by submitting the 6-digit OTP.
+
+    POST body: { "email": "...", "code": "123456" }
+    """
+    email = (request.data.get('email') or '').strip()
+    code = (request.data.get('code') or '').strip()
+    if not email or not code:
+        return Response({'error': 'email and code are required.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        user = User.objects.get(email__iexact=email, account_type='user')
+    except User.DoesNotExist:
+        return Response({'error': 'No pending verification for that email.'}, status=status.HTTP_404_NOT_FOUND)
+    except User.MultipleObjectsReturned:
+        return Response({'error': 'Ambiguous account. Contact support.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    ok, reason = user.verify_email_code(code)
+    if ok:
+        # Log the user in on successful verification for a smoother UX.
+        login(request, user)
+        return Response({
+            'message': 'Email verified successfully.',
+            'user': UserSerializer(user).data,
+        }, status=status.HTTP_200_OK)
+
+    error_messages = {
+        'no_code_pending': 'No verification code is pending. Request a new one.',
+        'expired': 'This code has expired. Request a new one.',
+        'too_many_attempts': 'Too many failed attempts. Request a new code.',
+        'invalid_code': 'The code is incorrect.',
+    }
+    return Response(
+        {'error': error_messages.get(reason, 'Verification failed.'), 'reason': reason},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
+# Bio rich-text: only Bold/Italic/Underline plus <br> for line breaks are allowed.
+# Bleach is applied on save so what's stored is already safe; DOMPurify is a
+# second belt on the client, not a substitute.
+BIO_ALLOWED_TAGS = ['b', 'strong', 'i', 'em', 'u', 'br']
+BIO_MAX_LENGTH = 2000  # counted on the raw HTML string, before rendering.
+
+
+def _sanitize_bio_html(raw: str) -> str:
+    import bleach
+    return bleach.clean(raw or '', tags=BIO_ALLOWED_TAGS, attributes={}, strip=True, strip_comments=True)
+
+
+@csrf_exempt
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_bio_view(request):
+    """Update the caller's bio. Accepts a small subset of HTML (b/i/u/br)."""
+    raw = request.data.get('bio', '')
+    if not isinstance(raw, str):
+        return Response({'error': 'bio must be a string.'}, status=status.HTTP_400_BAD_REQUEST)
+    if len(raw) > BIO_MAX_LENGTH:
+        return Response(
+            {'error': f'Bio too long (max {BIO_MAX_LENGTH} characters).', 'max_length': BIO_MAX_LENGTH, 'length': len(raw)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    sanitized = _sanitize_bio_html(raw)
+    request.user.bio = sanitized
+    request.user.save(update_fields=['bio'])
+    return Response({'bio': sanitized, 'user': UserSerializer(request.user).data}, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def change_password_view(request):
+    """Change password for the currently logged-in user.
+
+    POST body: { "current_password": "...", "new_password": "...", "new_password_confirm": "..." }
+    """
+    current_password = request.data.get('current_password') or ''
+    new_password = request.data.get('new_password') or ''
+    new_password_confirm = request.data.get('new_password_confirm') or ''
+
+    if not current_password or not new_password or not new_password_confirm:
+        return Response({'error': 'All fields are required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if new_password != new_password_confirm:
+        return Response({'error': 'New passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
+    if len(new_password) < 8:
+        return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
+    if not request.user.check_password(current_password):
+        return Response({'error': 'Current password is incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
+    if current_password == new_password:
+        return Response({'error': 'New password must differ from current password.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    request.user.set_password(new_password)
+    request.user.save(update_fields=['password'])
+    # Re-log the user in so the session hash update doesn't invalidate the cookie.
+    from django.contrib.auth import update_session_auth_hash
+    update_session_auth_hash(request, request.user)
+    return Response({'message': 'Password changed successfully.'}, status=status.HTTP_200_OK)
+
+
+def _send_password_reset_email(user, code):
+    subject = 'Your password reset code'
+    body = (
+        f"Hi {user.username},\n\n"
+        f"Your password reset code is: {code}\n\n"
+        f"This code expires in 10 minutes.\n\n"
+        f"If you did not request a password reset, you can ignore this email."
+    )
+    send_mail(
+        subject=subject,
+        message=body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[user.email],
+        fail_silently=False,
+    )
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def password_reset_request_view(request):
+    """Send a password-reset OTP to the account with the given email.
+
+    Always returns 200 with a generic message so account existence is not leaked.
+    POST body: { "email": "..." }
+    """
+    email = (request.data.get('email') or '').strip()
+    if not email:
+        return Response({'error': 'email is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    generic = {'message': 'If an account exists for that email, a reset code has been sent.'}
+    user = User.objects.filter(email__iexact=email, account_type='user').first()
+    if not user:
+        return Response(generic, status=status.HTTP_200_OK)
+
+    can_resend, seconds_left = user.can_resend_password_reset()
+    if not can_resend:
+        return Response(
+            {'error': f'Please wait {seconds_left} seconds before requesting another code.', 'retry_after': seconds_left},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    code = user.generate_password_reset_code()
+    try:
+        _send_password_reset_email(user, code)
+    except Exception as e:
+        print(f"[password_reset_request_view] email send failed for {user.email}: {e}")
+        return Response({'error': 'Failed to send email. Try again shortly.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response(generic, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def password_reset_confirm_view(request):
+    """Verify OTP and set a new password.
+
+    POST body: { "email": "...", "code": "123456", "new_password": "...", "new_password_confirm": "..." }
+    """
+    email = (request.data.get('email') or '').strip()
+    code = (request.data.get('code') or '').strip()
+    new_password = request.data.get('new_password') or ''
+    new_password_confirm = request.data.get('new_password_confirm') or ''
+
+    if not email or not code or not new_password or not new_password_confirm:
+        return Response(
+            {'error': 'email, code, new_password and new_password_confirm are required.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if new_password != new_password_confirm:
+        return Response({'error': 'Passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
+    if len(new_password) < 8:
+        return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        user = User.objects.get(email__iexact=email, account_type='user')
+    except User.DoesNotExist:
+        return Response({'error': 'Invalid code.'}, status=status.HTTP_400_BAD_REQUEST)
+    except User.MultipleObjectsReturned:
+        return Response({'error': 'Ambiguous account. Contact support.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    ok, reason = user.verify_password_reset_code(code)
+    if not ok:
+        error_messages = {
+            'no_code_pending': 'No reset code is pending. Request a new one.',
+            'expired': 'This code has expired. Request a new one.',
+            'too_many_attempts': 'Too many failed attempts. Request a new code.',
+            'invalid_code': 'The code is incorrect.',
+        }
+        return Response(
+            {'error': error_messages.get(reason, 'Reset failed.'), 'reason': reason},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.set_password(new_password)
+    user.save(update_fields=['password'])
+    user.consume_password_reset()
+    return Response({'message': 'Password has been reset. You can now log in.'}, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def resend_verification_code_view(request):
+    """Send a fresh verification OTP to an unverified account.
+
+    POST body: { "email": "..." }
+    Rate-limited to one send per 60 seconds per user.
+    """
+    email = (request.data.get('email') or '').strip()
+    if not email:
+        return Response({'error': 'email is required.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        user = User.objects.get(email__iexact=email, account_type='user')
+    except User.DoesNotExist:
+        # Do not leak account existence.
+        return Response({'message': 'If an unverified account exists, a code has been sent.'}, status=status.HTTP_200_OK)
+    except User.MultipleObjectsReturned:
+        return Response({'error': 'Ambiguous account. Contact support.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if user.is_email_verified:
+        return Response({'message': 'Account is already verified. Please log in.'}, status=status.HTTP_200_OK)
+
+    can_resend, seconds_left = user.can_resend_verification()
+    if not can_resend:
+        return Response(
+            {'error': f'Please wait {seconds_left} seconds before requesting another code.', 'retry_after': seconds_left},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    code = user.generate_email_verification_code()
+    try:
+        _send_verification_email(user, code)
+    except Exception as e:
+        print(f"[resend_verification_code_view] email send failed for {user.email}: {e}")
+        return Response({'error': 'Failed to send email. Try again shortly.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response({'message': 'Verification code sent.'}, status=status.HTTP_200_OK)
 
 
 @csrf_exempt
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_agency_view(request):
-    """Register a new agency account"""
-    serializer = AgencyRegisterSerializer(data=request.data)
-    if serializer.is_valid():
-        user = serializer.save()
-        # Notify admins of new agency signup
-        Notification.notify_admins(
-            notification_type='admin_new_agency',
-            message=f'New agency signed up: @{user.username}',
-            actor=user,
-            related_object_type='user',
-            related_object_id=user.id
-        )
-        return Response({
-            'user': UserSerializer(user).data,
-            'message': 'Registration successful'
-        }, status=status.HTTP_201_CREATED)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    """DISABLED: public agency signup is no longer allowed.
+
+    Public sign-up is restricted to `user` accounts. Agency accounts are created
+    by upgrading from an existing user account (see /api/auth/account/upgrade/).
+    """
+    return Response(
+        {'error': 'Public signup is restricted to user accounts. Upgrade an existing user account to become an agency.'},
+        status=status.HTTP_403_FORBIDDEN,
+    )
 
 
 @csrf_exempt

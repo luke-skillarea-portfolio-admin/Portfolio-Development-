@@ -348,12 +348,23 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"password": "Password fields didn't match."})
         return attrs
 
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value, account_type='user').exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("This username is already taken.")
+        return value
+
     def create(self, validated_data):
         validated_data.pop('password_confirm')
         password = validated_data.pop('password')
         validated_data['account_type'] = 'user'
         user = User.objects.create_user(**validated_data)
         user.set_password(password)
+        user.is_email_verified = False
         user.save()
         return user
 
@@ -577,6 +588,12 @@ class LoginSerializer(serializers.Serializer):
                 raise serializers.ValidationError('Invalid credentials.')
             if not user.is_active:
                 raise serializers.ValidationError('User account is disabled.')
+            if user.account_type == 'user' and not user.is_email_verified:
+                raise serializers.ValidationError({
+                    'email_not_verified': True,
+                    'email': user.email,
+                    'detail': 'Please verify your email before logging in.',
+                })
             attrs['user'] = user
         else:
             raise serializers.ValidationError('Must include "username_or_email" and "password".')

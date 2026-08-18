@@ -1,162 +1,421 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { videosAPI, contentAPI } from '../../services/api';
-import { photosAPI } from '../../services/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  contentAPI,
+  photosAPI,
+  videosAPI,
+  ACCEPT_ATTR,
+  ACCEPTED_IMAGE_TYPES,
+  ACCEPTED_VIDEO_TYPES,
+  MAX_PHOTOS_PER_POST,
+  MAX_UPLOAD_BYTES,
+} from '../../services/api';
+import '../../styles/Upload.css';
 
-const VideoUpload = ({ onUpload }) => {
-  const [video, setVideo] = useState(null);
-  const [images, setImages] = useState([]);
-  const [selectedFolderId, setSelectedFolderId] = useState('');
-  const [folders, setFolders] = useState([]);
+const humanSize = (bytes) => {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+};
+
+const kindOf = (file) => {
+  const t = (file?.type || '').toLowerCase();
+  if (ACCEPTED_IMAGE_TYPES.includes(t)) return 'image';
+  if (ACCEPTED_VIDEO_TYPES.includes(t)) return 'video';
+  return null;
+};
+
+/** Pre-validate a picked file. Returns null when OK, else an error string. */
+function validate(file) {
+  const kind = kindOf(file);
+  if (!kind) {
+    return `"${file.name}" is not a supported format. Allowed: JPG, PNG, WebP, GIF, HEIC, MP4, MOV, WebM.`;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return `"${file.name}" is ${humanSize(file.size)}. Max upload size is ${humanSize(MAX_UPLOAD_BYTES)}.`;
+  }
+  if (file.size === 0) return `"${file.name}" is empty.`;
+  return null;
+}
+
+export default function VideoUpload({ onUpload }) {
+  // items: [{ id, file, kind: 'image'|'video', previewUrl }]
+  const [items, setItems] = useState([]);
   const [description, setDescription] = useState('');
+  const [selectedFolderId, setSelectedFolderId] = useState('default');
+  const [folders, setFolders] = useState([]);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const fileInputRef = useRef(null);
+  const [warning, setWarning] = useState('');
+  const [uploadState, setUploadState] = useState('idle'); // 'idle' | 'uploading' | 'success'
+  const [progress, setProgress] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
 
-  // Load user's folders on component mount
+  const fileInputRef = useRef(null);
+  const abortRef = useRef(null);
+  const dragCounter = useRef(0);
+
+  // Load folders once.
   useEffect(() => {
-    const loadFolders = async () => {
+    (async () => {
       try {
         const data = await contentAPI.getMyContent();
-        // Extract all subfolders from public and private sections
-        const allSubfolders = [
+        setFolders([
           ...(data.public?.subfolders || []),
-          ...(data.private?.subfolders || [])
-        ];
-        setFolders(allSubfolders);
+          ...(data.private?.subfolders || []),
+        ]);
       } catch (e) {
-        console.error('Failed to load folders:', e);
-        setError('Failed to load folders');
+        // Non-fatal: user can still post to Default.
+        console.warn('Could not load folders:', e);
       }
-    };
-    loadFolders();
+    })();
   }, []);
 
-  // Auto-select Default folder by default
+  // Revoke preview URLs on unmount / when items change out.
   useEffect(() => {
-    if (folders.length === 0) return;
-    
-    // Set Default folder as default selection if no folder is selected
-    if (!selectedFolderId) {
-      setSelectedFolderId('default');
-    }
-  }, [folders, selectedFolderId]);
+    return () => {
+      items.forEach((it) => URL.revokeObjectURL(it.previewUrl));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const handleFileChange = (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    const first = files[0];
-    if (first.type.startsWith('video/')) {
-      // Treat as video upload (only first file)
-      setVideo(first);
-      setImages([]);
-      setError('');
+  const mode = items[0]?.kind || null; // 'image' | 'video' | null
+
+  const clearFiles = useCallback(() => {
+    items.forEach((it) => URL.revokeObjectURL(it.previewUrl));
+    setItems([]);
+    setError('');
+    setWarning('');
+  }, [items]);
+
+  const addFiles = useCallback((fileList) => {
+    setError('');
+    setWarning('');
+    const incoming = Array.from(fileList || []).filter(Boolean);
+    if (!incoming.length) return;
+
+    // Validate each file up front.
+    const errors = [];
+    const valid = [];
+    for (const f of incoming) {
+      const msg = validate(f);
+      if (msg) errors.push(msg);
+      else valid.push(f);
+    }
+    if (!valid.length) {
+      setError(errors[0]);
       return;
     }
-    // Treat as images upload: filter to image/* and cap to 5
-    const imgs = files.filter((f) => f.type.startsWith('image/')).slice(0, 5);
-    if (!imgs.length) {
-      setError('Please select image files or a single video file.');
-      return;
+    if (errors.length) setWarning(errors.join(' '));
+
+    setItems((prev) => {
+      const firstNewKind = kindOf(valid[0]);
+      const currentMode = prev[0]?.kind || firstNewKind;
+
+      // Mixed selection isn't allowed — a post is either 1 video or up to 5 images/GIFs.
+      const filteredValid = valid.filter((f) => kindOf(f) === currentMode);
+      if (filteredValid.length !== valid.length) {
+        setWarning(
+          currentMode === 'video'
+            ? 'A post can be a single video OR up to 5 images/GIFs — extra files were ignored.'
+            : 'A post can be a single video OR up to 5 images/GIFs — extra files were ignored.'
+        );
+      }
+
+      let next;
+      if (currentMode === 'video') {
+        // Only the newest video is kept.
+        prev.forEach((it) => URL.revokeObjectURL(it.previewUrl));
+        const chosen = filteredValid[0];
+        next = [{
+          id: `${chosen.name}-${chosen.size}-${chosen.lastModified}`,
+          file: chosen,
+          kind: 'video',
+          previewUrl: URL.createObjectURL(chosen),
+        }];
+      } else {
+        // Image mode — merge existing + new, dedupe by id, cap at 5.
+        const merged = [...prev];
+        for (const f of filteredValid) {
+          const id = `${f.name}-${f.size}-${f.lastModified}`;
+          if (merged.some((it) => it.id === id)) continue;
+          if (merged.length >= MAX_PHOTOS_PER_POST) {
+            setWarning(`Max ${MAX_PHOTOS_PER_POST} images per post — extra files ignored.`);
+            break;
+          }
+          merged.push({ id, file: f, kind: 'image', previewUrl: URL.createObjectURL(f) });
+        }
+        next = merged;
+      }
+      return next;
+    });
+  }, []);
+
+  const removeItem = (id) => {
+    setItems((prev) => {
+      const target = prev.find((it) => it.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((it) => it.id !== id);
+    });
+    setError('');
+  };
+
+  // --- Drag & drop wiring ------------------------------------------------
+  const onDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current += 1;
+    if (e.dataTransfer?.items?.length) setIsDragging(true);
+  };
+  const onDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  };
+  const onDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current -= 1;
+    if (dragCounter.current <= 0) {
+      dragCounter.current = 0;
+      setIsDragging(false);
     }
-    if (files.length > 5) {
-      setError('You can select up to 5 images.');
-    } else {
-      setError('');
-    }
-    setImages(imgs);
-    setVideo(null);
+  };
+  const onDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current = 0;
+    setIsDragging(false);
+    if (uploadState === 'uploading') return;
+    if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+  };
+
+  // --- Submit / cancel ----------------------------------------------------
+  const canSubmit = items.length > 0 && uploadState !== 'uploading';
+
+  const handleCancel = () => {
+    if (abortRef.current) abortRef.current.abort();
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-        if (!video && images.length === 0) {
-          setError('Please select a video or up to 5 images.');
-          return;
-        }
-    setLoading(true);
+    if (!canSubmit) return;
     setError('');
+    setWarning('');
+    setProgress(0);
+    setUploadState('uploading');
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const folderId = selectedFolderId === 'default' ? null : selectedFolderId;
     try {
-          let data;
-          const folderId = selectedFolderId === 'default' ? null : selectedFolderId;
-          if (video) {
-            data = await videosAPI.uploadVideo(video, folderId, description);
-          } else {
-            data = await photosAPI.uploadPhotos(images, folderId, description);
-          }
-      setVideo(null);
-          setImages([]);
-      setSelectedFolderId('default');
-      setDescription('');
-      if (onUpload) onUpload(data);
-    } catch (e) {
-      setError(e?.message || 'Upload failed');
+      let data;
+      if (mode === 'video') {
+        data = await videosAPI.uploadVideoWithProgress(items[0].file, folderId, description, {
+          onProgress: setProgress,
+          signal: controller.signal,
+        });
+      } else {
+        data = await photosAPI.uploadPhotosWithProgress(
+          items.map((it) => it.file),
+          folderId,
+          description,
+          { onProgress: setProgress, signal: controller.signal }
+        );
+      }
+      setUploadState('success');
+      setProgress(1);
+      // Give the success frame a beat then reset + notify parent.
+      setTimeout(() => {
+        clearFiles();
+        setDescription('');
+        setSelectedFolderId('default');
+        setUploadState('idle');
+        setProgress(0);
+        if (onUpload) onUpload(data);
+      }, 700);
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        setWarning('Upload cancelled.');
+      } else {
+        setError(err?.message || 'Upload failed. Please try again.');
+      }
+      setUploadState('idle');
+      setProgress(0);
+    } finally {
+      abortRef.current = null;
     }
-    setLoading(false);
   };
 
-  // Show all folders (they're all subfolders from the contentAPI)
-  const availableFolders = folders;
+  const progressPct = Math.round(progress * 100);
+  const totalBytes = useMemo(() => items.reduce((n, it) => n + it.file.size, 0), [items]);
 
+  // --- Render -------------------------------------------------------------
   return (
-    <form onSubmit={handleSubmit} className="uploadCard">
-      <div className="uploadHeader">
-        <div className="uploadTitle">Create a post</div>
-        <div className="uploadSubtitle">Upload a short video or up to 5 photos</div>
-      </div>
+    <form onSubmit={handleSubmit} className="upl">
+      <header className="upl__header">
+        <h2 className="upl__title">Create a post</h2>
+        <p className="upl__subtitle">
+          Video (single) or up to {MAX_PHOTOS_PER_POST} photos/GIFs · max {Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB each
+        </p>
+      </header>
+
+      {items.length === 0 ? (
+        <button
+          type="button"
+          className={`upl__dropzone ${isDragging ? 'is-dragging' : ''}`}
+          onClick={() => fileInputRef.current?.click()}
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+          aria-label="Choose files or drop them here"
+        >
+          <div className="upl__dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path d="M12 3v12" />
+              <path d="M7 8l5-5 5 5" />
+              <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+          </div>
+          <div className="upl__dropzone-primary">Drop files here or <span className="upl__link">browse</span></div>
+          <div className="upl__dropzone-hint">JPG · PNG · WebP · GIF · HEIC · MP4 · MOV · WebM</div>
+        </button>
+      ) : (
+        <div
+          className={`upl__gallery ${isDragging ? 'is-dragging' : ''}`}
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
+          <div className={`upl__grid upl__grid--${mode}`}>
+            {items.map((it) => (
+              <div key={it.id} className="upl__thumb" data-kind={it.kind}>
+                {it.kind === 'image' ? (
+                  <img src={it.previewUrl} alt={it.file.name} loading="lazy" />
+                ) : (
+                  <video src={it.previewUrl} muted playsInline preload="metadata" />
+                )}
+                <button
+                  type="button"
+                  className="upl__thumb-remove"
+                  onClick={() => removeItem(it.id)}
+                  disabled={uploadState === 'uploading'}
+                  aria-label={`Remove ${it.file.name}`}
+                  title="Remove"
+                >
+                  ×
+                </button>
+                <div className="upl__thumb-meta">
+                  <span className="upl__thumb-name" title={it.file.name}>{it.file.name}</span>
+                  <span className="upl__thumb-size">{humanSize(it.file.size)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="upl__gallery-actions">
+            {mode === 'image' && items.length < MAX_PHOTOS_PER_POST && (
+              <button
+                type="button"
+                className="upl__btn upl__btn--ghost"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadState === 'uploading'}
+              >
+                + Add more
+              </button>
+            )}
+            {mode === 'video' && (
+              <button
+                type="button"
+                className="upl__btn upl__btn--ghost"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadState === 'uploading'}
+              >
+                Replace video
+              </button>
+            )}
+            <button
+              type="button"
+              className="upl__btn upl__btn--ghost upl__btn--danger"
+              onClick={clearFiles}
+              disabled={uploadState === 'uploading'}
+            >
+              Remove all
+            </button>
+            <div className="upl__gallery-total">{humanSize(totalBytes)} total</div>
+          </div>
+        </div>
+      )}
 
       <input
         ref={fileInputRef}
         type="file"
-        accept="video/*,image/*"
-        multiple
-        onChange={handleFileChange}
-        style={{ display: 'none' }}
+        accept={ACCEPT_ATTR}
+        multiple={mode !== 'video'}
+        className="upl__file-input"
+        onChange={(e) => {
+          addFiles(e.target.files);
+          // Reset so the same file can be re-selected after removal.
+          e.target.value = '';
+        }}
       />
 
-      <div className="uploadRow">
-        <button
-          type="button"
-          className="uploadButtonSecondary"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={loading}
-        >
-              {video || images.length ? 'Change media' : 'Choose media'}
-        </button>
-            <div className="uploadFileName" title={video ? video.name : images.map(i => i.name).join(', ')}>
-              {video ? video.name : images.length ? `${images.length} image(s) selected` : 'No file selected'}
-        </div>
+      <div className="upl__row">
+        <label className="upl__field">
+          <span className="upl__label">Folder</span>
+          <select
+            className="upl__input"
+            value={selectedFolderId}
+            onChange={(e) => setSelectedFolderId(e.target.value)}
+            disabled={uploadState === 'uploading'}
+          >
+            <option value="default">Default</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
-      <select
-        className="uploadInput"
-        value={selectedFolderId}
-        onChange={(e) => setSelectedFolderId(e.target.value)}
-        disabled={loading}
-      >
-        <option value="default">Default</option>
-        {availableFolders.map(folder => (
-          <option key={folder.id} value={folder.id}>
-            {folder.name}
-          </option>
-        ))}
-      </select>
+      <label className="upl__field">
+        <span className="upl__label">Description <span className="upl__label-hint">(optional)</span></span>
+        <textarea
+          className="upl__input upl__textarea"
+          placeholder="Say something about this post…"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          disabled={uploadState === 'uploading'}
+          rows={3}
+          maxLength={2000}
+        />
+      </label>
 
-      <textarea
-        className="uploadTextarea"
-        placeholder="Description (optional)"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        disabled={loading}
-        rows={4}
-      />
+      {error && <div className="upl__msg upl__msg--error" role="alert">{error}</div>}
+      {warning && !error && <div className="upl__msg upl__msg--warn" role="status">{warning}</div>}
 
-      <button type="submit" className="uploadButtonPrimary" disabled={loading || (!video && images.length === 0)}>
-        {loading ? 'Uploading…' : 'Post'}
-      </button>
+      {uploadState === 'uploading' && (
+        <div className="upl__progress" aria-live="polite">
+          <div className="upl__progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct}>
+            <div className="upl__progress-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+          <div className="upl__progress-meta">
+            <span>Uploading… {progressPct}%</span>
+            <button type="button" className="upl__btn upl__btn--ghost upl__btn--sm" onClick={handleCancel}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
-      {error ? <div className="uploadError">{error}</div> : null}
+      <div className="upl__submit-row">
+        <button
+          type="submit"
+          className="upl__btn upl__btn--primary"
+          disabled={!canSubmit}
+        >
+          {uploadState === 'uploading' ? 'Uploading…' : uploadState === 'success' ? 'Posted!' : 'Post'}
+        </button>
+      </div>
     </form>
   );
-};
-
-export default VideoUpload;
+}
