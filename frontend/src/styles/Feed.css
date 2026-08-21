@@ -224,48 +224,42 @@
     margin-bottom: 4px;
 }
 
+/* Collapsed: clamp to ~3 lines with an ellipsis. Expanded (readMore): show
+   the full text with a scroll fallback if the caption is extremely long. */
 .feedDesc {
     position: relative;
-    max-height: 100px;
     z-index: 10;
     font-size: 14px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overflow-wrap: break-word;
+    line-height: 1.4;
+    color: #fff;
+    overflow: hidden;
+    overflow-wrap: anywhere;         /* wrap long URLs / handles instead of clipping */
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
     pointer-events: auto;
-    transition: max-height 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
-    background-color: rgba(255, 255, 255, 0);
-    box-shadow: 0 0 0 12px rgba(255, 255, 255, 0), 0 0 0 14px rgba(0, 217, 255, 0);
     white-space: pre-wrap;
+    transition: max-height 0.25s ease, background-color 0.25s ease;
+    background-color: transparent;
+    padding: 4px 0;
 }
 
 .feedDesc.expanded {
-    max-height: 200px;
-    background-color: black;
-    box-shadow: 0 -8px 0 24px black;
-}
-
-.feedDesc::-webkit-scrollbar {
-    width: 3px;
-}
-
-.feedDesc::-webkit-scrollbar-track {
-    background: transparent; 
-}
-
-.feedDesc::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.3); /* Subtle white scrollbar */
-    border-radius: 10px;
-}
-
-.feedDesc.expanded {
-    max-height: 400;
+    display: block;
+    -webkit-line-clamp: unset;
+    max-height: 45vh;                /* prevents a novel from covering the whole video */
     overflow-y: auto;
+    background-color: rgba(0, 0, 0, 0.55);
+    border-radius: 8px;
+    padding: 8px 10px;
 }
 
-.feedDesc.expanded::before {
-    z-index: -1000;
-    opacity: 1;
+.feedDesc::-webkit-scrollbar { width: 3px; }
+.feedDesc::-webkit-scrollbar-track { background: transparent; }
+.feedDesc::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.3);
+    border-radius: 10px;
 }
 
 .readMoreBtn {
@@ -299,6 +293,9 @@
     z-index: 1000;
     font-size: 12px;
     opacity: 0.85;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .feedSubClickable {
@@ -306,7 +303,8 @@
     pointer-events: auto;
 }
 
-.feedSubClickable:hover {
+/* Underline the handle on hover but NOT the account-type pill next to it. */
+.feedSubClickable:hover .feedSub__handle {
     text-decoration: underline;
 }
 

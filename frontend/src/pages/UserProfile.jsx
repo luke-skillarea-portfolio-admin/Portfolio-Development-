@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle, FiGlobe, FiAlertOctagon, FiUserX } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle, FiGlobe, FiAlertOctagon, FiUserX, FiUsers } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
 import { usersAPI, talentFavoritesAPI, profileAccessAPI, adminPostsAPI } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
@@ -14,7 +14,7 @@ const SUSPEND_ACCOUNT_REASON_OPTIONS = [
     { value: 'harassment', label: 'Harassment or Bullying' },
 ];
 
-export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser, initialSubfolder }) {
+export default function UserProfile({ username, onBack, onNavigate, onMessage, currentUser, initialSubfolder, onProfileClick }) {
     const { user } = useAuth();
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -434,6 +434,19 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                         </div>
                         <h1 className="profile-display-name">{profile.username}</h1>
                         {profile.genre && <span className="profile-genre">{profile.genre}</span>}
+                        {/* Agency backlink for agency_talent profiles. */}
+                        {profile.account_type === 'agency_talent' && profile.agency && (
+                            <button
+                                type="button"
+                                className="profile-agency-link"
+                                onClick={() => onProfileClick && onProfileClick(profile.agency.username)}
+                                aria-label={`Managed by @${profile.agency.username}`}
+                                title={`Managed by @${profile.agency.username}`}
+                            >
+                                <MdHandshake size={14} />
+                                <span>Managed by @{profile.agency.username}</span>
+                            </button>
+                        )}
                         {profile.bio && (
                           <p
                             className="profile-bio"
@@ -486,6 +499,44 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             </button>
                         )}
                     </div>
+
+                    {/* Agency roster — "Profile of Profiles". Shown between the header
+                        and the posts grid when this profile belongs to an agency. */}
+                    {profile.account_type === 'agency' && Array.isArray(profile.agency_talents) && (
+                        <div className="agency-roster">
+                            <div className="agency-roster__header">
+                                <FiUsers size={16} />
+                                <h2 className="agency-roster__title">Talents</h2>
+                                <span className="agency-roster__count">{profile.agency_talents.length}</span>
+                            </div>
+                            {profile.agency_talents.length === 0 ? (
+                                <p className="agency-roster__empty">This agency hasn't added any public talents yet.</p>
+                            ) : (
+                                <div className="agency-roster__grid">
+                                    {profile.agency_talents.map((t) => (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            className="agency-roster__card"
+                                            onClick={() => onProfileClick && onProfileClick(t.username)}
+                                            aria-label={`Open ${t.username}'s profile`}
+                                        >
+                                            <div className="agency-roster__avatar">
+                                                {t.profile_picture ? (
+                                                    <img src={t.profile_picture} alt={t.username} />
+                                                ) : (
+                                                    <span>{t.username?.charAt(0).toUpperCase()}</span>
+                                                )}
+                                            </div>
+                                            <div className="agency-roster__name">@{t.username}</div>
+                                            {t.genre && <div className="agency-roster__genre">{t.genre}</div>}
+                                            <div className="agency-roster__meta">{t.post_count} post{t.post_count === 1 ? '' : 's'}</div>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Content Grid */}
                     <div className="content-section">
@@ -542,10 +593,12 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                                         src={post.stream_url || post.video_url}
                                                         muted
                                                         loop
+                                                        playsInline
+                                                        preload="metadata"
                                                         className="content-thumbnail"
                                                     />
-                                                    <div className="content-overlay">
-                                                        <FiPlay size={24} />
+                                                    <div className="content-overlay" aria-label="Video">
+                                                        <FiPlay size={14} />
                                                     </div>
                                                 </>
                                             ) : (
@@ -554,10 +607,17 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                                         src={post.images?.[0]?.image_url}
                                                         alt={post.title || 'Photo post'}
                                                         className="content-thumbnail"
+                                                        loading="lazy"
                                                     />
-                                                    <div className="content-overlay">
-                                                        <FiImage size={24} />
-                                                    </div>
+                                                    {(post.images?.length || 0) > 1 ? (
+                                                        <div className="content-overlay" aria-label={`${post.images.length} photos`}>
+                                                            {post.images.length}
+                                                        </div>
+                                                    ) : (
+                                                        <div className="content-overlay" aria-label="Photo">
+                                                            <FiImage size={14} />
+                                                        </div>
+                                                    )}
                                                 </>
                                             )}
                                         </button>

@@ -6,9 +6,11 @@ import "../styles/Feed.css";
 
 export default function Post({ onNavigate }) {
   const { user } = useAuth();
-  const canPost = ["talent", "agency_talent", "agency"].includes(
-    user?.account_type,
-  );
+  // Backend allows posting only for talent + agency_talent (VideoUploadView /
+  // PhotoUploadView both return 403 for other account types). Keep this list
+  // in lockstep — otherwise agency users would see the composer and then eat
+  // a 403 on submit.
+  const canPost = ["talent", "agency_talent"].includes(user?.account_type);
 
   return (
     <div className="appShell">

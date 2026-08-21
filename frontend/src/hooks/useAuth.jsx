@@ -102,6 +102,27 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const googleSignin = async (credential) => {
+    try {
+      const data = await authAPI.googleSignin(credential);
+      setUser(data.user);
+      return { success: true, created: !!data.created };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
+  const deleteAccount = async (username, password) => {
+    try {
+      const data = await authAPI.deleteAccount(username, password);
+      // Backend logs out the session; clear local user so the app swaps to auth.
+      setUser(null);
+      return { success: true, detachedTalents: data?.detached_talents ?? 0 };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
   const logout = async () => {
     try {
       await authAPI.logout();
@@ -127,6 +148,8 @@ export function AuthProvider({ children }) {
       passwordResetRequest,
       passwordResetConfirm,
       updateBio,
+      deleteAccount,
+      googleSignin,
     }}>
       {children}
     </AuthContext.Provider>

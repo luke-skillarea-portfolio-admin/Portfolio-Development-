@@ -167,6 +167,47 @@
     transform: translateY(-2px);
 }
 
+/* Delete Account button + section */
+.delete-account-button {
+    background: transparent;
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+}
+.delete-account-button:hover {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.7);
+}
+
+.delete-account-section .settings-section-title { color: #f87171; }
+
+.delete-account-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+    background: rgba(239, 68, 68, 0.06);
+    border: 1px solid rgba(239, 68, 68, 0.22);
+    border-radius: 12px;
+}
+.delete-account-warning {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #f0c8c8;
+}
+.delete-account-confirm {
+    background: #d9363e;
+    color: #fff;
+    border: 1px solid #d9363e;
+}
+.delete-account-confirm:hover:not(:disabled) {
+    background: #e0464e;
+    border-color: #e0464e;
+}
+.delete-account-confirm:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 /* Password Change Form */
 .password-change-form {
     background: rgba(255, 255, 255, 0.05);

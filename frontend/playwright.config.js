@@ -15,6 +15,8 @@ export default defineConfig({
   expect: { timeout: 8_000 },
   fullyParallel: false, // Auth tests share backend state; keep serial to avoid rate-limit clashes.
   workers: 1,
+  // One retry absorbs real-Gmail SMTP hiccups (signup triggers a live email send).
+  retries: 1,
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${FRONTEND_PORT}`,

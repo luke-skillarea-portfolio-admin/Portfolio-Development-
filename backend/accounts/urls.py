@@ -64,6 +64,7 @@ urlpatterns = [
     path('password-reset/confirm/', views.password_reset_confirm_view, name='password_reset_confirm'),
     path('change-password/', views.change_password_view, name='change_password'),
     path('me/bio/', views.update_bio_view, name='update_bio'),
+    path('me/delete-account/', views.delete_account_view, name='delete_account'),
     # DEV-ONLY (gated on settings.DEBUG in the view)
     path('_debug/otp/<str:email>/', views._debug_pending_otp_view, name='_debug_pending_otp'),
     path('register/talent/', views.register_talent_view, name='register_talent'),
@@ -77,6 +78,7 @@ urlpatterns = [
     path('account/switch/', views.switch_account_type_view, name='switch_account_type'),
     path('account/upgrade/', views.upgrade_account_view, name='upgrade_account'),
     path('login/', views.login_view, name='login'),
+    path('google/', views.google_signin_view, name='google_signin'),
     path('login/admin/', views.login_admin_view, name='login_admin'),
     path('logout/', views.logout_view, name='logout'),
     path('me/', views.current_user_view, name='current_user'),
@@ -91,6 +93,8 @@ urlpatterns = [
     path('messages/conversations/<int:conversation_id>/messages/', views.conversation_messages_view, name='conversation_messages'),
     path('messages/conversations/<int:conversation_id>/send/', views.send_message_view, name='send_message'),
     path('messages/messages/<int:message_id>/read/', views.mark_message_read_view, name='mark_message_read'),
+    path('messages/conversations/<int:conversation_id>/mark-read/', views.mark_conversation_read_view, name='mark_conversation_read'),
+    path('messages/unread-summary/', views.messages_unread_summary_view, name='messages_unread_summary'),
     path('messages/upload-attachment/', MessageAttachmentUploadView.as_view(), name='upload_message_attachment'),
 
     # Video endpoints

@@ -27,7 +27,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
 
     // New folder structure state
     const [viewMode, setViewMode] = useState('posts'); // 'posts' or 'folders'
-    const [contentData, setContentData] = useState({ public: {}, private: {} });
+    const [contentData, setContentData] = useState({ public: {}, private: {}, hidden: {} });
     const [selectedFolder, setSelectedFolder] = useState(null);
     const [selectedFolderContent, setSelectedFolderContent] = useState({ videos: [], photos: [] });
     const [showCreateFolder, setShowCreateFolder] = useState(false);
@@ -192,7 +192,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
             
             // If creating a subfolder, prefix with parent name
             if (newFolderParent !== 'root') {
-                const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || [])];
+                const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || []), ...(contentData.hidden?.subfolders || [])];
                 const parentFolder = allFolders.find(f => f.id.toString() === newFolderParent);
                 if (parentFolder) {
                     folderName = `${parentFolder.name} > ${folderName}`;
@@ -279,7 +279,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const loadContent = async () => {
         try {
             const data = await contentAPI.getMyContent();
-            setContentData(data || { public: {}, private: {} });
+            setContentData(data || { public: {}, private: {}, hidden: {} });
         } catch (error) {
             console.error('Failed to load content:', error);
         }
@@ -668,7 +668,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
 
                                             {/* Root Folders Grid (Finder-like) */}
                                             {(() => {
-                                                const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || [])];
+                                                const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || []), ...(contentData.hidden?.subfolders || [])];
                                                 const rootFolders = allFolders.filter(f => !f.name.includes(' > '));
                                                 const gridItems = [
                                                     { key: 'default', name: 'Default', isDefault: true, count: (contentData.public?.videos?.length || 0) + (contentData.public?.photo_posts?.length || 0) },
@@ -925,7 +925,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 );
                                             })()}
                                             
-                                            {(!contentData.public?.subfolders?.length && !contentData.private?.subfolders?.length) && (
+                                            {(!contentData.public?.subfolders?.length && !contentData.private?.subfolders?.length && !contentData.hidden?.subfolders?.length) && (
                                                 <div style={{ 
                                                     fontSize: '13px', 
                                                     color: 'rgba(255, 255, 255, 0.4)', 
@@ -1001,7 +1001,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                         }}
                                                     >
                                                         <option value="root" style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>Root (New Folder)</option>
-                                                        {[...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || [])]
+                                                        {[...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || []), ...(contentData.hidden?.subfolders || [])]
                                                             .filter(folder => !folder.name.includes(' > ')) // Only show root folders
                                                             .map((folder) => (
                                                                 <option key={folder.id} value={folder.id.toString()} style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>

@@ -294,6 +294,7 @@ function AppContent() {
                 onMessage={handleMessageFromProfile}
                 currentUser={user}
                 initialSubfolder={selectedSubfolder}
+                onProfileClick={handleProfileClick}
             />
         );
     }

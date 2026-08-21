@@ -154,6 +154,13 @@ class User(AbstractUser):
     def __str__(self):
         return self.username
 
+    def get_collaboration_count(self):
+        """Number of DM conversations where BOTH parties have sent at least one
+        message. Symmetric — Alice DMing Bob counts once for each of them once
+        Bob replies. Computed live so it always matches reality (the legacy
+        `collaboration_count` denormalized field drifts and is ignored)."""
+        return _qualifying_collab_conversations(self).count()
+
     def generate_private_folder_invite_code(self):
         """Generate a unique invite code for private folder access"""
         import secrets
@@ -777,14 +784,38 @@ class FavoriteVideo(models.Model):
         related_name='favorited_by'
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    
+
     class Meta:
         db_table = 'favorite_videos'
         ordering = ['-created_at']
         unique_together = ['user', 'video']
-    
+
     def __str__(self):
         return f"{self.user.username} favorited video {self.video.id}"
+
+
+class FavoritePhotoPost(models.Model):
+    """User's favorited photo posts. Mirrors FavoriteVideo so the two behave
+    identically end-to-end (single toggle endpoint, single check endpoint)."""
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='favorite_photo_posts',
+    )
+    photo_post = models.ForeignKey(
+        'PhotoPost',
+        on_delete=models.CASCADE,
+        related_name='favorited_by',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'favorite_photo_posts'
+        ordering = ['-created_at']
+        unique_together = ['user', 'photo_post']
+
+    def __str__(self):
+        return f"{self.user.username} favorited photo post {self.photo_post_id}"
 
 
 class FavoriteTalent(models.Model):
@@ -1195,26 +1226,47 @@ def create_default_folders_for_new_user(sender, instance, created, **kwargs):
     if created:
         PostFolder.create_default_structure(instance)
         
-# Signal to update User's collaboration_count
-@receiver(post_save, sender=Message)
-def update_collab_count(sender, instance, created, **kwargs):
-    if created and instance.conversation.messages.count() == 1:
-        
-        conversation = instance.conversation
-        
-        # Get the Sender OBJECT
-        sender_obj = instance.sender 
-        
-        # Get the Participant OBJECTS
-        p1_obj = conversation.participant1
-        p2_obj = conversation.participant2
-        
-        # Compare Objects to find the recipient
-        if sender_obj == p1_obj:
-            recipient = p2_obj
-        else:
-            recipient = p1_obj
-            
-        # Now 'recipient' is a User Object, so we can save it.
-        recipient.collaboration_count += 1
-        recipient.save(update_fields=['collaboration_count'])
+# -----------------------------------------------------------------------------
+# Collaboration count — live-computed. The denormalized `User.collaboration_count`
+# column is left on the model for schema stability but is no longer read.
+# -----------------------------------------------------------------------------
+
+def _qualifying_collab_conversations(user):
+    """Conversations where `user` is a participant AND BOTH participants have
+    sent at least one message. Returned as a queryset for further use (e.g. sum).
+    """
+    from django.db.models import Exists, OuterRef
+    # Only need to check that the "other" participant sent something too —
+    # asking about `user` themselves is implicit (they're in the convo).
+    other_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+    ).exclude(sender=user)
+    self_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+        sender=user,
+    )
+    return Conversation.objects.filter(
+        Q(participant1=user) | Q(participant2=user)
+    ).annotate(
+        _other=Exists(other_sent),
+        _self=Exists(self_sent),
+    ).filter(_other=True, _self=True)
+
+
+def qualifying_collab_conversation_ids():
+    """All conversations where BOTH participants have sent >= 1 message.
+    Used by admin analytics for the platform-wide total (counted once per
+    conversation, not doubled)."""
+    from django.db.models import Exists, OuterRef
+    p1_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+        sender=OuterRef('participant1'),
+    )
+    p2_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+        sender=OuterRef('participant2'),
+    )
+    return Conversation.objects.annotate(
+        _p1=Exists(p1_sent),
+        _p2=Exists(p2_sent),
+    ).filter(_p1=True, _p2=True)

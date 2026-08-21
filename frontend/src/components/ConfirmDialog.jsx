@@ -51,7 +51,7 @@ export default function ConfirmDialog({
         aria-describedby="confirm-dialog-body"
         onClick={(e) => e.stopPropagation()}
       >
-        <button
+        <div
           type="button"
           className="confirm-dialog__close"
           aria-label="Close"
@@ -59,7 +59,7 @@ export default function ConfirmDialog({
           disabled={busy}
         >
           <FiX size={18} />
-        </button>
+        </div>
 
         <div className="confirm-dialog__icon" aria-hidden="true">
           <FiAlertTriangle size={28} />

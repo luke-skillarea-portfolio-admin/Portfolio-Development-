@@ -3,6 +3,10 @@ import { useAuth } from '../hooks/useAuth';
 import { authAPI } from '../services/api';
 import "../styles/Auth.css";
 import { FiArrowLeft } from "react-icons/fi";
+import { GoogleLogin } from '@react-oauth/google';
+
+// Set at build time via VITE_GOOGLE_CLIENT_ID in frontend/.env
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 // Shared inline styles kept as constants so the render stays readable.
 const inputStyle = {
@@ -63,7 +67,25 @@ export default function Auth({ onNavigate }) {
   const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login, register, verifyEmail, resendVerification, passwordResetRequest, passwordResetConfirm } = useAuth();
+  const { login, register, verifyEmail, resendVerification, passwordResetRequest, passwordResetConfirm, googleSignin } = useAuth();
+
+  const handleGoogleSuccess = async (response) => {
+    resetTransientState();
+    setLoading(true);
+    try {
+      const result = await googleSignin(response.credential);
+      if (!result.success) {
+        setError(result.error || 'Google sign-in failed');
+      }
+      // On success, useAuth.setUser fires and App swaps to the feed.
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleError = () => {
+    setError('Google sign-in was cancelled or failed. Try again.');
+  };
 
   const resetTransientState = () => {
     setError('');
@@ -524,6 +546,28 @@ export default function Auth({ onNavigate }) {
               {loading ? 'Please wait...' : submitLabel}
             </button>
           </form>
+
+          {/* Google Sign-in — only in login/signup modes and only when configured. */}
+          {(mode === 'login' || mode === 'signup') && GOOGLE_CLIENT_ID && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', color: '#888', fontSize: '12px' }}>
+                <div style={{ flex: 1, height: '1px', background: '#3a3a3a' }} />
+                <span>OR</span>
+                <div style={{ flex: 1, height: '1px', background: '#3a3a3a' }} />
+              </div>
+              <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={handleGoogleError}
+                  useOneTap={false}
+                  text={mode === 'signup' ? 'signup_with' : 'signin_with'}
+                  theme="filled_black"
+                  size="large"
+                  shape="rectangular"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Bottom links vary per mode */}
           <div style={{

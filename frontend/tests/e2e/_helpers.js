@@ -21,7 +21,7 @@ export async function apiSignup(request, u) {
       password: u.password,
       password_confirm: u.password,
     },
-    timeout: 30_000,
+    timeout: 60_000,
   });
   expect(res.status(), await res.text()).toBe(201);
   return res.json();

@@ -231,6 +231,10 @@ ALLOWED_VIDEO_MIME_TYPES = frozenset({
     'video/x-matroska',  # .mkv
 })
 
+# Google Sign-in (OAuth Client ID from https://console.cloud.google.com/apis/credentials)
+# Only the Client ID is needed — GIS uses a public JWT flow, there's no secret.
+GOOGLE_OAUTH_CLIENT_ID = config('GOOGLE_OAUTH_CLIENT_ID', default='')
+
 # Stripe Configuration
 STRIPE_PUBLIC_KEY = config('STRIPE_PUBLIC_KEY', default='pk_test_51SxhOaGUJLqEEvhhiEuLA54Y1oWzTtw8ZXVNlZe9MORX19cSIOrcu2ITYlWQoFdvps2Zy46Cpp9pBAqcHzRcTYvT00yNRiH3z8')
 STRIPE_SECRET_KEY = config('STRIPE_SECRET_KEY', default='sk_test_51SxhOaGUJLqEEvhh71JltBNXfBOFPAW2Dez7aAimDFTWIUj2ukV6gKXZtNINiQ1nGHAuqyNd1IEauEQNrZHIdJ3k002njGyjln')

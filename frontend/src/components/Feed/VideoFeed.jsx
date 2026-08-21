@@ -4,6 +4,7 @@ import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link,
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
 import ConfirmDialog from '../ConfirmDialog';
+import AccountTypeBadge from '../AccountTypeBadge';
 import { useAuth } from '../../hooks/useAuth';
 
 const REPORT_REASONS = [
@@ -132,12 +133,21 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     videoRefs.current.forEach((vid) => { if (vid) vid.muted = muted; });
   }, [muted]);
 
+  // Whether `selectedPost` is currently in the caller's favorites. Fetched
+  // lazily when the options modal opens so the ⭐ icon can render filled.
+  const [selectedPostIsFavorited, setSelectedPostIsFavorited] = useState(false);
+
   const handleOpenOptions = (post, e) => {
     e.stopPropagation();
     setSelectedPost(post);
+    setSelectedPostIsFavorited(false); // reset while we fetch
     setShowOptionsModal(true);
     const active = videoRefs.current[activeIndex];
     if (active) try { active.pause(); } catch {}
+    // Fetch favorited state so the star reflects reality when the modal opens.
+    favoritesAPI.checkFavorite(post.id, post.type)
+      .then((r) => setSelectedPostIsFavorited(!!r.is_favorited))
+      .catch(() => setSelectedPostIsFavorited(false));
   };
 
   const handleClick = (e) => {
@@ -221,7 +231,9 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     if (!selectedPost) return;
     closeOptionsModal();
     try {
-      const result = await favoritesAPI.toggleFavorite(selectedPost.id);
+      // Backend accepts video_id or photo_post_id — pick based on selectedPost.type.
+      const result = await favoritesAPI.toggleFavorite(selectedPost.id, selectedPost.type);
+      setSelectedPostIsFavorited(!!result.favorited);
       showFeedback('favorite', result.favorited ? 'Added to favorites' : 'Removed from favorites');
     } catch (error) {
       showFeedback('favorite', 'Failed to update favorites');
@@ -378,7 +390,11 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                   if (onProfileClick) onProfileClick(post.user_username || post.username || post.user);
                 }}
               >
-                @{post.user_username || post.username || post.user}
+                <span className="feedSub__handle">
+                  @{post.user_username || post.username || post.user}
+                </span>
+                {/* Small pill signalling talent / agency / agency_talent — nothing for `user`. */}
+                <AccountTypeBadge type={post.user_account_type} />
               </div>
 
               {(post.subfolder_name || post.folder_path) && (
@@ -529,11 +545,15 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
               <button className="modal-close-x" onClick={closeOptionsModal}><X size={20} /></button>
             </div>
             <div className="video-options-list">
-              <button className="video-option-btn" onClick={() => {
-                if (selectedPost?.type !== 'video') return showFeedback('favorite', 'Favorites available for videos');
-                handleFavorite();
-              }}>
-                <Star size={20} /><span>Favorite</span>
+              <button className="video-option-btn" onClick={handleFavorite}>
+                {/* Filled + gold when the caller has this post favorited,
+                    outline otherwise. Reflects state fetched on modal open. */}
+                <Star
+                  size={20}
+                  fill={selectedPostIsFavorited ? '#facc15' : 'none'}
+                  color={selectedPostIsFavorited ? '#facc15' : 'currentColor'}
+                />
+                <span>{selectedPostIsFavorited ? 'Favorited' : 'Favorite'}</span>
               </button>
               <button className="video-option-btn" onClick={handleShare}>
                 <Share size={20} /><span>Share</span>

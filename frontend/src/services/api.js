@@ -234,6 +234,14 @@ export const authAPI = {
     });
   },
 
+  // Google Sign-in — pass the ID token returned by @react-oauth/google.
+  googleSignin: async (credential) => {
+    return apiRequest('/auth/google/', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+    });
+  },
+
   verifyEmail: async (email, code) => {
     return apiRequest('/auth/verify-email/', {
       method: 'POST',
@@ -282,6 +290,13 @@ export const authAPI = {
     return apiRequest('/auth/me/bio/', {
       method: 'PATCH',
       body: JSON.stringify({ bio }),
+    });
+  },
+
+  deleteAccount: async (username, password) => {
+    return apiRequest('/auth/me/delete-account/', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
     });
   },
 
@@ -474,10 +489,6 @@ export const messagesAPI = {
     });
   },
 
-  getConversationMessages: async (conversationId) => {
-    return apiRequest(`/auth/messages/conversations/${conversationId}/messages/`);
-  },
-
   sendMessage: async (conversationId, content, attachmentType = 'none', attachmentUrl = null, replyTo = null) => {
     return apiRequest(`/auth/messages/conversations/${conversationId}/send/`, {
       method: 'POST',
@@ -503,8 +514,22 @@ export const messagesAPI = {
     });
   },
 
-  getUsers: async () => {
-    return apiRequest('/auth/users/');
+  // Mark every message in a conversation as read in one request (batch).
+  markConversationRead: async (conversationId) => {
+    return apiRequest(`/auth/messages/conversations/${conversationId}/mark-read/`, {
+      method: 'POST',
+    });
+  },
+
+  // Delta-fetch: pass sinceId to get only messages newer than that id.
+  getConversationMessages: async (conversationId, sinceId = null) => {
+    const q = sinceId != null ? `?since=${sinceId}` : '';
+    return apiRequest(`/auth/messages/conversations/${conversationId}/messages/${q}`);
+  },
+
+  // Badge data for the Messages tab in the bottom nav.
+  getUnreadSummary: async () => {
+    return apiRequest('/auth/messages/unread-summary/');
   },
 };
 
@@ -888,13 +913,15 @@ export const messageReportsAPI = {
   },
 };
 
-// Favorites API functions (Videos)
+// Favorites API functions (Videos + Photo posts)
 export const favoritesAPI = {
-  // Toggle favorite (add or remove)
-  toggleFavorite: async (videoId) => {
+  // Toggle favorite (add or remove). `postType` is 'video' or 'photo'; falls
+  // back to 'video' so existing call sites keep working unchanged.
+  toggleFavorite: async (postId, postType = 'video') => {
+    const body = postType === 'photo' ? { photo_post_id: postId } : { video_id: postId };
     return apiRequest('/auth/favorites/toggle/', {
       method: 'POST',
-      body: JSON.stringify({ video_id: videoId }),
+      body: JSON.stringify(body),
     });
   },
 
@@ -903,9 +930,10 @@ export const favoritesAPI = {
     return apiRequest('/auth/favorites/my/');
   },
 
-  // Check if video is favorited
-  checkFavorite: async (videoId) => {
-    return apiRequest(`/auth/favorites/check/${videoId}/`);
+  // Check if a post (video or photo) is favorited. `postType` matches toggle().
+  checkFavorite: async (postId, postType = 'video') => {
+    const q = postType === 'photo' ? '?type=photo' : '';
+    return apiRequest(`/auth/favorites/check/${postId}/${q}`);
   },
 };
 

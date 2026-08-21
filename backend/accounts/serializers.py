@@ -128,14 +128,17 @@ class VideoSerializer(serializers.ModelSerializer):
     """Serializer for videos"""
     stream_url = serializers.SerializerMethodField()
     user_username = serializers.CharField(source='user.username', read_only=True)
+    # Included so the feed can render a "Talent" / "Agency" / "Agency Talent"
+    # badge next to the poster's @username without a per-post extra fetch.
+    user_account_type = serializers.CharField(source='user.account_type', read_only=True)
     subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
     folder_path = serializers.CharField(source='folder.get_full_path', read_only=True)
     folder_name = serializers.CharField(source='folder.name', read_only=True)
 
     class Meta:
         model = Video
-        fields = ['id', 'user', 'user_username', 'privacy', 'subfolder', 'subfolder_name',
-                  'folder', 'folder_name', 'folder_path', 'video_url', 'stream_url', 
+        fields = ['id', 'user', 'user_username', 'user_account_type', 'privacy', 'subfolder', 'subfolder_name',
+                  'folder', 'folder_name', 'folder_path', 'video_url', 'stream_url',
                   'description', 'created_at', 'duration', 'width', 'height',
                   'is_suspended', 'suspended_at', 'suspension_reason']
         read_only_fields = ['id', 'user', 'created_at', 'duration', 'width', 'height',
@@ -158,6 +161,7 @@ class PhotoSerializer(serializers.ModelSerializer):
 class PhotoPostSerializer(serializers.ModelSerializer):
     """Serializer for photo posts"""
     user_username = serializers.CharField(source='user.username', read_only=True)
+    user_account_type = serializers.CharField(source='user.account_type', read_only=True)
     subfolder_name = serializers.CharField(source='subfolder.name', read_only=True)
     folder_path = serializers.CharField(source='folder.get_full_path', read_only=True)
     folder_name = serializers.CharField(source='folder.name', read_only=True)
@@ -165,7 +169,7 @@ class PhotoPostSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PhotoPost
-        fields = ['id', 'user', 'user_username', 'privacy', 'subfolder', 'subfolder_name',
+        fields = ['id', 'user', 'user_username', 'user_account_type', 'privacy', 'subfolder', 'subfolder_name',
                   'folder', 'folder_name', 'folder_path', 'description', 'created_at', 'images',
                   'is_suspended', 'suspended_at', 'suspension_reason']
         read_only_fields = ['id', 'user', 'created_at',
@@ -181,10 +185,16 @@ class UserSerializer(serializers.ModelSerializer):
     agency_tier_display = serializers.CharField(source='get_agency_tier_display', read_only=True)
     can_switch_account = serializers.SerializerMethodField()
     switchable_account_type = serializers.SerializerMethodField()
+    # Live count, overriding the drift-prone denormalized `collaboration_count`
+    # column. Both /me/ and profile responses stay in sync with reality.
+    collaboration_count = serializers.SerializerMethodField()
+
+    def get_collaboration_count(self, obj):
+        return obj.get_collaboration_count()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'profile_picture', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'profile_picture', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'collaboration_count', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
         read_only_fields = ['id', 'date_joined', 'created_at', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
 
     def get_can_switch_account(self, obj):
@@ -197,17 +207,72 @@ class UserSerializer(serializers.ModelSerializer):
         return other_account.account_type if other_account else None
 
 
+class AgencyTalentCardSerializer(serializers.ModelSerializer):
+    """Compact card used on the agency "profile of profiles" grid.
+
+    Includes just what the visitor needs to browse: identity, avatar, and a
+    single post count. Never leaks email or subscription data.
+    """
+    post_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'bio', 'genre', 'profile_picture', 'privacy_setting', 'post_count']
+
+    def get_post_count(self, obj):
+        # Public-only post count so the badge matches what a visitor would see on
+        # the talent's own profile page.
+        return (
+            obj.videos.filter(is_suspended=False, privacy='public').count()
+            + obj.photo_posts.filter(is_suspended=False, privacy='public').count()
+        )
+
+
+class AgencyRefSerializer(serializers.ModelSerializer):
+    """Compact agency reference used as a backlink on an agency_talent's profile."""
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'profile_picture']
+
+
 class UserProfileSerializer(serializers.ModelSerializer):
     """Serializer for user profile with videos, photo posts and stats"""
     account_type_display = serializers.CharField(source='get_account_type_display', read_only=True)
     post_count = serializers.SerializerMethodField()
     videos = serializers.SerializerMethodField()
     photo_posts = serializers.SerializerMethodField()
+    agency = serializers.SerializerMethodField()
+    agency_talents = serializers.SerializerMethodField()
+    collaboration_count = serializers.SerializerMethodField()
+
+    def get_collaboration_count(self, obj):
+        return obj.get_collaboration_count()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'profile_picture', 'post_count', 'videos', 'photo_posts', 'date_joined', 'created_at', 'collaboration_count']
+        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'bio', 'genre', 'profile_picture', 'post_count', 'videos', 'photo_posts', 'date_joined', 'created_at', 'collaboration_count', 'agency', 'agency_talents']
         read_only_fields = ['id', 'date_joined', 'created_at']
+
+    def get_agency(self, obj):
+        # Only populated for agency_talent accounts — backlink to their agency.
+        if obj.account_type != 'agency_talent' or not obj.agency_id:
+            return None
+        return AgencyRefSerializer(obj.agency).data
+
+    def get_agency_talents(self, obj):
+        # Only populated for agency accounts — the "profile of profiles" roster.
+        # We deliberately exclude private + hidden talents from the public list;
+        # hidden = "unlisted, accessible via direct link", so it should not be
+        # discoverable via the agency's public roster.
+        if obj.account_type != 'agency':
+            return None
+        talents = User.objects.filter(
+            account_type='agency_talent',
+            agency=obj,
+            is_suspended=False,
+            privacy_setting='public',
+        ).order_by('username')
+        return AgencyTalentCardSerializer(talents, many=True).data
 
     def _is_owner(self, obj):
         """Check if the request user is the profile owner"""

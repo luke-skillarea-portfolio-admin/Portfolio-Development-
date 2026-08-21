@@ -422,23 +422,27 @@ def posts_feed_view(request):
     # Also filter out posts in private/hidden folders
     from django.db.models import Q
     
+    # `hidden` profiles are unlisted — their posts must not surface in the
+    # public feed. Only `public` and `private` profiles can appear here (private
+    # profiles' posts stay visible in the feed even if the profile page itself
+    # gates viewing, matching the pre-existing `feed_videos_view` behavior).
+    author_privacy_ok = Q(user__privacy_setting__in=['public', 'private'])
+    author_not_suspended = Q(user__is_suspended=False)
+    folder_public = (
+        Q(subfolder__isnull=True, folder__isnull=True) |
+        Q(subfolder__privacy='public') |
+        Q(subfolder__isnull=True, folder__privacy='public')
+    )
+
     videos = Video.objects.filter(
-        is_suspended=False, 
-        privacy='public'
-    ).filter(
-        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
-        Q(subfolder__privacy='public') |  # In public subfolder
-        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
-    ).order_by('-created_at')[:100]
-    
+        is_suspended=False,
+        privacy='public',
+    ).filter(author_privacy_ok).filter(author_not_suspended).filter(folder_public).order_by('-created_at')[:100]
+
     photos = PhotoPost.objects.filter(
-        is_suspended=False, 
-        privacy='public'
-    ).filter(
-        Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
-        Q(subfolder__privacy='public') |  # In public subfolder
-        Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
-    ).order_by('-created_at')[:100]
+        is_suspended=False,
+        privacy='public',
+    ).filter(author_privacy_ok).filter(author_not_suspended).filter(folder_public).order_by('-created_at')[:100]
 
     v_items = []
     for v in videos:
@@ -1913,35 +1917,46 @@ def download_video_with_watermark(request, video_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def toggle_favorite_view(request):
-    """Add or remove a video from favorites"""
+    """Add or remove a post (video OR photo) from the current user's favorites.
+
+    POST body accepts EXACTLY ONE of:
+      { "video_id": <id> }
+      { "photo_post_id": <id> }
+
+    Returns { favorited: bool, message: str } so the caller can flip its icon.
+    """
+    from .models import FavoritePhotoPost, PhotoPost
     video_id = request.data.get('video_id')
-    
-    if not video_id:
-        return Response({'error': 'video_id is required'}, status=status.HTTP_400_BAD_REQUEST)
-    
+    photo_post_id = request.data.get('photo_post_id')
+
+    if not video_id and not photo_post_id:
+        return Response({'error': 'video_id or photo_post_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+    if video_id and photo_post_id:
+        return Response({'error': 'Provide either video_id or photo_post_id, not both.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if video_id:
+        try:
+            video = Video.objects.get(id=video_id)
+        except Video.DoesNotExist:
+            return Response({'error': 'Video not found'}, status=status.HTTP_404_NOT_FOUND)
+        existing = FavoriteVideo.objects.filter(user=request.user, video=video).first()
+        if existing:
+            existing.delete()
+            return Response({'favorited': False, 'message': 'Removed from favorites'}, status=status.HTTP_200_OK)
+        fav = FavoriteVideo.objects.create(user=request.user, video=video)
+        return Response({'favorited': True, 'message': 'Added to favorites', 'favorite_id': fav.id}, status=status.HTTP_201_CREATED)
+
+    # Photo post path
     try:
-        video = Video.objects.get(id=video_id)
-    except Video.DoesNotExist:
-        return Response({'error': 'Video not found'}, status=status.HTTP_404_NOT_FOUND)
-    
-    # Check if already favorited
-    existing = FavoriteVideo.objects.filter(user=request.user, video=video).first()
-    
+        photo_post = PhotoPost.objects.get(id=photo_post_id)
+    except PhotoPost.DoesNotExist:
+        return Response({'error': 'Photo post not found'}, status=status.HTTP_404_NOT_FOUND)
+    existing = FavoritePhotoPost.objects.filter(user=request.user, photo_post=photo_post).first()
     if existing:
-        # Remove from favorites
         existing.delete()
-        return Response({
-            'favorited': False,
-            'message': 'Removed from favorites'
-        }, status=status.HTTP_200_OK)
-    else:
-        # Add to favorites
-        favorite = FavoriteVideo.objects.create(user=request.user, video=video)
-        return Response({
-            'favorited': True,
-            'message': 'Added to favorites',
-            'favorite_id': favorite.id
-        }, status=status.HTTP_201_CREATED)
+        return Response({'favorited': False, 'message': 'Removed from favorites'}, status=status.HTTP_200_OK)
+    fav = FavoritePhotoPost.objects.create(user=request.user, photo_post=photo_post)
+    return Response({'favorited': True, 'message': 'Added to favorites', 'favorite_id': fav.id}, status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET'])
@@ -1959,11 +1974,18 @@ def my_favorites_view(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def check_favorite_view(request, video_id):
-    """Check if a video is favorited by the current user"""
-    is_favorited = FavoriteVideo.objects.filter(user=request.user, video_id=video_id).exists()
-    return Response({
-        'is_favorited': is_favorited
-    }, status=status.HTTP_200_OK)
+    """Check if a post is favorited by the current user.
+
+    Default: treats the URL id as a video. Pass `?type=photo` to check a
+    PhotoPost id instead — same URL keeps the client side simple.
+    """
+    from .models import FavoritePhotoPost
+    post_type = (request.query_params.get('type') or 'video').lower()
+    if post_type == 'photo':
+        is_favorited = FavoritePhotoPost.objects.filter(user=request.user, photo_post_id=video_id).exists()
+    else:
+        is_favorited = FavoriteVideo.objects.filter(user=request.user, video_id=video_id).exists()
+    return Response({'is_favorited': is_favorited}, status=status.HTTP_200_OK)
 
 
 # Talent Favorites Views
@@ -2137,6 +2159,169 @@ BIO_MAX_LENGTH = 2000  # counted on the raw HTML string, before rendering.
 def _sanitize_bio_html(raw: str) -> str:
     import bleach
     return bleach.clean(raw or '', tags=BIO_ALLOWED_TAGS, attributes={}, strip=True, strip_comments=True)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def google_signin_view(request):
+    """Sign in / sign up with a Google Identity Services ID token.
+
+    POST body: { "credential": "<ID_TOKEN>" }
+
+    Flow:
+      1. Verify the ID token against Google's public keys, checking `aud` matches
+         our GOOGLE_OAUTH_CLIENT_ID.
+      2. Extract the caller's verified email + name from the payload.
+      3. If a `user`-type account with that email exists, log them in.
+         (Email is our identity anchor — matches the "log into existing account"
+         choice the product owner made.)
+      4. Otherwise create a new `user` account with is_email_verified=True (Google
+         already verified the address), assign an unusable password so it can't
+         be logged into via /login/ unless the user later sets one via password
+         reset, log the new user in.
+
+    DEBUG bypass: when settings.DEBUG is True and the body contains
+    `debug_email` / `debug_name`, we skip Google's verifier and trust the
+    payload directly. This is how the Playwright suite exercises the flow
+    without minting real Google tokens.
+    """
+    if not settings.GOOGLE_OAUTH_CLIENT_ID:
+        return Response(
+            {'error': 'Google sign-in is not configured on this server.'},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    email = None
+    name = None
+    google_sub = None
+
+    debug_email = request.data.get('debug_email')
+    if settings.DEBUG and debug_email:
+        email = debug_email
+        name = request.data.get('debug_name') or ''
+        google_sub = f'debug-{debug_email}'
+    else:
+        credential = request.data.get('credential') or ''
+        if not credential:
+            return Response({'error': 'credential is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            from google.oauth2 import id_token
+            from google.auth.transport import requests as google_requests
+            payload = id_token.verify_oauth2_token(
+                credential,
+                google_requests.Request(),
+                settings.GOOGLE_OAUTH_CLIENT_ID,
+            )
+        except ValueError as e:
+            return Response({'error': f'Invalid Google credential: {e}'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not payload.get('email_verified'):
+            return Response(
+                {'error': 'Google account email is not verified.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        email = (payload.get('email') or '').lower()
+        name = payload.get('name') or ''
+        google_sub = payload.get('sub')
+
+    if not email:
+        return Response({'error': 'Google payload missing email.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Match by email against `user`-type accounts (public signup is user-only).
+    existing = User.objects.filter(email__iexact=email, account_type='user').first()
+    created = False
+    if existing:
+        user = existing
+        # Keep is_email_verified in sync — Google's verification counts.
+        if not user.is_email_verified:
+            user.is_email_verified = True
+            user.save(update_fields=['is_email_verified'])
+    else:
+        # Derive a unique username. Prefer the local part of the email; fall back
+        # to appending the Google `sub` if that's taken (or empty).
+        base = (email.split('@')[0] or 'user').lower()
+        candidate = base
+        suffix = 0
+        while User.objects.filter(username__iexact=candidate).exists():
+            suffix += 1
+            candidate = f'{base}{suffix}'
+        user = User(
+            username=candidate,
+            email=email,
+            account_type='user',
+            is_email_verified=True,
+        )
+        # Unusable password — matches Django's convention for external-only auth.
+        user.set_unusable_password()
+        user.save()
+        created = True
+
+    login(request, user)
+    return Response({
+        'user': UserSerializer(user).data,
+        'created': created,
+        'message': 'Signed in with Google.',
+    }, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def delete_account_view(request):
+    """Hard-delete the currently logged-in user's account.
+
+    POST body: { "username": "...", "password": "..." }
+
+    Both fields are checked to prevent accidental / stolen-cookie deletion:
+      - username must match the caller's username (typo guard)
+      - password must match the current session's password (auth guard)
+
+    Order matters:
+      1. If the user is an agency, detach their agency_talents so they survive
+         as standalone talent accounts (avoids the FK CASCADE wiping them).
+      2. Cancel Stripe subscription (best-effort — a failure here shouldn't
+         block the delete, since the user has already asked to leave).
+      3. Log out the session, then delete the user row. CASCADE handles the
+         user's own posts, notifications, folders, etc.
+    """
+    user = request.user
+    submitted_username = (request.data.get('username') or '').strip()
+    submitted_password = request.data.get('password') or ''
+
+    if not submitted_username or not submitted_password:
+        return Response({'error': 'Username and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if submitted_username != user.username:
+        return Response({'error': 'Username does not match your account.'}, status=status.HTTP_400_BAD_REQUEST)
+    if not user.check_password(submitted_password):
+        return Response({'error': 'Password is incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # 1. Detach agency talents so they aren't cascade-deleted alongside their agency.
+    detached_talents = 0
+    if user.account_type == 'agency':
+        detached = User.objects.filter(account_type='agency_talent', agency=user)
+        detached_talents = detached.count()
+        detached.update(agency=None, account_type='talent')
+
+    # 2. Cancel Stripe subscription if attached — best-effort.
+    if user.stripe_subscription_id:
+        try:
+            import stripe as _stripe
+            _stripe.api_key = settings.STRIPE_SECRET_KEY
+            _stripe.Subscription.delete(user.stripe_subscription_id)
+        except Exception as e:
+            # Log but don't block deletion — user has requested to leave.
+            print(f"[delete_account_view] Stripe cancel failed for user {user.id}: {e}")
+
+    # 3. Log out then delete.
+    username_snapshot = user.username
+    logout(request)
+    user.delete()
+
+    return Response({
+        'message': f'Account "{username_snapshot}" has been deleted.',
+        'detached_talents': detached_talents,
+    }, status=status.HTTP_200_OK)
 
 
 @csrf_exempt
@@ -2469,12 +2654,18 @@ def register_agency_talent_invite_view(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def users_list_view(request):
-    """Get list of all users (excluding current user) for messaging"""
-    current_user = request.user
-    users = User.objects.exclude(id=current_user.id).values('id', 'username', 'email', 'account_type', 'profile_picture')
-    return Response({
-        'users': list(users)
-    }, status=status.HTTP_200_OK)
+    """Admin-only user directory.
+
+    Previously this powered the "compose new DM" picker (any user could see all
+    users). That was removed in the messaging refactor — DMs are now started
+    only from a user's profile page. The endpoint stays as an admin utility.
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized.'}, status=status.HTTP_403_FORBIDDEN)
+    users = User.objects.exclude(id=request.user.id).values(
+        'id', 'username', 'email', 'account_type', 'profile_picture'
+    )
+    return Response({'users': list(users)}, status=status.HTTP_200_OK)
 
 
 @csrf_exempt
@@ -2805,32 +2996,78 @@ def create_or_get_conversation_view(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def conversation_messages_view(request, conversation_id):
-    """Get all messages in a conversation"""
+    """Get messages in a conversation.
+
+    Supports delta-fetch via `?since=<message_id>`. When present, returns only
+    messages strictly newer than that id, keeping the polling payload tiny.
+    Without `since` the client gets everything (initial load).
+    """
     user = request.user
-    
-    try:
-        conversation = Conversation.objects.filter(
-            id=conversation_id
-        ).filter(
-            Q(participant1=user) | Q(participant2=user)
-        ).first()
-        
-        if not conversation:
-            return Response(
-                {'error': 'Conversation not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-    except Conversation.DoesNotExist:
-        return Response(
-            {'error': 'Conversation not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-    
-    messages = conversation.messages.all()
-    serializer = MessageSerializer(messages, many=True)
-    return Response({
-        'messages': serializer.data
-    }, status=status.HTTP_200_OK)
+
+    conversation = Conversation.objects.filter(
+        id=conversation_id
+    ).filter(
+        Q(participant1=user) | Q(participant2=user)
+    ).first()
+
+    if not conversation:
+        return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    messages_qs = conversation.messages.all().order_by('id')
+    since = request.query_params.get('since')
+    if since is not None:
+        try:
+            since_id = int(since)
+            messages_qs = messages_qs.filter(id__gt=since_id)
+        except (TypeError, ValueError):
+            return Response({'error': 'since must be an integer.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    serializer = MessageSerializer(messages_qs, many=True)
+    return Response({'messages': serializer.data}, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def mark_conversation_read_view(request, conversation_id):
+    """Mark every message in this conversation (that the caller didn't send) as read.
+
+    Single request replaces the old pattern of one PATCH per unread message.
+    """
+    from django.utils import timezone
+    user = request.user
+    conversation = Conversation.objects.filter(
+        id=conversation_id
+    ).filter(
+        Q(participant1=user) | Q(participant2=user)
+    ).first()
+    if not conversation:
+        return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    updated = conversation.messages.filter(
+        read_at__isnull=True,
+    ).exclude(sender=user).update(read_at=timezone.now())
+    return Response({'marked_read': updated}, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def messages_unread_summary_view(request):
+    """Return the badge data used by the Messages tab in the bottom nav.
+
+    `unread_conversations` = number of DMs that have at least one message the
+    caller hasn't read. Matches the iMessage/WhatsApp badge convention.
+    """
+    user = request.user
+    convos = Conversation.objects.filter(
+        Q(participant1=user) | Q(participant2=user)
+    )
+    unread_count = 0
+    for c in convos:
+        if c.messages.filter(read_at__isnull=True).exclude(sender=user).exists():
+            unread_count += 1
+    return Response({'unread_conversations': unread_count}, status=status.HTTP_200_OK)
 
 
 @csrf_exempt
@@ -2920,33 +3157,55 @@ def mark_message_read_view(request, message_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def submit_post_report_view(request):
-    """Submit a post report (video or photo) and send email notification to admin"""
+    """Submit a post report (video or photo) and send email notification to admin.
+
+    Duplicate-guard: a given reporter can only have ONE open (non-dismissed)
+    report per post. Repeat attempts on the same post return 200 with the
+    existing report — no spam, no error for the user.
+    """
     import pytz
 
     serializer = CreatePostReportSerializer(data=request.data, context={'request': request})
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    if serializer.is_valid():
-        report = serializer.save()
+    video_id = serializer.validated_data.get('video_id')
+    photo_post_id = serializer.validated_data.get('photo_post_id')
 
-        # Determine post type and get relevant info
-        if report.video:
-            post_type = 'Video'
-            post_id = report.video.id
-            post_title = report.video.description[:50] if report.video.description else f'Video #{report.video.id}'
-            post_owner = report.video.user
-        else:
-            post_type = 'Photo Post'
-            post_id = report.photo_post.id
-            post_title = report.photo_post.description[:50] if report.photo_post.description else f'Photo #{report.photo_post.id}'
-            post_owner = report.photo_post.user
+    existing_qs = PostReport.objects.filter(reporter=request.user).exclude(status='dismissed')
+    if video_id:
+        existing = existing_qs.filter(video_id=video_id).first()
+    else:
+        existing = existing_qs.filter(photo_post_id=photo_post_id).first()
 
-        try:
-            mountain_tz = pytz.timezone('America/Edmonton')
-            local_time = report.created_at.astimezone(mountain_tz)
-            formatted_date = local_time.strftime('%B %d, %Y at %I:%M %p %Z')
+    if existing:
+        return Response({
+            'report': PostReportSerializer(existing).data,
+            'message': 'You have already reported this post; it is awaiting review.',
+            'duplicate': True,
+        }, status=status.HTTP_200_OK)
 
-            subject = f"Post Report: {post_type} by @{post_owner.username} - {report.get_reason_display()}"
-            message = f"""Post Report Details
+    report = serializer.save()
+
+    # Determine post type and get relevant info
+    if report.video:
+        post_type = 'Video'
+        post_id = report.video.id
+        post_title = report.video.description[:50] if report.video.description else f'Video #{report.video.id}'
+        post_owner = report.video.user
+    else:
+        post_type = 'Photo Post'
+        post_id = report.photo_post.id
+        post_title = report.photo_post.description[:50] if report.photo_post.description else f'Photo #{report.photo_post.id}'
+        post_owner = report.photo_post.user
+
+    try:
+        mountain_tz = pytz.timezone('America/Edmonton')
+        local_time = report.created_at.astimezone(mountain_tz)
+        formatted_date = local_time.strftime('%B %d, %Y at %I:%M %p %Z')
+
+        subject = f"Post Report: {post_type} by @{post_owner.username} - {report.get_reason_display()}"
+        message = f"""Post Report Details
 
 Reporter: @{report.reporter.username} (ID: {report.reporter.id})
 Post Type: {post_type}
@@ -2961,38 +3220,36 @@ Report ID: {report.id}
 ---
 SkillArea Admin Panel
 """
-            send_mail(
-                subject=subject,
-                message=message,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[settings.ADMIN_EMAIL],
-                fail_silently=True,
-            )
-        except Exception as e:
-            print(f"Failed to send report email: {e}")
-
-        extra_data = {'reason': report.reason}
-        if report.video:
-            extra_data['video_id'] = report.video.id
-        else:
-            extra_data['photo_post_id'] = report.photo_post.id
-
-        Notification.notify_admins(
-            notification_type='admin_post_report',
-            message=f'New post report: {report.get_reason_display()} - {post_type} by @{post_owner.username}',
-            actor=request.user,
-            related_object_type='post_report',
-            related_object_id=report.id,
-            extra_data=extra_data
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[settings.ADMIN_EMAIL],
+            fail_silently=True,
         )
+    except Exception as e:
+        print(f"Failed to send report email: {e}")
 
-        response_serializer = PostReportSerializer(report)
-        return Response({
-            'report': response_serializer.data,
-            'message': 'Report submitted successfully'
-        }, status=status.HTTP_201_CREATED)
+    extra_data = {'reason': report.reason}
+    if report.video:
+        extra_data['video_id'] = report.video.id
+    else:
+        extra_data['photo_post_id'] = report.photo_post.id
 
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    Notification.notify_admins(
+        notification_type='admin_post_report',
+        message=f'New post report: {report.get_reason_display()} - {post_type} by @{post_owner.username}',
+        actor=request.user,
+        related_object_type='post_report',
+        related_object_id=report.id,
+        extra_data=extra_data
+    )
+
+    response_serializer = PostReportSerializer(report)
+    return Response({
+        'report': response_serializer.data,
+        'message': 'Report submitted successfully'
+    }, status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET'])
@@ -3199,11 +3456,15 @@ def update_message_report_status_view(request, report_id):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 def get_total_collaborations():
-    User = get_user_model() # Get your User model class
-    result = User.objects.aggregate(total_sum=Sum('collaboration_count'))
-    final_number = result['total_sum'] or 0
-    
-    return final_number
+    """Platform-wide collaboration total.
+
+    Same source of truth as the per-user dashboard number: a "collaboration"
+    is a DM conversation where both participants have sent >= 1 message. Each
+    such conversation is counted once here (not doubled), whereas per-user
+    counts credit both parties.
+    """
+    from .models import qualifying_collab_conversation_ids
+    return qualifying_collab_conversation_ids().count()
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

@@ -15,18 +15,21 @@ export default function ConversationView({ conversation, currentUser, onBack, on
     const messageRefs = useRef({});
     const isInitialLoad = useRef(true);
 
+    // `lastSeenId` is the highest message id we already have locally. Delta polls
+    // send it as `?since=` so the server only returns messages we haven't seen —
+    // instead of resending the entire conversation every 3 seconds.
+    const lastSeenIdRef = useRef(0);
+
     useEffect(() => {
         isInitialLoad.current = true;
         setIsScrolledToBottom(false);
         setReplyingTo(null);
         messageRefs.current = {};
+        lastSeenIdRef.current = 0;
         loadMessages();
 
-        // Poll for new messages every 3 seconds
-        const pollInterval = setInterval(() => {
-            pollForNewMessages();
-        }, 3000);
-
+        // Poll for new messages every 3 seconds.
+        const pollInterval = setInterval(pollForNewMessages, 3000);
         return () => clearInterval(pollInterval);
     }, [conversation.id]);
 
@@ -57,14 +60,24 @@ export default function ConversationView({ conversation, currentUser, onBack, on
         }
     }, [messages, loading]);
 
+    // Update lastSeenIdRef whenever the message list grows so the next poll's
+    // `since` is correct.
+    const rememberLastSeen = (msgs) => {
+        if (!msgs.length) return;
+        const maxId = msgs.reduce((acc, m) => (m.id > acc ? m.id : acc), lastSeenIdRef.current);
+        lastSeenIdRef.current = maxId;
+    };
+
     const loadMessages = async () => {
         try {
             setLoading(true);
             setIsScrolledToBottom(false);
+            // Initial load — no since param.
             const data = await messagesAPI.getConversationMessages(conversation.id);
-            setMessages(data.messages || []);
-            // Mark unread messages as read
-            markUnreadAsRead(data.messages || []);
+            const list = data.messages || [];
+            setMessages(list);
+            rememberLastSeen(list);
+            markConversationReadIfNeeded(list);
         } catch (err) {
             setError('Failed to load messages');
             console.error('Error loading messages:', err);
@@ -73,32 +86,43 @@ export default function ConversationView({ conversation, currentUser, onBack, on
         }
     };
 
-    // Poll for new messages without resetting loading state
+    // Delta poll — only asks for messages newer than the last one we have.
     const pollForNewMessages = async () => {
         try {
-            const data = await messagesAPI.getConversationMessages(conversation.id);
-            const newMessages = data.messages || [];
+            const since = lastSeenIdRef.current || null;
+            const data = await messagesAPI.getConversationMessages(conversation.id, since);
+            const incoming = data.messages || [];
+            if (incoming.length === 0) return;
 
-            if (newMessages.length > messages.length) {
-                setMessages(newMessages);
-                const newUnread = newMessages.slice(messages.length);
-                markUnreadAsRead(newUnread);
-            }
+            // Append; the endpoint already filtered by id > since.
+            setMessages((prev) => {
+                // Guard against a race where two polls overlap and return the same id.
+                const seen = new Set(prev.map((m) => m.id));
+                const additions = incoming.filter((m) => !seen.has(m.id));
+                if (!additions.length) return prev;
+                return [...prev, ...additions];
+            });
+            rememberLastSeen(incoming);
+            markConversationReadIfNeeded(incoming);
         } catch (err) {
             console.error('Error polling messages:', err);
         }
     };
 
-    const markUnreadAsRead = async (messagesList) => {
-        // Mark all unread messages from the other participant as read
-        for (const message of messagesList) {
-            if (message.sender_id !== currentUser.id && !message.read_at) {
-                try {
-                    await messagesAPI.markMessageRead(message.id);
-                } catch (err) {
-                    console.error('Error marking message as read:', err);
-                }
-            }
+    // If the batch we just received includes any unread from someone else,
+    // fire a single batch mark-read for the whole conversation.
+    const markConversationReadIfNeeded = async (batch) => {
+        const hasUnreadFromOther = batch.some(
+            (m) => m.sender_id !== currentUser.id && !m.read_at
+        );
+        if (!hasUnreadFromOther) return;
+        try {
+            await messagesAPI.markConversationRead(conversation.id);
+            // Tell BottomNav to drop the Messages badge immediately instead of
+            // waiting for its 4s polling tick.
+            window.dispatchEvent(new Event('messages-changed'));
+        } catch (err) {
+            console.error('Error batch marking read:', err);
         }
     };
 
@@ -124,11 +148,11 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                 attachmentUrl,
                 replyToId
             );
-            setMessages([...messages, data.message]);
-            setReplyingTo(null); // Clear reply after sending
-            if (onMessageSent) {
-                onMessageSent();
-            }
+            setMessages((prev) => [...prev, data.message]);
+            // Track this message so the next delta poll skips it.
+            if (data.message?.id) rememberLastSeen([data.message]);
+            setReplyingTo(null);
+            if (onMessageSent) onMessageSent();
         } catch (err) {
             setError('Failed to send message');
             console.error('Error sending message:', err);
