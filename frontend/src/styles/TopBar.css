@@ -1,14 +1,16 @@
 .topBar {
     width: 100%;
-    padding: 6px;
-    padding-right: 6px;
+    /* Symmetric horizontal padding + a bit more top/bottom room. Was 6px
+       everywhere plus a redundant padding-right of the same value. */
+    padding: 8px 12px;
     position: relative;
     z-index: 20;
     box-sizing: border-box;
 
     pointer-events: none;
     display: flex;
-    gap: 8px;
+    justify-content: space-between;   /* search takes remaining width, menu pins right */
+    gap: 10px;
     align-items: center;
 }
 
@@ -19,12 +21,14 @@
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
 
-    max-width: 298px;
-
+    /* Was a hardcoded 298px — on wider viewports it left a big blank gap to
+       the right of the search bar. Let it grow with the row instead. */
     border-radius: 12px;
-    padding: 14px 14px;
-    flex: 1;
+    padding: 10px 14px;
+    flex: 1 1 auto;
     min-width: 0;
+    height: 40px;                     /* match the menu button so they align */
+    box-sizing: border-box;
 
     display: flex;
     align-items: center;

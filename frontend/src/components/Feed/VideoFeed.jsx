@@ -3,6 +3,8 @@ import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI, adminPost
 import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link, Trash2, AlertOctagon, Folder } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
+import ConfirmDialog from '../ConfirmDialog';
+import AccountTypeBadge from '../AccountTypeBadge';
 import { useAuth } from '../../hooks/useAuth';
 
 const REPORT_REASONS = [
@@ -131,12 +133,21 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     videoRefs.current.forEach((vid) => { if (vid) vid.muted = muted; });
   }, [muted]);
 
+  // Whether `selectedPost` is currently in the caller's favorites. Fetched
+  // lazily when the options modal opens so the ⭐ icon can render filled.
+  const [selectedPostIsFavorited, setSelectedPostIsFavorited] = useState(false);
+
   const handleOpenOptions = (post, e) => {
     e.stopPropagation();
     setSelectedPost(post);
+    setSelectedPostIsFavorited(false); // reset while we fetch
     setShowOptionsModal(true);
     const active = videoRefs.current[activeIndex];
     if (active) try { active.pause(); } catch {}
+    // Fetch favorited state so the star reflects reality when the modal opens.
+    favoritesAPI.checkFavorite(post.id, post.type)
+      .then((r) => setSelectedPostIsFavorited(!!r.is_favorited))
+      .catch(() => setSelectedPostIsFavorited(false));
   };
 
   const handleClick = (e) => {
@@ -220,7 +231,9 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     if (!selectedPost) return;
     closeOptionsModal();
     try {
-      const result = await favoritesAPI.toggleFavorite(selectedPost.id);
+      // Backend accepts video_id or photo_post_id — pick based on selectedPost.type.
+      const result = await favoritesAPI.toggleFavorite(selectedPost.id, selectedPost.type);
+      setSelectedPostIsFavorited(!!result.favorited);
       showFeedback('favorite', result.favorited ? 'Added to favorites' : 'Removed from favorites');
     } catch (error) {
       showFeedback('favorite', 'Failed to update favorites');
@@ -259,16 +272,26 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     }
   };
 
-  const canDeleteSelectedPost = () => {
-    if (!selectedPost || !user) return false;
-    if (selectedPost.user && user.id) return selectedPost.user === user.id;
-    if (selectedPost.user_username && user.username) return selectedPost.user_username === user.username;
+  const isPostMine = (post) => {
+    if (!post || !user) return false;
+    if (post.user && user.id) return post.user === user.id;
+    if (post.user_username && user.username) return post.user_username === user.username;
     return false;
   };
 
-  const handleDeletePost = async () => {
+  const canDeleteSelectedPost = () => isPostMine(selectedPost);
+
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  const handleDeletePost = () => {
     if (!selectedPost) return;
-    if (!window.confirm('Delete this post?')) return;
+    setDeleteConfirmOpen(true);
+  };
+
+  const performDeletePost = async () => {
+    if (!selectedPost) return;
+    setDeleteBusy(true);
     try {
       if (selectedPost.type === 'video') {
         await videosAPI.deleteVideo(selectedPost.id);
@@ -277,10 +300,13 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
         await photosAPI.deletePost(selectedPost.id);
         setPosts((prev) => prev.filter((p) => !(p.type === 'photo' && p.id === selectedPost.id)));
       }
+      setDeleteConfirmOpen(false);
       closeOptionsModal();
       showFeedback('favorite', 'Post deleted');
     } catch (err) {
       alert(err.message || 'Failed to delete post');
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -364,7 +390,11 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                   if (onProfileClick) onProfileClick(post.user_username || post.username || post.user);
                 }}
               >
-                @{post.user_username || post.username || post.user}
+                <span className="feedSub__handle">
+                  @{post.user_username || post.username || post.user}
+                </span>
+                {/* Small pill signalling talent / agency / agency_talent — nothing for `user`. */}
+                <AccountTypeBadge type={post.user_account_type} />
               </div>
 
               {(post.subfolder_name || post.folder_path) && (
@@ -457,7 +487,21 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
               ) : null}
 
               <div className="feedHeaderOptions">
-                <button 
+                {isPostMine(post) && (
+                  <button
+                    className="feedIconButton feedIconButton--danger"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedPost(post);
+                      setDeleteConfirmOpen(true);
+                    }}
+                    aria-label="Delete post"
+                    title="Delete post"
+                  >
+                    <Trash2 size={20} />
+                  </button>
+                )}
+                <button
                   className="feedIconButton"
                   onClick={(e) => handleOpenOptions(post, e)}
                   aria-label="More options"
@@ -501,11 +545,15 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
               <button className="modal-close-x" onClick={closeOptionsModal}><X size={20} /></button>
             </div>
             <div className="video-options-list">
-              <button className="video-option-btn" onClick={() => {
-                if (selectedPost?.type !== 'video') return showFeedback('favorite', 'Favorites available for videos');
-                handleFavorite();
-              }}>
-                <Star size={20} /><span>Favorite</span>
+              <button className="video-option-btn" onClick={handleFavorite}>
+                {/* Filled + gold when the caller has this post favorited,
+                    outline otherwise. Reflects state fetched on modal open. */}
+                <Star
+                  size={20}
+                  fill={selectedPostIsFavorited ? '#facc15' : 'none'}
+                  color={selectedPostIsFavorited ? '#facc15' : 'currentColor'}
+                />
+                <span>{selectedPostIsFavorited ? 'Favorited' : 'Favorite'}</span>
               </button>
               <button className="video-option-btn" onClick={handleShare}>
                 <Share size={20} /><span>Share</span>
@@ -618,6 +666,19 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
             </div>
          </div>
       )}
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="Delete this post?"
+        message="This can't be undone."
+        details={selectedPost?.type === 'photo' && Array.isArray(selectedPost?.images) && selectedPost.images.length > 1
+          ? `All ${selectedPost.images.length} images in this post will be removed.`
+          : null}
+        confirmLabel="Delete"
+        busy={deleteBusy}
+        onConfirm={performDeletePost}
+        onCancel={() => setDeleteConfirmOpen(false)}
+      />
     </>
   );
 };

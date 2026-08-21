@@ -78,16 +78,24 @@ WSGI_APPLICATION = 'server.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': config('DB_NAME', default='portfolio_db'),
-        'USER': config('DB_USER', default='brandon'),
-        'PASSWORD': config('DB_PASSWORD', default=''),
-        'HOST': config('DB_HOST', default='localhost'),
-        'PORT': config('DB_PORT', default='5432'),
+if config('USE_SQLITE', default=False, cast=bool):
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': config('DB_NAME', default='portfolio_db'),
+            'USER': config('DB_USER', default='brandon'),
+            'PASSWORD': config('DB_PASSWORD', default=''),
+            'HOST': config('DB_HOST', default='localhost'),
+            'PORT': config('DB_PORT', default='5432'),
+        }
+    }
 
 
 # Password validation
@@ -140,10 +148,11 @@ CSRF_TRUSTED_ORIGINS = [
     "https://www.portf4olio.com",
 ]
 
-# Session cookie settings (for cross-origin cookies)
-# Secure cookies should only be required in production HTTPS environments.
-SESSION_COOKIE_SAMESITE = 'None'
-CSRF_COOKIE_SAMESITE = 'None'
+# Session cookie settings.
+# Browsers require SameSite=None cookies to also be Secure (HTTPS). In DEBUG we
+# serve over plain HTTP on localhost, so use Lax there; None+Secure in prod.
+SESSION_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
+CSRF_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 
@@ -186,10 +195,45 @@ ADMIN_EMAIL = config('ADMIN_EMAIL', default='')  # set in .env
 GCS_BUCKET = config('GCS_BUCKET', default='')
 GCS_PROJECT = config('GCS_PROJECT', default='')
 
-# File Upload Settings (300MB max for messaging attachments)
-DATA_UPLOAD_MAX_MEMORY_SIZE = 314572800  # 300MB in bytes
-FILE_UPLOAD_MAX_MEMORY_SIZE = 314572800  # 300MB in bytes
-MAX_MESSAGE_ATTACHMENT_SIZE = 314572800  # 300MB - used in views for validation
+# Local media storage (used automatically when GCS_BUCKET is empty).
+# Files land under backend/media/ and are served by Django at /media/... in DEBUG.
+# Production hosting either serves this directory via a webserver or uses GCS.
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# File Upload Settings
+# Single source of truth for the "large upload" ceiling (posts + message attachments).
+# Profile pictures use their own smaller cap enforced in the view.
+MAX_UPLOAD_SIZE = 300 * 1024 * 1024  # 300 MB
+DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE
+FILE_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE
+MAX_MESSAGE_ATTACHMENT_SIZE = MAX_UPLOAD_SIZE  # kept for backwards compat with existing view code
+MAX_PROFILE_PICTURE_SIZE = 10 * 1024 * 1024  # 10 MB
+
+# Explicit MIME allowlists — never trust the browser-supplied `image/*` prefix
+# because that permits SVG (which can carry <script>) and other risky types.
+ALLOWED_IMAGE_MIME_TYPES = frozenset({
+    'image/jpeg',
+    'image/jpg',   # some clients send this variant
+    'image/pjpeg', # progressive JPEG variant
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/heic',
+    'image/heif',
+})
+ALLOWED_VIDEO_MIME_TYPES = frozenset({
+    'video/mp4',
+    'video/quicktime',   # .mov (iPhone default)
+    'video/webm',
+    'video/x-msvideo',   # .avi
+    'video/ogg',
+    'video/x-matroska',  # .mkv
+})
+
+# Google Sign-in (OAuth Client ID from https://console.cloud.google.com/apis/credentials)
+# Only the Client ID is needed — GIS uses a public JWT flow, there's no secret.
+GOOGLE_OAUTH_CLIENT_ID = config('GOOGLE_OAUTH_CLIENT_ID', default='')
 
 # Stripe Configuration
 STRIPE_PUBLIC_KEY = config('STRIPE_PUBLIC_KEY', default='pk_test_51SxhOaGUJLqEEvhhiEuLA54Y1oWzTtw8ZXVNlZe9MORX19cSIOrcu2ITYlWQoFdvps2Zy46Cpp9pBAqcHzRcTYvT00yNRiH3z8')

@@ -3,14 +3,47 @@ import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
-import { adminPostsAPI } from "../services/api";
+import { authAPI } from "../services/api";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin, onNavigateToBio }) {
-    const { user, logout } = useAuth();
+    const { user, logout, deleteAccount } = useAuth();
 
     const isAdmin = user?.account_type === 'admin';
 
-    // Password change state (admin only)
+    // Account delete state
+    const [showDeleteSection, setShowDeleteSection] = useState(false);
+    const [deleteUsername, setDeleteUsername] = useState('');
+    const [deletePassword, setDeletePassword] = useState('');
+    const [deleteError, setDeleteError] = useState('');
+    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+    const [deletingAccount, setDeletingAccount] = useState(false);
+
+    const resetDeleteForm = () => {
+        setDeleteUsername('');
+        setDeletePassword('');
+        setDeleteError('');
+    };
+
+    const canRequestDelete = deleteUsername.trim() === user?.username && deletePassword.length > 0;
+
+    const performDeleteAccount = async () => {
+        setDeleteError('');
+        setDeletingAccount(true);
+        try {
+            const result = await deleteAccount(deleteUsername.trim(), deletePassword);
+            if (!result.success) {
+                setDeleteError(result.error || 'Failed to delete account.');
+                setDeleteConfirmOpen(false);
+                return;
+            }
+            // Success: session cleared inside the hook; App will show Auth.
+            // Nothing else to do here — parent re-renders based on `user` state.
+        } finally {
+            setDeletingAccount(false);
+        }
+    };
+
     const [showPasswordSection, setShowPasswordSection] = useState(false);
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -19,11 +52,16 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
     const [passwordSuccess, setPasswordSuccess] = useState('');
     const [changingPassword, setChangingPassword] = useState(false);
 
-
-
     const handleLogout = async () => {
         await logout();
-        // After logout, user will be null and App.jsx will show Auth page
+    };
+
+    const resetPasswordForm = () => {
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setPasswordError('');
+        setPasswordSuccess('');
     };
 
     const handleChangePassword = async () => {
@@ -34,25 +72,26 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
             setPasswordError('All fields are required');
             return;
         }
-
         if (newPassword !== confirmPassword) {
             setPasswordError('New passwords do not match');
             return;
         }
-
-        if (newPassword.length < 6) {
-            setPasswordError('Password must be at least 6 characters');
+        if (newPassword.length < 8) {
+            setPasswordError('Password must be at least 8 characters');
+            return;
+        }
+        if (currentPassword === newPassword) {
+            setPasswordError('New password must differ from your current password');
             return;
         }
 
         setChangingPassword(true);
         try {
-            await adminPostsAPI.changePassword(currentPassword, newPassword, confirmPassword);
-            setPasswordSuccess('Password changed successfully');
+            await authAPI.changePassword(currentPassword, newPassword, confirmPassword);
+            setPasswordSuccess('Password changed successfully.');
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
-            setShowPasswordSection(false);
         } catch (err) {
             setPasswordError(err.message || 'Failed to change password');
         } finally {
@@ -125,25 +164,35 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                                 Admin Analytics
                             </button>
                         )}
-                        {isAdmin && (
-                            <button
-                                className="settings-button password-button"
-                                onClick={() => setShowPasswordSection(!showPasswordSection)}
-                            >
-                                {showPasswordSection ? 'Cancel Password Change' : 'Reset Password'}
-                            </button>
-                        )}
+                        <button
+                            className="settings-button password-button"
+                            onClick={() => {
+                                if (showPasswordSection) resetPasswordForm();
+                                setShowPasswordSection(!showPasswordSection);
+                            }}
+                        >
+                            {showPasswordSection ? 'Cancel Password Change' : 'Reset Password'}
+                        </button>
                         <button
                             className="settings-button logout-button"
                             onClick={handleLogout}
                         >
                             Log Out
                         </button>
+                        <button
+                            className="settings-button delete-account-button"
+                            onClick={() => {
+                                if (showDeleteSection) resetDeleteForm();
+                                setShowDeleteSection(!showDeleteSection);
+                            }}
+                        >
+                            {showDeleteSection ? 'Cancel Account Deletion' : 'Delete Account'}
+                        </button>
                     </div>
                 </div>
 
-                {/* Password Change Section (Admin Only) */}
-                {isAdmin && showPasswordSection && (
+                {/* Password Change Section */}
+                {showPasswordSection && (
                     <div className="settings-section">
                         <h2 className="settings-section-title">Change Password</h2>
                         <div className="password-change-form">
@@ -200,6 +249,70 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                         </div>
                     </div>
                 )}
+
+                {/* Delete Account Section */}
+                {showDeleteSection && (
+                    <div className="settings-section delete-account-section">
+                        <h2 className="settings-section-title">Delete Account</h2>
+                        <div className="delete-account-form">
+                            <div className="delete-account-warning">
+                                This is permanent. Your posts, folders, messages, and profile will be
+                                removed and can't be recovered.
+                                {user?.account_type === 'agency' && (
+                                    <> Any talents linked to your agency will keep their accounts and
+                                    become standalone Talent accounts.</>
+                                )}
+                            </div>
+                            {deleteError && (
+                                <div className="password-message error">{deleteError}</div>
+                            )}
+                            <div className="password-input-group">
+                                <label>Type your username to confirm: <strong>{user?.username}</strong></label>
+                                <div className="password-input-wrapper">
+                                    <input
+                                        type="text"
+                                        value={deleteUsername}
+                                        onChange={(e) => setDeleteUsername(e.target.value)}
+                                        placeholder="Your username"
+                                        autoComplete="off"
+                                    />
+                                </div>
+                            </div>
+                            <div className="password-input-group">
+                                <label>Password</label>
+                                <div className="password-input-wrapper">
+                                    <input
+                                        type="password"
+                                        value={deletePassword}
+                                        onChange={(e) => setDeletePassword(e.target.value)}
+                                        placeholder="Enter your password"
+                                        autoComplete="current-password"
+                                    />
+                                </div>
+                            </div>
+                            <button
+                                className="settings-button delete-account-confirm"
+                                onClick={() => setDeleteConfirmOpen(true)}
+                                disabled={!canRequestDelete || deletingAccount}
+                            >
+                                Permanently Delete My Account
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                <ConfirmDialog
+                    open={deleteConfirmOpen}
+                    title="Delete your account?"
+                    message={`This will permanently delete "${user?.username}" and all associated content. This can't be undone.`}
+                    details={user?.account_type === 'agency'
+                        ? 'Your linked agency talents will be detached and kept as standalone Talent accounts.'
+                        : null}
+                    confirmLabel="Yes, delete forever"
+                    busy={deletingAccount}
+                    onConfirm={performDeleteAccount}
+                    onCancel={() => setDeleteConfirmOpen(false)}
+                />
             </SettingsLayout>
             <BottomNav onNavigate={onNavigate} />
         </div>

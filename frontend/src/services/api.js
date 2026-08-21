@@ -1,8 +1,20 @@
-const defaultApiBaseUrl = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
-  ? 'http://127.0.0.1:8000/api'
+// In dev, match the page's hostname (localhost or 127.0.0.1) so the cookie set by
+// the backend stays same-site with the browser origin. Cross-origin (localhost →
+// 127.0.0.1) drops session cookies under SameSite=Lax.
+const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+const defaultApiBaseUrl = isLocalHost
+  ? `http://${window.location.hostname}:8000/api`
   : 'https://api.portf4olio.com/api';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || defaultApiBaseUrl;
+
+// Kept in sync with backend settings.MAX_UPLOAD_SIZE / ALLOWED_*_MIME_TYPES.
+// Client-side enforcement is UX (fast rejection); the backend is still the source of truth.
+export const MAX_UPLOAD_BYTES = 300 * 1024 * 1024; // 300 MB
+export const MAX_PHOTOS_PER_POST = 5;
+export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
+export const ACCEPTED_VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-msvideo', 'video/ogg', 'video/x-matroska'];
+export const ACCEPT_ATTR = [...ACCEPTED_IMAGE_TYPES, ...ACCEPTED_VIDEO_TYPES].join(',');
 
 // Helper function to make API requests
 async function apiRequest(endpoint, options = {}) {
@@ -86,6 +98,48 @@ async function apiRequestMultipart(endpoint, formData, options = {}) {
   }
 
   return data;
+}
+
+/**
+ * Multipart upload with real progress + abort support (fetch has no upload progress API).
+ * onProgress receives a value between 0 and 1.
+ */
+export function uploadWithProgress(endpoint, formData, { onProgress, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE_URL}${endpoint}`);
+    xhr.withCredentials = true;
+
+    if (onProgress) {
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) onProgress(e.loaded / e.total);
+      });
+    }
+
+    xhr.addEventListener('load', () => {
+      let data = null;
+      try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { /* non-JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+      const err = new Error(data?.error || data?.message || `Upload failed (HTTP ${xhr.status})`);
+      err.status = xhr.status;
+      err.data = data;
+      reject(err);
+    });
+
+    xhr.addEventListener('error', () => reject(new Error('Network error during upload.')));
+    xhr.addEventListener('abort', () => {
+      const e = new Error('Upload cancelled');
+      e.name = 'AbortError';
+      reject(e);
+    });
+
+    if (signal) {
+      if (signal.aborted) { xhr.abort(); return; }
+      signal.addEventListener('abort', () => xhr.abort(), { once: true });
+    }
+
+    xhr.send(formData);
+  });
 }
 
 // Auth API functions
@@ -177,6 +231,72 @@ export const authAPI = {
         username_or_email: usernameOrEmail,
         password,
       }),
+    });
+  },
+
+  // Google Sign-in — pass the ID token returned by @react-oauth/google.
+  googleSignin: async (credential) => {
+    return apiRequest('/auth/google/', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+    });
+  },
+
+  verifyEmail: async (email, code) => {
+    return apiRequest('/auth/verify-email/', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    });
+  },
+
+  resendVerification: async (email) => {
+    return apiRequest('/auth/resend-verification/', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  passwordResetRequest: async (email) => {
+    return apiRequest('/auth/password-reset/request/', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  passwordResetConfirm: async (email, code, newPassword, newPasswordConfirm) => {
+    return apiRequest('/auth/password-reset/confirm/', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+        code,
+        new_password: newPassword,
+        new_password_confirm: newPasswordConfirm,
+      }),
+    });
+  },
+
+  changePassword: async (currentPassword, newPassword, newPasswordConfirm) => {
+    return apiRequest('/auth/change-password/', {
+      method: 'POST',
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+        new_password_confirm: newPasswordConfirm,
+      }),
+    });
+  },
+
+  updateBio: async (bio) => {
+    return apiRequest('/auth/me/bio/', {
+      method: 'PATCH',
+      body: JSON.stringify({ bio }),
+    });
+  },
+
+  deleteAccount: async (username, password) => {
+    return apiRequest('/auth/me/delete-account/', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
     });
   },
 
@@ -369,10 +489,6 @@ export const messagesAPI = {
     });
   },
 
-  getConversationMessages: async (conversationId) => {
-    return apiRequest(`/auth/messages/conversations/${conversationId}/messages/`);
-  },
-
   sendMessage: async (conversationId, content, attachmentType = 'none', attachmentUrl = null, replyTo = null) => {
     return apiRequest(`/auth/messages/conversations/${conversationId}/send/`, {
       method: 'POST',
@@ -398,8 +514,22 @@ export const messagesAPI = {
     });
   },
 
-  getUsers: async () => {
-    return apiRequest('/auth/users/');
+  // Mark every message in a conversation as read in one request (batch).
+  markConversationRead: async (conversationId) => {
+    return apiRequest(`/auth/messages/conversations/${conversationId}/mark-read/`, {
+      method: 'POST',
+    });
+  },
+
+  // Delta-fetch: pass sinceId to get only messages newer than that id.
+  getConversationMessages: async (conversationId, sinceId = null) => {
+    const q = sinceId != null ? `?since=${sinceId}` : '';
+    return apiRequest(`/auth/messages/conversations/${conversationId}/messages/${q}`);
+  },
+
+  // Badge data for the Messages tab in the bottom nav.
+  getUnreadSummary: async () => {
+    return apiRequest('/auth/messages/unread-summary/');
   },
 };
 
@@ -472,6 +602,15 @@ export const videosAPI = {
       method: 'POST',
       body: JSON.stringify({ privacy }),
     });
+  },
+
+  // Upload with real progress + abort. `opts.onProgress(0..1)` and `opts.signal`.
+  uploadVideoWithProgress: async (file, folderId = null, description = '', opts = {}) => {
+    const fd = new FormData();
+    fd.append('video', file);
+    if (folderId) fd.append('folder_id', folderId);
+    if (description) fd.append('description', description);
+    return uploadWithProgress('/auth/videos/upload/', fd, opts);
   },
 };
 
@@ -680,6 +819,15 @@ export const photosAPI = {
       body: JSON.stringify({ privacy }),
     });
   },
+
+  // Upload with real progress + abort. `opts.onProgress(0..1)` and `opts.signal`.
+  uploadPhotosWithProgress: async (files, folderId = null, description = '', opts = {}) => {
+    const fd = new FormData();
+    files.slice(0, MAX_PHOTOS_PER_POST).forEach((f) => fd.append('images', f));
+    if (folderId) fd.append('folder_id', folderId);
+    if (description) fd.append('description', description);
+    return uploadWithProgress('/auth/photos/upload/', fd, opts);
+  },
 };
 
 // Unified Posts API
@@ -765,13 +913,15 @@ export const messageReportsAPI = {
   },
 };
 
-// Favorites API functions (Videos)
+// Favorites API functions (Videos + Photo posts)
 export const favoritesAPI = {
-  // Toggle favorite (add or remove)
-  toggleFavorite: async (videoId) => {
+  // Toggle favorite (add or remove). `postType` is 'video' or 'photo'; falls
+  // back to 'video' so existing call sites keep working unchanged.
+  toggleFavorite: async (postId, postType = 'video') => {
+    const body = postType === 'photo' ? { photo_post_id: postId } : { video_id: postId };
     return apiRequest('/auth/favorites/toggle/', {
       method: 'POST',
-      body: JSON.stringify({ video_id: videoId }),
+      body: JSON.stringify(body),
     });
   },
 
@@ -780,9 +930,10 @@ export const favoritesAPI = {
     return apiRequest('/auth/favorites/my/');
   },
 
-  // Check if video is favorited
-  checkFavorite: async (videoId) => {
-    return apiRequest(`/auth/favorites/check/${videoId}/`);
+  // Check if a post (video or photo) is favorited. `postType` matches toggle().
+  checkFavorite: async (postId, postType = 'video') => {
+    const q = postType === 'photo' ? '?type=photo' : '';
+    return apiRequest(`/auth/favorites/check/${postId}/${q}`);
   },
 };
 

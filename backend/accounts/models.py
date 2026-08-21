@@ -97,6 +97,19 @@ class User(AbstractUser):
     subscription_status = models.CharField(max_length=50, blank=True, null=True)  # active, past_due, canceled, etc.
     subscription_current_period_end = models.DateTimeField(null=True, blank=True)
     upgraded_at = models.DateTimeField(null=True, blank=True)  # When user upgraded to Talent/Agency via subscription
+
+    # Email verification (OTP)
+    is_email_verified = models.BooleanField(default=False)
+    email_verification_code = models.CharField(max_length=6, blank=True, null=True)
+    email_verification_expires_at = models.DateTimeField(null=True, blank=True)
+    email_verification_attempts = models.PositiveIntegerField(default=0)
+    email_verification_sent_at = models.DateTimeField(null=True, blank=True)
+
+    # Password reset (OTP)
+    password_reset_code = models.CharField(max_length=6, blank=True, null=True)
+    password_reset_expires_at = models.DateTimeField(null=True, blank=True)
+    password_reset_attempts = models.PositiveIntegerField(default=0)
+    password_reset_sent_at = models.DateTimeField(null=True, blank=True)
     
     class Meta:
         db_table = 'users'
@@ -141,12 +154,129 @@ class User(AbstractUser):
     def __str__(self):
         return self.username
 
+    def get_collaboration_count(self):
+        """Number of DM conversations where BOTH parties have sent at least one
+        message. Symmetric — Alice DMing Bob counts once for each of them once
+        Bob replies. Computed live so it always matches reality (the legacy
+        `collaboration_count` denormalized field drifts and is ignored)."""
+        return _qualifying_collab_conversations(self).count()
+
     def generate_private_folder_invite_code(self):
         """Generate a unique invite code for private folder access"""
         import secrets
         self.private_folder_invite_code = secrets.token_urlsafe(16)
         self.save(update_fields=['private_folder_invite_code'])
         return self.private_folder_invite_code
+
+    def generate_email_verification_code(self):
+        """Generate a 6-digit OTP for email verification. 10 min expiry."""
+        import secrets
+        from datetime import timedelta
+        from django.utils import timezone
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self.email_verification_code = code
+        self.email_verification_expires_at = timezone.now() + timedelta(minutes=10)
+        self.email_verification_attempts = 0
+        self.email_verification_sent_at = timezone.now()
+        self.save(update_fields=[
+            'email_verification_code',
+            'email_verification_expires_at',
+            'email_verification_attempts',
+            'email_verification_sent_at',
+        ])
+        return code
+
+    def verify_email_code(self, submitted_code):
+        """Verify submitted OTP. Returns (ok: bool, reason: str)."""
+        from django.utils import timezone
+        if self.is_email_verified:
+            return True, 'already_verified'
+        if not self.email_verification_code or not self.email_verification_expires_at:
+            return False, 'no_code_pending'
+        if timezone.now() > self.email_verification_expires_at:
+            return False, 'expired'
+        if self.email_verification_attempts >= 5:
+            return False, 'too_many_attempts'
+        # Constant-time-ish comparison
+        if str(submitted_code).strip() != self.email_verification_code:
+            self.email_verification_attempts += 1
+            self.save(update_fields=['email_verification_attempts'])
+            return False, 'invalid_code'
+        self.is_email_verified = True
+        self.email_verification_code = None
+        self.email_verification_expires_at = None
+        self.email_verification_attempts = 0
+        self.save(update_fields=[
+            'is_email_verified',
+            'email_verification_code',
+            'email_verification_expires_at',
+            'email_verification_attempts',
+        ])
+        return True, 'verified'
+
+    def can_resend_verification(self):
+        """Rate-limit resends to 1 per 60 seconds. Returns (ok, seconds_remaining)."""
+        from django.utils import timezone
+        if not self.email_verification_sent_at:
+            return True, 0
+        delta = (timezone.now() - self.email_verification_sent_at).total_seconds()
+        if delta >= 60:
+            return True, 0
+        return False, int(60 - delta)
+
+    def generate_password_reset_code(self):
+        """Generate a 6-digit OTP for password reset. 10 min expiry."""
+        import secrets
+        from datetime import timedelta
+        from django.utils import timezone
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self.password_reset_code = code
+        self.password_reset_expires_at = timezone.now() + timedelta(minutes=10)
+        self.password_reset_attempts = 0
+        self.password_reset_sent_at = timezone.now()
+        self.save(update_fields=[
+            'password_reset_code',
+            'password_reset_expires_at',
+            'password_reset_attempts',
+            'password_reset_sent_at',
+        ])
+        return code
+
+    def verify_password_reset_code(self, submitted_code):
+        """Check a submitted reset OTP without consuming it. Returns (ok, reason)."""
+        from django.utils import timezone
+        if not self.password_reset_code or not self.password_reset_expires_at:
+            return False, 'no_code_pending'
+        if timezone.now() > self.password_reset_expires_at:
+            return False, 'expired'
+        if self.password_reset_attempts >= 5:
+            return False, 'too_many_attempts'
+        if str(submitted_code).strip() != self.password_reset_code:
+            self.password_reset_attempts += 1
+            self.save(update_fields=['password_reset_attempts'])
+            return False, 'invalid_code'
+        return True, 'ok'
+
+    def consume_password_reset(self):
+        """Clear reset state after a successful password change."""
+        self.password_reset_code = None
+        self.password_reset_expires_at = None
+        self.password_reset_attempts = 0
+        self.save(update_fields=[
+            'password_reset_code',
+            'password_reset_expires_at',
+            'password_reset_attempts',
+        ])
+
+    def can_resend_password_reset(self):
+        """Rate-limit reset sends to 1 per 60 seconds."""
+        from django.utils import timezone
+        if not self.password_reset_sent_at:
+            return True, 0
+        delta = (timezone.now() - self.password_reset_sent_at).total_seconds()
+        if delta >= 60:
+            return True, 0
+        return False, int(60 - delta)
 
     def generate_agency_invite_code(self):
         """Generate a unique invite code for agency talent registration (agencies only)"""
@@ -654,14 +784,38 @@ class FavoriteVideo(models.Model):
         related_name='favorited_by'
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    
+
     class Meta:
         db_table = 'favorite_videos'
         ordering = ['-created_at']
         unique_together = ['user', 'video']
-    
+
     def __str__(self):
         return f"{self.user.username} favorited video {self.video.id}"
+
+
+class FavoritePhotoPost(models.Model):
+    """User's favorited photo posts. Mirrors FavoriteVideo so the two behave
+    identically end-to-end (single toggle endpoint, single check endpoint)."""
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='favorite_photo_posts',
+    )
+    photo_post = models.ForeignKey(
+        'PhotoPost',
+        on_delete=models.CASCADE,
+        related_name='favorited_by',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'favorite_photo_posts'
+        ordering = ['-created_at']
+        unique_together = ['user', 'photo_post']
+
+    def __str__(self):
+        return f"{self.user.username} favorited photo post {self.photo_post_id}"
 
 
 class FavoriteTalent(models.Model):
@@ -1072,26 +1226,47 @@ def create_default_folders_for_new_user(sender, instance, created, **kwargs):
     if created:
         PostFolder.create_default_structure(instance)
         
-# Signal to update User's collaboration_count
-@receiver(post_save, sender=Message)
-def update_collab_count(sender, instance, created, **kwargs):
-    if created and instance.conversation.messages.count() == 1:
-        
-        conversation = instance.conversation
-        
-        # Get the Sender OBJECT
-        sender_obj = instance.sender 
-        
-        # Get the Participant OBJECTS
-        p1_obj = conversation.participant1
-        p2_obj = conversation.participant2
-        
-        # Compare Objects to find the recipient
-        if sender_obj == p1_obj:
-            recipient = p2_obj
-        else:
-            recipient = p1_obj
-            
-        # Now 'recipient' is a User Object, so we can save it.
-        recipient.collaboration_count += 1
-        recipient.save(update_fields=['collaboration_count'])
+# -----------------------------------------------------------------------------
+# Collaboration count — live-computed. The denormalized `User.collaboration_count`
+# column is left on the model for schema stability but is no longer read.
+# -----------------------------------------------------------------------------
+
+def _qualifying_collab_conversations(user):
+    """Conversations where `user` is a participant AND BOTH participants have
+    sent at least one message. Returned as a queryset for further use (e.g. sum).
+    """
+    from django.db.models import Exists, OuterRef
+    # Only need to check that the "other" participant sent something too —
+    # asking about `user` themselves is implicit (they're in the convo).
+    other_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+    ).exclude(sender=user)
+    self_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+        sender=user,
+    )
+    return Conversation.objects.filter(
+        Q(participant1=user) | Q(participant2=user)
+    ).annotate(
+        _other=Exists(other_sent),
+        _self=Exists(self_sent),
+    ).filter(_other=True, _self=True)
+
+
+def qualifying_collab_conversation_ids():
+    """All conversations where BOTH participants have sent >= 1 message.
+    Used by admin analytics for the platform-wide total (counted once per
+    conversation, not doubled)."""
+    from django.db.models import Exists, OuterRef
+    p1_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+        sender=OuterRef('participant1'),
+    )
+    p2_sent = Message.objects.filter(
+        conversation=OuterRef('pk'),
+        sender=OuterRef('participant2'),
+    )
+    return Conversation.objects.annotate(
+        _p1=Exists(p1_sent),
+        _p2=Exists(p2_sent),
+    ).filter(_p1=True, _p2=True)

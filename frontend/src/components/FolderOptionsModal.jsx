@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { FiX, FiGlobe, FiLock, FiEyeOff, FiTrash2, FiLoader } from 'react-icons/fi';
+import ConfirmDialog from './ConfirmDialog';
 import '../styles/FolderOptionsModal.css';
 
 export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpdate, onDelete }) {
     const [selectedPrivacy, setSelectedPrivacy] = useState(folder.privacy || folder.privacy_type || 'public');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [confirmOpen, setConfirmOpen] = useState(false);
+
+    const videoCount = folder.video_count || 0;
+    const photoCount = folder.photo_post_count || 0;
+    const totalPosts = videoCount + photoCount;
+    const cascadeDetails = totalPosts > 0
+        ? `${videoCount ? `${videoCount} video${videoCount === 1 ? '' : 's'}` : ''}${videoCount && photoCount ? ' and ' : ''}${photoCount ? `${photoCount} photo post${photoCount === 1 ? '' : 's'}` : ''} inside will also be removed.`
+        : null;
 
     const handleSavePrivacy = async () => {
         if (selectedPrivacy === (folder.privacy || folder.privacy_type)) {
@@ -26,16 +35,12 @@ export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpd
         }
     };
 
-    const handleDelete = async () => {
-        if (!confirm(`Are you sure you want to delete "${folder.name}"? This action cannot be undone.`)) {
-            return;
-        }
-
+    const performDelete = async () => {
         setSaving(true);
         setError('');
-
         try {
             await onDelete(folder.id, isSubfolder);
+            setConfirmOpen(false);
             onClose();
         } catch (err) {
             setError(err.message || 'Failed to delete folder');
@@ -48,10 +53,12 @@ export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpd
         <div className="folder-options-overlay" onClick={onClose}>
             <div className="folder-options-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="folder-options-header">
-                    <h3>Folder Options</h3>
-                    <button className="folder-options-close" onClick={onClose}>
+                    <div className="">
+                        <h3>Folder Options</h3>
+                    </div>
+                    <div className="folder-options-close" onClick={onClose}>
                         <FiX size={20} />
-                    </button>
+                    </div>
                 </div>
 
                 <div className="folder-options-content">
@@ -110,12 +117,22 @@ export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpd
                         <button
                             type="button"
                             className="folder-options-delete"
-                            onClick={handleDelete}
+                            onClick={() => setConfirmOpen(true)}
                             disabled={saving}
                         >
                             <FiTrash2 size={16} />
                             <span>Delete Folder</span>
                         </button>
+                        <ConfirmDialog
+                            open={confirmOpen}
+                            title={`Delete "${folder.name}"?`}
+                            message="This can't be undone."
+                            details={cascadeDetails}
+                            confirmLabel="Delete"
+                            busy={saving}
+                            onConfirm={performDelete}
+                            onCancel={() => setConfirmOpen(false)}
+                        />
 
                         <div className="folder-options-main-actions">
                             <button

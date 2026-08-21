@@ -66,6 +66,7 @@
     font-weight: 600;
     font-size: 14px;
     text-align: left !important;
+    color: white;
 }
 
 .support-option-desc {
@@ -451,19 +452,33 @@
     gap: 20px;
 }
 
-a {
+/* Was `a {}` globally — that inflated every anchor on the app. Scoped to the
+   two download buttons so the new external-resource links (or any future
+   anchor) keep their own styling. */
+.IOS-DownloadBtn,
+.Android-DownloadBtn {
     border-radius: 8px;
-    border: 1px solid transparent;
+    border: 1px solid #646cff;
     padding: 0.6em 1.2em;
     font-size: 1em;
     font-weight: 500;
     font-family: inherit;
     background-color: #1a1a1a;
+    color: inherit;
+    text-decoration: none;
     cursor: pointer;
-    border-color: #646cff;
     transition: border-color 0.25s;
 }
 
-a:hover {
-  border-color: rgb(84, 92, 237);
+.IOS-DownloadBtn:hover,
+.Android-DownloadBtn:hover {
+    border-color: rgb(84, 92, 237);
 }
+
+/* External-resource links reuse the .support-option-btn look. Reset the
+   default anchor decoration/color so they render identically to the buttons. */
+.support-option-link {
+    text-decoration: none;
+    color: inherit;
+}
+.support-option-link:hover { text-decoration: none; }
