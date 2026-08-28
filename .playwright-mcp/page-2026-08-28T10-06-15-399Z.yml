@@ -1,0 +1,16 @@
+- generic [ref=e7]:
+  - button [ref=e8] [cursor=pointer]
+  - heading "Admin Login" [level=1] [ref=e70]
+  - paragraph [ref=e12]: Only admin accounts can log in here.
+  - generic [ref=e71]: Password reset. Please log in with your new password.
+  - generic [ref=e13]:
+    - generic [ref=e72]:
+      - generic [ref=e73]: Username or Email
+      - textbox "Username or Email" [ref=e74]:
+        - /placeholder: Enter admin username or email
+    - generic [ref=e75]:
+      - generic [ref=e76]: Password
+      - textbox "Password" [ref=e77]:
+        - /placeholder: Enter admin password
+    - button "Forgot password?" [ref=e79] [cursor=pointer]
+    - button "Login" [ref=e80] [cursor=pointer]

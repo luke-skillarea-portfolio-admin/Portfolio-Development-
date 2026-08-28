@@ -1,0 +1,5 @@
+- alertdialog [ref=e5]:
+  - generic "Close" [ref=e6] [cursor=pointer]
+  - heading "Email verified" [level=2] [ref=e13]
+  - paragraph [ref=e14]: You are now logged in.
+  - button "OK" [active] [ref=e16] [cursor=pointer]

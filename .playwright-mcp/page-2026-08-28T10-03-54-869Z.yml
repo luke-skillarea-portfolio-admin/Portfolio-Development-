@@ -1,0 +1,23 @@
+- generic [ref=e7]:
+  - button [ref=e8] [cursor=pointer]
+  - heading "Reset Password" [level=1] [ref=e30]
+  - paragraph [ref=e12]: Enter the code from your email and choose a new password.
+  - generic [ref=e13]:
+    - generic [ref=e31]:
+      - generic [ref=e32]: Email
+      - textbox "Email" [ref=e33]:
+        - /placeholder: admin@example.com
+    - generic [ref=e34]:
+      - generic [ref=e35]: Verification code
+      - textbox "Verification code" [ref=e36]:
+        - /placeholder: 6-digit code
+    - generic [ref=e37]:
+      - generic [ref=e38]: New password
+      - textbox "New password" [ref=e39]:
+        - /placeholder: At least 8 characters
+    - generic [ref=e40]:
+      - generic [ref=e41]: Confirm new password
+      - textbox "Confirm new password" [ref=e42]:
+        - /placeholder: Re-enter new password
+    - button "Reset Password" [ref=e43] [cursor=pointer]
+  - button "Didn't get a code? Send again" [ref=e45] [cursor=pointer]

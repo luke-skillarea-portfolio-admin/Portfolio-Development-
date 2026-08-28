@@ -1,0 +1,5 @@
+- alertdialog [ref=f1e5]:
+  - generic "Close" [ref=f1e6] [cursor=pointer]
+  - heading "Verification failed" [level=2] [ref=f1e13]
+  - paragraph [ref=f1e14]: This verification link has expired. Please request a new one.
+  - button "OK" [active] [ref=f1e16] [cursor=pointer]

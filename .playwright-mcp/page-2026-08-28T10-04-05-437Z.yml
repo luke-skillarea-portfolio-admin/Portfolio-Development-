@@ -1,0 +1,11 @@
+- generic [ref=e7]:
+  - button [ref=e8] [cursor=pointer]
+  - heading "Forgot Password" [level=1] [ref=e46]
+  - paragraph [ref=e12]: Enter your admin email to receive a reset code.
+  - generic [ref=e13]:
+    - generic [ref=e47]:
+      - generic [ref=e48]: Email
+      - textbox "Email" [ref=e49]:
+        - /placeholder: admin@example.com
+    - button "Send Code" [ref=e50] [cursor=pointer]
+  - button "Already have a code? Enter it here" [ref=e52] [cursor=pointer]
