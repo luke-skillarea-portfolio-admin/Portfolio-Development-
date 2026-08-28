@@ -275,6 +275,25 @@ export const authAPI = {
     });
   },
 
+  adminPasswordResetRequest: async (email) => {
+    return apiRequest('/auth/admin/password-reset/request/', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  adminPasswordResetConfirm: async (email, code, newPassword, newPasswordConfirm) => {
+    return apiRequest('/auth/admin/password-reset/confirm/', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+        code,
+        new_password: newPassword,
+        new_password_confirm: newPasswordConfirm,
+      }),
+    });
+  },
+
   changePassword: async (currentPassword, newPassword, newPasswordConfirm) => {
     return apiRequest('/auth/change-password/', {
       method: 'POST',

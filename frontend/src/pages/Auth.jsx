@@ -147,8 +147,7 @@ export default function Auth({ onNavigate }) {
             return;
           }
           setPendingEmail(email);
-          setInfo('Account created. Check your email for a 6-digit verification code.');
-          setOtpCode('');
+          setInfo('Account created. Check your email for a verification link and click it to activate your account.');
           setMode('verify');
         } else if (accountType === 'agency_talent') {
           try {
@@ -160,15 +159,10 @@ export default function Auth({ onNavigate }) {
           }
         }
       } else if (mode === 'verify') {
-        if (!otpCode || otpCode.length !== 6) {
-          setError('Enter the 6-digit code from your email.');
-          return;
-        }
-        const result = await verifyEmail(pendingEmail, otpCode);
-        if (!result.success) {
-          setError(result.error || 'Verification failed');
-        }
-        // On success useAuth.setUser fires and App swaps to the feed.
+        // Link-based flow: nothing to submit. Users verify by clicking the
+        // link in their email; the "Resend link" button below is the only
+        // interaction here.
+        return;
       } else if (mode === 'forgot') {
         if (!email) {
           setError('Enter your account email.');
@@ -223,9 +217,9 @@ export default function Auth({ onNavigate }) {
     try {
       const result = await resendVerification(pendingEmail);
       if (!result.success) {
-        setError(result.error || 'Could not resend code');
+        setError(result.error || 'Could not resend link');
       } else {
-        setInfo('A new code has been sent (if you weren’t rate-limited).');
+        setInfo('A new verification link has been sent (if you weren’t rate-limited).');
       }
     } finally {
       setLoading(false);
@@ -431,8 +425,17 @@ export default function Auth({ onNavigate }) {
               </div>
             )}
 
-            {/* Verify / Reset: email confirmation (read-only) + OTP */}
-            {(mode === 'verify' || mode === 'reset') && (
+            {/* Verify: link-based flow, no code input */}
+            {mode === 'verify' && (
+              <div style={{ marginBottom: '20px', color: '#b0b0b0', fontSize: '14px', lineHeight: 1.5 }}>
+                We&apos;ve sent a verification link to{' '}
+                <strong style={{ color: '#e0e0e0' }}>{pendingEmail}</strong>.
+                Open your inbox and click the link to activate your account. Once verified you&apos;ll be logged in automatically.
+              </div>
+            )}
+
+            {/* Reset: email confirmation + OTP */}
+            {mode === 'reset' && (
               <>
                 <div style={{ marginBottom: '20px' }}>
                   <label htmlFor="pendingEmail" style={labelStyle}>Email</label>
@@ -443,7 +446,7 @@ export default function Auth({ onNavigate }) {
                     onChange={(e) => setPendingEmail(e.target.value)}
                     required
                     style={inputStyle}
-                    placeholder="Email you're verifying"
+                    placeholder="Email you're resetting"
                   />
                 </div>
                 <div style={{ marginBottom: '20px' }}>
@@ -542,9 +545,11 @@ export default function Auth({ onNavigate }) {
               </div>
             )}
 
-            <button type="submit" disabled={loading} style={primaryButtonStyle(loading)}>
-              {loading ? 'Please wait...' : submitLabel}
-            </button>
+            {mode !== 'verify' && (
+              <button type="submit" disabled={loading} style={primaryButtonStyle(loading)}>
+                {loading ? 'Please wait...' : submitLabel}
+              </button>
+            )}
           </form>
 
           {/* Google Sign-in — only in login/signup modes and only when configured. */}
@@ -604,7 +609,7 @@ export default function Auth({ onNavigate }) {
             {mode === 'verify' && (
               <>
                 <button onClick={handleResendVerification} disabled={loading} style={linkButtonStyle}>
-                  Resend code
+                  Resend link
                 </button>
                 <button onClick={() => switchMode('login')} style={linkButtonStyle}>
                   Back to login

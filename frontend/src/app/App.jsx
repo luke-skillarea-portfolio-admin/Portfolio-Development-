@@ -25,6 +25,7 @@ import JoinAgencyTalent from "../pages/JoinAgencyTalent";
 import InviteTalent from "../pages/InviteTalent";
 import BioEdit from "../pages/BioEdit";
 import AgencyTalentManager from "../pages/AgencyTalentManager";
+import NoticeDialog from "../components/NoticeDialog";
 import PrehomeLogo from "../assets/preHome.png";
 import PreHomeAnimated from "../assets/preHome.gif";
 
@@ -509,10 +510,56 @@ function AppContent() {
     );
 }
 
+/**
+ * Reads ?verified=1 / ?verify_error=<reason> from the URL on mount, shows a
+ * themed notice, and cleans the params. Sits alongside AppContent so it
+ * renders regardless of which page the router lands on.
+ */
+function VerifyLinkNotice() {
+    const [notice, setNotice] = useState(null); // { kind: 'ok'|'err', title, message }
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('verified')) {
+            setNotice({
+                kind: 'ok',
+                title: 'Email verified',
+                message: 'You are now logged in.',
+            });
+        } else if (params.has('verify_error')) {
+            const map = {
+                missing_token: 'The verification link is missing its token.',
+                invalid_token: 'This verification link is not valid.',
+                expired: 'This verification link has expired. Please request a new one.',
+                no_token_pending: 'No pending verification. Try logging in or requesting a new link.',
+            };
+            setNotice({
+                kind: 'err',
+                title: 'Verification failed',
+                message: map[params.get('verify_error')] || 'Verification failed.',
+            });
+        }
+        if (params.has('verified') || params.has('verify_error')) {
+            window.history.replaceState({}, '', window.location.pathname + window.location.hash || '/');
+        }
+    }, []);
+
+    return (
+        <NoticeDialog
+            open={!!notice}
+            kind={notice?.kind}
+            title={notice?.title}
+            message={notice?.message}
+            onClose={() => setNotice(null)}
+        />
+    );
+}
+
 export default function App() {
     return (
         <AuthProvider>
             <AppContent />
+            <VerifyLinkNotice />
         </AuthProvider>
     );
 }

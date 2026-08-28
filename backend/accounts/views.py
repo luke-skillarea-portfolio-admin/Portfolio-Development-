@@ -20,6 +20,7 @@ from .models import (
 )
 from .serializers import (
     UserRegisterSerializer,
+    AdminRegisterSerializer,
     TalentRegisterSerializer,
     AgencyRegisterSerializer,
     AgencyTalentInviteRegisterSerializer,
@@ -55,8 +56,10 @@ from .serializers import (
     ProfileAccessRequestSerializer,
 )
 import os
+import hmac
 import uuid
 import subprocess
+from decouple import config
 import tempfile
 import requests as http_requests
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -2065,13 +2068,25 @@ def _debug_pending_otp_view(request, email):
     })
 
 
-def _send_verification_email(user, code):
-    """Send OTP verification email. Console backend prints to server log in dev."""
-    subject = 'Your verification code'
+def _build_email_verify_link(request, token):
+    """Return an absolute URL to the backend link-verify endpoint.
+
+    Using an absolute URL derived from the incoming request means the same
+    build works in dev (localhost:8000) and in prod without extra config.
+    """
+    from django.urls import reverse
+    path = reverse('verify_email_link')
+    return request.build_absolute_uri(f"{path}?token={token}")
+
+
+def _send_verification_email(user, verify_url):
+    """Send an email containing the verification link."""
+    subject = 'Verify your email'
     body = (
         f"Hi {user.username},\n\n"
-        f"Your verification code is: {code}\n\n"
-        f"This code expires in 10 minutes.\n\n"
+        f"Click the link below to verify your email and activate your account:\n"
+        f"{verify_url}\n\n"
+        f"This link expires in 24 hours.\n\n"
         f"If you did not sign up, you can ignore this email."
     )
     send_mail(
@@ -2094,16 +2109,16 @@ def register_user_view(request):
     serializer = UserRegisterSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.save()
-        code = user.generate_email_verification_code()
+        token = user.generate_email_verification_token()
         try:
-            _send_verification_email(user, code)
+            _send_verification_email(user, _build_email_verify_link(request, token))
         except Exception as e:
             # If email dispatch fails, still return success so the user can request a resend.
             # Log the error so it's visible in the server console.
             print(f"[register_user_view] email send failed for {user.email}: {e}")
         return Response({
             'user': UserSerializer(user).data,
-            'message': 'Registration successful. Please check your email for a verification code.',
+            'message': 'Registration successful. Please check your email for a verification link.',
             'verification_required': True,
         }, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -2504,13 +2519,375 @@ def resend_verification_code_view(request):
             status=status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
-    code = user.generate_email_verification_code()
+    token = user.generate_email_verification_token()
     try:
-        _send_verification_email(user, code)
+        _send_verification_email(user, _build_email_verify_link(request, token))
     except Exception as e:
         print(f"[resend_verification_code_view] email send failed for {user.email}: {e}")
         return Response({'error': 'Failed to send email. Try again shortly.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    return Response({'message': 'Verification code sent.'}, status=status.HTTP_200_OK)
+    return Response({'message': 'Verification link sent.'}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def verify_email_link_view(request):
+    """Verify email via a magic link, then auto-login and redirect to the frontend.
+
+    Success: 302 → FRONTEND_URL/?verified=1
+    Failure: 302 → FRONTEND_URL/?verify_error=<reason>
+    """
+    from django.http import HttpResponseRedirect
+
+    frontend = settings.FRONTEND_URL.rstrip('/')
+    token = (request.query_params.get('token') or '').strip()
+    if not token:
+        return HttpResponseRedirect(f"{frontend}/?verify_error=missing_token")
+
+    try:
+        user = User.objects.get(email_verification_token=token)
+    except User.DoesNotExist:
+        return HttpResponseRedirect(f"{frontend}/?verify_error=invalid_token")
+
+    ok, reason = user.verify_email_token(token)
+    if not ok:
+        return HttpResponseRedirect(f"{frontend}/?verify_error={reason}")
+
+    # Auto-login. django.contrib.auth.login requires the backend to be set;
+    # the model's default backend is fine for our custom User with password.
+    from django.contrib.auth import login as auth_login
+    user.backend = 'django.contrib.auth.backends.ModelBackend'
+    auth_login(request, user)
+    return HttpResponseRedirect(f"{frontend}/?verified=1")
+
+
+def _check_admin_signup_token(request):
+    """Constant-time check of the shared admin signup token.
+
+    Returns None if the token matches, or a Response to short-circuit with.
+    Reads the expected token from the ADMIN_SIGNUP_TOKEN env var. If that env
+    var is unset or empty, admin signup is disabled entirely.
+    """
+    expected = config('ADMIN_SIGNUP_TOKEN', default='') or os.environ.get('ADMIN_SIGNUP_TOKEN', '')
+    if not expected:
+        return Response(
+            {'error': 'Admin signup is disabled on this server.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    provided = (
+        request.headers.get('X-Admin-Signup-Token')
+        or request.data.get('signup_token')
+        or ''
+    )
+    if not hmac.compare_digest(str(provided), str(expected)):
+        return Response({'error': 'Invalid signup token.'}, status=status.HTTP_403_FORBIDDEN)
+    return None
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def register_admin_view(request):
+    """Bootstrap a new admin account (backend-only URL, token-gated).
+
+    Fails if an admin already exists (single-admin DB constraint) or if the
+    ADMIN_SIGNUP_TOKEN header/body value does not match the server env var.
+    Sends an email verification OTP; admin must verify before logging in.
+    """
+    gate = _check_admin_signup_token(request)
+    if gate is not None:
+        return gate
+
+    serializer = AdminRegisterSerializer(data=request.data)
+    if serializer.is_valid():
+        user = serializer.save()
+        token = user.generate_email_verification_token()
+        try:
+            _send_verification_email(user, _build_email_verify_link(request, token))
+        except Exception as e:
+            print(f"[register_admin_view] email send failed for {user.email}: {e}")
+        return Response({
+            'user': UserSerializer(user).data,
+            'message': 'Admin registered. Please check your email for a verification link.',
+            'verification_required': True,
+        }, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def admin_verify_email_view(request):
+    """Verify an admin account's email via OTP.
+
+    POST body: { "email": "...", "code": "123456" }
+    """
+    email = (request.data.get('email') or '').strip()
+    code = (request.data.get('code') or '').strip()
+    if not email or not code:
+        return Response({'error': 'email and code are required.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        user = User.objects.get(email__iexact=email, account_type='admin')
+    except User.DoesNotExist:
+        return Response({'error': 'No pending verification for that email.'}, status=status.HTTP_404_NOT_FOUND)
+
+    ok, reason = user.verify_email_code(code)
+    if ok:
+        login(request, user)
+        return Response({
+            'message': 'Email verified successfully.',
+            'user': UserSerializer(user).data,
+        }, status=status.HTTP_200_OK)
+
+    error_messages = {
+        'no_code_pending': 'No verification code is pending. Request a new one.',
+        'expired': 'This code has expired. Request a new one.',
+        'too_many_attempts': 'Too many failed attempts. Request a new code.',
+        'invalid_code': 'The code is incorrect.',
+    }
+    return Response(
+        {'error': error_messages.get(reason, 'Verification failed.'), 'reason': reason},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def admin_resend_verification_view(request):
+    """Resend the email verification OTP to an unverified admin account.
+
+    POST body: { "email": "..." }
+    """
+    email = (request.data.get('email') or '').strip()
+    if not email:
+        return Response({'error': 'email is required.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        user = User.objects.get(email__iexact=email, account_type='admin')
+    except User.DoesNotExist:
+        return Response({'message': 'If an unverified admin exists, a code has been sent.'}, status=status.HTTP_200_OK)
+
+    if user.is_email_verified:
+        return Response({'message': 'Account is already verified. Please log in.'}, status=status.HTTP_200_OK)
+
+    can_resend, seconds_left = user.can_resend_verification()
+    if not can_resend:
+        return Response(
+            {'error': f'Please wait {seconds_left} seconds before requesting another code.', 'retry_after': seconds_left},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    token = user.generate_email_verification_token()
+    try:
+        _send_verification_email(user, _build_email_verify_link(request, token))
+    except Exception as e:
+        print(f"[admin_resend_verification_view] email send failed for {user.email}: {e}")
+        return Response({'error': 'Failed to send email. Try again shortly.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response({'message': 'Verification link sent.'}, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def admin_password_reset_request_view(request):
+    """Send a password-reset OTP to the admin account with the given email.
+
+    Always returns 200 with a generic message so account existence is not leaked.
+    POST body: { "email": "..." }
+    """
+    email = (request.data.get('email') or '').strip()
+    if not email:
+        return Response({'error': 'email is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    generic = {'message': 'If an admin account exists for that email, a reset code has been sent.'}
+    user = User.objects.filter(email__iexact=email, account_type='admin').first()
+    if not user:
+        return Response(generic, status=status.HTTP_200_OK)
+
+    can_resend, seconds_left = user.can_resend_password_reset()
+    if not can_resend:
+        return Response(
+            {'error': f'Please wait {seconds_left} seconds before requesting another code.', 'retry_after': seconds_left},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    code = user.generate_password_reset_code()
+    try:
+        _send_password_reset_email(user, code)
+    except Exception as e:
+        print(f"[admin_password_reset_request_view] email send failed for {user.email}: {e}")
+        return Response({'error': 'Failed to send email. Try again shortly.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response(generic, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def admin_password_reset_confirm_view(request):
+    """Verify OTP and set a new admin password.
+
+    POST body: { "email": "...", "code": "123456",
+                 "new_password": "...", "new_password_confirm": "..." }
+    """
+    email = (request.data.get('email') or '').strip()
+    code = (request.data.get('code') or '').strip()
+    new_password = request.data.get('new_password') or ''
+    new_password_confirm = request.data.get('new_password_confirm') or ''
+
+    if not email or not code or not new_password or not new_password_confirm:
+        return Response(
+            {'error': 'email, code, new_password and new_password_confirm are required.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if new_password != new_password_confirm:
+        return Response({'error': 'Passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
+    if len(new_password) < 8:
+        return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        user = User.objects.get(email__iexact=email, account_type='admin')
+    except User.DoesNotExist:
+        return Response({'error': 'Invalid code.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    ok, reason = user.verify_password_reset_code(code)
+    if not ok:
+        error_messages = {
+            'no_code_pending': 'No reset code is pending. Request a new one.',
+            'expired': 'This code has expired. Request a new one.',
+            'too_many_attempts': 'Too many failed attempts. Request a new code.',
+            'invalid_code': 'The code is incorrect.',
+        }
+        return Response(
+            {'error': error_messages.get(reason, 'Reset failed.'), 'reason': reason},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.set_password(new_password)
+    user.save(update_fields=['password'])
+    user.consume_password_reset()
+    return Response({'message': 'Password has been reset. You can now log in.'}, status=status.HTTP_200_OK)
+
+
+_ADMIN_BOOTSTRAP_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Admin Bootstrap</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 24px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    h2 { font-size: 16px; margin-top: 32px; }
+    p.hint { color: #666; font-size: 13px; margin: 0 0 24px; }
+    label { display: block; margin: 12px 0 4px; font-size: 14px; }
+    input { width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px; }
+    button { margin-top: 16px; padding: 8px 16px; font-size: 14px; cursor: pointer; }
+    .msg { padding: 10px 12px; border-radius: 4px; margin-bottom: 16px; font-size: 14px; }
+    .msg.ok { background: #d4edda; color: #155724; }
+    .msg.err { background: #f8d7da; color: #721c24; }
+    hr { margin: 32px 0; border: none; border-top: 1px solid #ddd; }
+    small { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Admin Bootstrap</h1>
+  <p class="hint">Backend-only page. Use this to create a new admin account.
+  A verification link will be emailed to the address you enter; clicking it verifies the account and logs the admin in.</p>
+  __MSG__
+
+  <h2>Create admin</h2>
+  <form method="post" action="">
+    <input type="hidden" name="csrfmiddlewaretoken" value="__CSRF__">
+    <input type="hidden" name="form" value="signup">
+    <label>Signup token <small>(ADMIN_SIGNUP_TOKEN env var)</small></label>
+    <input name="signup_token" required autocomplete="off">
+    <label>Username</label>
+    <input name="username" required autocomplete="off">
+    <label>Email</label>
+    <input name="email" type="email" required autocomplete="off">
+    <label>Password</label>
+    <input name="password" type="password" required minlength="8" autocomplete="new-password">
+    <label>Confirm password</label>
+    <input name="password_confirm" type="password" required minlength="8" autocomplete="new-password">
+    <button type="submit">Create admin</button>
+  </form>
+</body>
+</html>"""
+
+
+def _admin_bootstrap_flatten_errors(errors):
+    parts = []
+    if isinstance(errors, dict):
+        for k, v in errors.items():
+            if isinstance(v, list):
+                parts.append(f"{k}: {'; '.join(str(x) for x in v)}")
+            else:
+                parts.append(f"{k}: {v}")
+    elif isinstance(errors, list):
+        parts = [str(x) for x in errors]
+    else:
+        parts = [str(errors)]
+    return " | ".join(parts) or "Validation failed."
+
+
+def admin_bootstrap_page_view(request):
+    """Backend-only HTML page to create the first admin and verify their email.
+
+    Signup is gated by the ADMIN_SIGNUP_TOKEN env var (same as the API endpoint).
+    Nothing on the React frontend links here; open it directly in a browser.
+    """
+    from django.http import HttpResponse
+    from django.middleware.csrf import get_token
+    from django.utils.html import escape
+
+    if request.method not in ("GET", "POST"):
+        return HttpResponse(status=405)
+
+    msg_html = ""
+    if request.method == "POST":
+        which = request.POST.get("form", "")
+        if which == "signup":
+            token_expected = config("ADMIN_SIGNUP_TOKEN", default="") or os.environ.get("ADMIN_SIGNUP_TOKEN", "")
+            token_provided = request.POST.get("signup_token", "")
+            if not token_expected:
+                msg_html = '<div class="msg err">Admin signup is disabled on this server.</div>'
+            elif not hmac.compare_digest(str(token_provided), str(token_expected)):
+                msg_html = '<div class="msg err">Invalid signup token.</div>'
+            else:
+                serializer = AdminRegisterSerializer(data={
+                    "username": (request.POST.get("username") or "").strip(),
+                    "email": (request.POST.get("email") or "").strip(),
+                    "password": request.POST.get("password") or "",
+                    "password_confirm": request.POST.get("password_confirm") or "",
+                })
+                if serializer.is_valid():
+                    user = serializer.save()
+                    token = user.generate_email_verification_token()
+                    sent_ok = True
+                    try:
+                        _send_verification_email(user, _build_email_verify_link(request, token))
+                    except Exception as e:
+                        sent_ok = False
+                        print(f"[admin_bootstrap_page_view] email send failed: {e}")
+                    if sent_ok:
+                        msg_html = (
+                            f'<div class="msg ok">Admin \'{escape(user.username)}\' created. '
+                            f'A verification link was sent to {escape(user.email)}. '
+                            f'Click the link in that email to activate and log in.</div>'
+                        )
+                    else:
+                        msg_html = (
+                            f'<div class="msg ok">Admin \'{escape(user.username)}\' created, but the '
+                            f'verification email failed to send. Check email settings and use the '
+                            f'resend endpoint /api/auth/admin/resend-verification/.</div>'
+                        )
+                else:
+                    msg_html = (
+                        f'<div class="msg err">{escape(_admin_bootstrap_flatten_errors(serializer.errors))}</div>'
+                    )
+
+    html = _ADMIN_BOOTSTRAP_HTML.replace("__CSRF__", get_token(request)).replace("__MSG__", msg_html)
+    return HttpResponse(html)
 
 
 @csrf_exempt

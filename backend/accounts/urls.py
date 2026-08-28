@@ -59,9 +59,16 @@ from .views import (
 urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
     path('verify-email/', views.verify_email_view, name='verify_email'),
+    path('verify-email/link/', views.verify_email_link_view, name='verify_email_link'),
     path('resend-verification/', views.resend_verification_code_view, name='resend_verification'),
     path('password-reset/request/', views.password_reset_request_view, name='password_reset_request'),
     path('password-reset/confirm/', views.password_reset_confirm_view, name='password_reset_confirm'),
+    # Admin bootstrap + password reset (backend-only; signup is token-gated)
+    path('register/admin/', views.register_admin_view, name='register_admin'),
+    path('admin/verify-email/', views.admin_verify_email_view, name='admin_verify_email'),
+    path('admin/resend-verification/', views.admin_resend_verification_view, name='admin_resend_verification'),
+    path('admin/password-reset/request/', views.admin_password_reset_request_view, name='admin_password_reset_request'),
+    path('admin/password-reset/confirm/', views.admin_password_reset_confirm_view, name='admin_password_reset_confirm'),
     path('change-password/', views.change_password_view, name='change_password'),
     path('me/bio/', views.update_bio_view, name='update_bio'),
     path('me/delete-account/', views.delete_account_view, name='delete_account'),

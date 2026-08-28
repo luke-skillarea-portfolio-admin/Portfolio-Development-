@@ -156,6 +156,9 @@ CSRF_COOKIE_SAMESITE = 'Lax' if DEBUG else 'None'
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 
+# Frontend origin used to build post-verification redirects for email links.
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
+
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
 

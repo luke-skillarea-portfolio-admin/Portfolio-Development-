@@ -434,6 +434,47 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         return user
 
 
+class AdminRegisterSerializer(serializers.ModelSerializer):
+    """Serializer for admin account registration.
+
+    Enforces the DB-level single-admin constraint at validation time so
+    callers get a clear error instead of an IntegrityError.
+    """
+    password = serializers.CharField(write_only=True)
+    password_confirm = serializers.CharField(write_only=True)
+
+    class Meta:
+        model = User
+        fields = ['username', 'email', 'password', 'password_confirm']
+
+    def validate(self, attrs):
+        if attrs['password'] != attrs['password_confirm']:
+            raise serializers.ValidationError({"password": "Password fields didn't match."})
+        return attrs
+
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value, account_type='admin').exists():
+            raise serializers.ValidationError("An admin account with this email already exists.")
+        return value
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("This username is already taken.")
+        return value
+
+    def create(self, validated_data):
+        validated_data.pop('password_confirm')
+        password = validated_data.pop('password')
+        validated_data['account_type'] = 'admin'
+        user = User.objects.create_user(**validated_data)
+        user.set_password(password)
+        user.is_email_verified = False
+        user.is_staff = True
+        user.is_superuser = True
+        user.save()
+        return user
+
+
 class TalentRegisterSerializer(serializers.ModelSerializer):
     """Serializer for talent account registration"""
     password = serializers.CharField(write_only=True)

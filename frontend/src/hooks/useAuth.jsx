@@ -91,6 +91,24 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const adminPasswordResetRequest = async (email) => {
+    try {
+      await authAPI.adminPasswordResetRequest(email);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
+  const adminPasswordResetConfirm = async (email, code, newPassword, newPasswordConfirm) => {
+    try {
+      await authAPI.adminPasswordResetConfirm(email, code, newPassword, newPasswordConfirm);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message, data: error.data };
+    }
+  };
+
   const updateBio = async (bio) => {
     try {
       const data = await authAPI.updateBio(bio);
@@ -147,6 +165,8 @@ export function AuthProvider({ children }) {
       resendVerification,
       passwordResetRequest,
       passwordResetConfirm,
+      adminPasswordResetRequest,
+      adminPasswordResetConfirm,
       updateBio,
       deleteAccount,
       googleSignin,

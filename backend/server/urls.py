@@ -19,9 +19,12 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import path, include
 
+from accounts.views import admin_bootstrap_page_view
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include('accounts.urls')),
+    path('admin-signup/', admin_bootstrap_page_view, name='admin_bootstrap_page'),
 ]
 
 # Serve uploaded files from MEDIA_ROOT in DEBUG. In production, either use GCS

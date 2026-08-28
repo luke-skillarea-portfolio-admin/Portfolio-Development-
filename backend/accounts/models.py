@@ -98,9 +98,10 @@ class User(AbstractUser):
     subscription_current_period_end = models.DateTimeField(null=True, blank=True)
     upgraded_at = models.DateTimeField(null=True, blank=True)  # When user upgraded to Talent/Agency via subscription
 
-    # Email verification (OTP)
+    # Email verification (OTP + link token; link is preferred, OTP kept for compat)
     is_email_verified = models.BooleanField(default=False)
     email_verification_code = models.CharField(max_length=6, blank=True, null=True)
+    email_verification_token = models.CharField(max_length=64, blank=True, null=True, unique=True, db_index=True)
     email_verification_expires_at = models.DateTimeField(null=True, blank=True)
     email_verification_attempts = models.PositiveIntegerField(default=0)
     email_verification_sent_at = models.DateTimeField(null=True, blank=True)
@@ -114,11 +115,11 @@ class User(AbstractUser):
     class Meta:
         db_table = 'users'
         constraints = [
-            # Only one admin account allowed
+            # Each email can only have one admin account
             models.UniqueConstraint(
-                fields=['account_type'],
+                fields=['email'],
                 condition=Q(account_type='admin'),
-                name='unique_admin_account_type',
+                name='unique_email_admin',
             ),
             # Each email can only have one user account
             models.UniqueConstraint(
@@ -223,6 +224,55 @@ class User(AbstractUser):
         if delta >= 60:
             return True, 0
         return False, int(60 - delta)
+
+    def generate_email_verification_token(self):
+        """Generate an opaque URL-safe token for email verification. 24h expiry.
+
+        Also clears any pending OTP so only one verification path is active.
+        """
+        import secrets
+        from datetime import timedelta
+        from django.utils import timezone
+        token = secrets.token_urlsafe(32)
+        self.email_verification_token = token
+        self.email_verification_code = None
+        self.email_verification_expires_at = timezone.now() + timedelta(hours=24)
+        self.email_verification_attempts = 0
+        self.email_verification_sent_at = timezone.now()
+        self.save(update_fields=[
+            'email_verification_token',
+            'email_verification_code',
+            'email_verification_expires_at',
+            'email_verification_attempts',
+            'email_verification_sent_at',
+        ])
+        return token
+
+    def verify_email_token(self, submitted_token):
+        """Verify a submitted email-link token. Returns (ok: bool, reason: str)."""
+        import hmac
+        from django.utils import timezone
+        if self.is_email_verified:
+            return True, 'already_verified'
+        if not self.email_verification_token or not self.email_verification_expires_at:
+            return False, 'no_token_pending'
+        if timezone.now() > self.email_verification_expires_at:
+            return False, 'expired'
+        if not hmac.compare_digest(str(submitted_token or ''), str(self.email_verification_token)):
+            return False, 'invalid_token'
+        self.is_email_verified = True
+        self.email_verification_token = None
+        self.email_verification_code = None
+        self.email_verification_expires_at = None
+        self.email_verification_attempts = 0
+        self.save(update_fields=[
+            'is_email_verified',
+            'email_verification_token',
+            'email_verification_code',
+            'email_verification_expires_at',
+            'email_verification_attempts',
+        ])
+        return True, 'verified'
 
     def generate_password_reset_code(self):
         """Generate a 6-digit OTP for password reset. 10 min expiry."""
