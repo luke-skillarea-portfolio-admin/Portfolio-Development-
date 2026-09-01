@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff, FiTrash2, FiMoreVertical } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff, FiTrash2, FiMoreVertical, FiShield } from "react-icons/fi";
 import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privacyAPI, photosAPI } from "../services/api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { MdHandshake } from "react-icons/md";
@@ -1350,6 +1350,12 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             <FiHelpCircle size={18} />
                             <span>Support</span>
                         </button>
+                        {['admin', 'superadmin'].includes(user?.account_type) && (
+                            <button className="sidebarItem" onClick={() => handleMenuItemClick("admin")}>
+                                <FiShield size={18} style={{ color: '#c9b8ff' }} />
+                                <span>Admin Dashboard</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 
