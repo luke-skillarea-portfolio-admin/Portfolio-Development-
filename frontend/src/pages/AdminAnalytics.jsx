@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift, FiUserX, FiFileText } from "react-icons/fi";
+import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift, FiUserX, FiFileText, FiShield } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
 import NotificationsList from "../components/analytics/NotificationsList";
@@ -8,10 +8,14 @@ import UserList from "../components/analytics/UserList";
 import ReferralsStats from "../components/analytics/ReferralsStats";
 import SuspendedAccountsList from "../components/analytics/SuspendedAccountsList";
 import SuspendedPostsList from "../components/analytics/SuspendedPostsList";
+import SuperAdminPanel from "../components/analytics/SuperAdminPanel";
 import { adminAnalyticsAPI } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 import "../styles/AdminAnalytics.css";
 
 export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
+    const { user } = useAuth();
+    const isSuperAdmin = user?.account_type === 'superadmin';
     const [stats, setStats] = useState({
         total_users: 0,
         total_talents: 0,
@@ -98,6 +102,9 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
     if (currentView === "suspendedPosts") {
         return <SuspendedPostsList suspendedPosts={suspendedPosts} onBack={() => setCurrentView("dashboard")} />;
     }
+    if (currentView === "adminManagement") {
+        return <SuperAdminPanel onBack={() => setCurrentView("dashboard")} />;
+    }
 
     return (
         <div className="appShell">
@@ -175,6 +182,20 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
                                 color="gray"
                             />
                         </div>
+
+                        {/* Super Admin Panel entry — only visible to superadmin */}
+                        {isSuperAdmin && (
+                            <div className="super-admin-entry">
+                                <button
+                                    className="super-admin-entry__btn"
+                                    onClick={() => setCurrentView("adminManagement")}
+                                >
+                                    <FiShield size={20} />
+                                    <span>Admin Management</span>
+                                    <span className="super-admin-entry__badge">Super Admin</span>
+                                </button>
+                            </div>
+                        )}
 
                         {/* Notifications List */}
                         <NotificationsList notifications={notifications} />

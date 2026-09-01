@@ -12,6 +12,7 @@ class User(AbstractUser):
         ('agency', 'Agency'),
         ('agency_talent', 'Agency Talent'),
         ('admin', 'Admin'),
+        ('superadmin', 'Super Admin'),
     ]
 
     PRIVACY_CHOICES = [

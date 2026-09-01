@@ -67,7 +67,7 @@ function AppContent() {
                 window.history.replaceState({}, '', '/');
             } else if (path === '/admin') {
                 // Show admin login page or admin analytics depending on auth
-                if (user && user.account_type === 'admin') {
+                if (user && ['admin', 'superadmin'].includes(user.account_type)) {
                     setCurrentPage('admin');
                 } else {
                     setCurrentPage('adminLogin');
@@ -93,6 +93,8 @@ function AppContent() {
     // Reset to feed page when user logs in
     useEffect(() => {
         if (user && !loading && !groupInviteCode && !privateFolderInviteCode) {
+            // Respect the /admin URL — don't clobber it with the feed.
+            if (window.location.pathname === '/admin') return;
             setCurrentPage("feed");
         }
     }, [user, loading, groupInviteCode, privateFolderInviteCode]);
@@ -107,7 +109,7 @@ function AppContent() {
             return;
         }
 
-        if (user.account_type !== 'admin') {
+        if (!['admin', 'superadmin'].includes(user.account_type)) {
             setCurrentPage('feed');
         }
     }, [currentPage, user, loading]);
@@ -337,7 +339,7 @@ function AppContent() {
 
     // Show main app if logged in
     if (currentPage === "admin") {
-        if (!user || user.account_type !== 'admin') {
+        if (!user || !['admin', 'superadmin'].includes(user.account_type)) {
             return <Feed 
                 onNavigateToSettings={() => setCurrentPage("settings")} 
                 onNavigate={handleNavigation}

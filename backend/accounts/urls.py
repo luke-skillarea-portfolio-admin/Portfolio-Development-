@@ -45,6 +45,12 @@ from .views import admin_suspend_post_view, admin_unsuspend_post_view
 from .views import admin_suspend_account_view, admin_unsuspend_account_view
 # Admin password change
 from .views import admin_change_password_view
+# Super admin management
+from .views import (
+    superadmin_list_admins_view, superadmin_create_admin_view,
+    superadmin_delete_admin_view, superadmin_promote_user_view,
+    superadmin_reset_admin_password_view,
+)
 # Folder management imports
 from .views import FolderListView, FolderCreateView, FolderUpdateView, FolderDeleteView
 # Search imports
@@ -201,6 +207,12 @@ urlpatterns = [
     path('admin/accounts/unsuspend/', admin_unsuspend_account_view, name='admin_unsuspend_account'),
     # Admin password change
     path('admin/change-password/', admin_change_password_view, name='admin_change_password'),
+    # Super admin management endpoints
+    path('superadmin/admins/', superadmin_list_admins_view, name='superadmin_list_admins'),
+    path('superadmin/admins/create/', superadmin_create_admin_view, name='superadmin_create_admin'),
+    path('superadmin/admins/<int:user_id>/delete/', superadmin_delete_admin_view, name='superadmin_delete_admin'),
+    path('superadmin/admins/<int:user_id>/reset-password/', superadmin_reset_admin_password_view, name='superadmin_reset_admin_password'),
+    path('superadmin/users/promote/', superadmin_promote_user_view, name='superadmin_promote_user'),
     # Folder management endpoints
     path('folders/', FolderListView.as_view(), name='folder_list'),
     path('folders/create/', FolderCreateView.as_view(), name='folder_create'),

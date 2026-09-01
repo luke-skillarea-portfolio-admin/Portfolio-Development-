@@ -1197,6 +1197,32 @@ export const adminPostsAPI = {
   },
 };
 
+// Super Admin API
+export const superAdminAPI = {
+  listAdmins: () => apiRequest('/auth/superadmin/admins/'),
+
+  createAdmin: (username, email, password) =>
+    apiRequest('/auth/superadmin/admins/create/', {
+      method: 'POST',
+      body: JSON.stringify({ username, email, password }),
+    }),
+
+  deleteAdmin: (userId) =>
+    apiRequest(`/auth/superadmin/admins/${userId}/delete/`, { method: 'POST' }),
+
+  promoteUser: (username) =>
+    apiRequest('/auth/superadmin/users/promote/', {
+      method: 'POST',
+      body: JSON.stringify({ username }),
+    }),
+
+  resetAdminPassword: (userId, newPassword) =>
+    apiRequest(`/auth/superadmin/admins/${userId}/reset-password/`, {
+      method: 'POST',
+      body: JSON.stringify({ new_password: newPassword }),
+    }),
+};
+
 // Settings API for invite codes and other settings
 export const settingsAPI = {
   generateInviteCode: async () => {

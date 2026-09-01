@@ -76,9 +76,13 @@ from rest_framework.views import APIView
 
 
 def _is_admin(user):
-    return (getattr(user, 'account_type', None) == 'admin' or
+    return (getattr(user, 'account_type', None) in ('admin', 'superadmin') or
             getattr(user, 'is_staff', False) or
             getattr(user, 'is_superuser', False))
+
+
+def _is_super_admin(user):
+    return getattr(user, 'account_type', None) == 'superadmin'
 
 
 def _is_agency(user):
@@ -3138,7 +3142,7 @@ def login_view(request):
     if serializer.is_valid():
         user = serializer.validated_data['user']
         # Disallow admin accounts via regular login endpoint
-        if getattr(user, 'account_type', None) == 'admin':
+        if getattr(user, 'account_type', None) in ('admin', 'superadmin'):
             return Response({
                 'error': 'Admin accounts must use the admin login endpoint.'
             }, status=status.HTTP_403_FORBIDDEN)
@@ -3158,7 +3162,7 @@ def login_admin_view(request):
     serializer = LoginSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.validated_data['user']
-        if getattr(user, 'account_type', None) != 'admin':
+        if getattr(user, 'account_type', None) not in ('admin', 'superadmin'):
             return Response({
                 'error': 'Only admin accounts can log in here.'
             }, status=status.HTTP_403_FORBIDDEN)
@@ -5651,4 +5655,140 @@ def agency_create_talent_subfolder_view(request, talent_id):
             'created_at': subfolder.created_at.isoformat(),
         }
     }, status=201)
+
+
+# ---------------------------------------------------------------------------
+# Super Admin views
+# ---------------------------------------------------------------------------
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def superadmin_list_admins_view(request):
+    """List all admin and superadmin accounts."""
+    if not _is_super_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    admins = User.objects.filter(
+        account_type__in=['admin', 'superadmin']
+    ).order_by('date_joined').values(
+        'id', 'username', 'email', 'account_type', 'is_active', 'date_joined'
+    )
+    return Response({'admins': list(admins)})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def superadmin_create_admin_view(request):
+    """Create a new admin account directly (no email verification needed)."""
+    if not _is_super_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    username = request.data.get('username', '').strip()
+    email = request.data.get('email', '').strip()
+    password = request.data.get('password', '')
+
+    if not username or not email or not password:
+        return Response({'error': 'username, email, and password are required.'}, status=400)
+
+    if User.objects.filter(username=username).exists():
+        return Response({'error': 'Username already taken.'}, status=400)
+
+    if len(password) < 8:
+        return Response({'error': 'Password must be at least 8 characters.'}, status=400)
+
+    admin = User.objects.create_user(
+        username=username,
+        email=email,
+        password=password,
+        account_type='admin',
+        is_active=True,
+    )
+    admin.is_email_verified = True
+    admin.save(update_fields=['is_email_verified'])
+
+    return Response({
+        'message': f'Admin "{username}" created successfully.',
+        'admin': {
+            'id': admin.id,
+            'username': admin.username,
+            'email': admin.email,
+            'account_type': admin.account_type,
+            'date_joined': admin.date_joined,
+        }
+    }, status=201)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def superadmin_delete_admin_view(request, user_id):
+    """Deactivate an admin account. Cannot delete yourself or another superadmin."""
+    if not _is_super_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.user.id == user_id:
+        return Response({'error': 'You cannot delete your own account.'}, status=400)
+
+    try:
+        target = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return Response({'error': 'Admin not found.'}, status=404)
+
+    if target.account_type == 'superadmin':
+        return Response({'error': 'Cannot delete another super admin.'}, status=403)
+
+    if target.account_type not in ('admin', 'superadmin'):
+        return Response({'error': 'Target is not an admin account.'}, status=400)
+
+    target.is_active = False
+    target.save(update_fields=['is_active'])
+    return Response({'message': f'Admin "{target.username}" has been deactivated.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def superadmin_promote_user_view(request):
+    """Promote a regular user/talent/agency account to admin."""
+    if not _is_super_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    username = request.data.get('username', '').strip()
+    if not username:
+        return Response({'error': 'username is required.'}, status=400)
+
+    try:
+        target = User.objects.get(username=username)
+    except User.DoesNotExist:
+        return Response({'error': f'User "{username}" not found.'}, status=404)
+
+    if target.account_type in ('admin', 'superadmin'):
+        return Response({'error': f'"{username}" is already an admin account.'}, status=400)
+
+    target.account_type = 'admin'
+    target.is_email_verified = True
+    target.save(update_fields=['account_type', 'is_email_verified'])
+    return Response({'message': f'"{username}" has been promoted to admin.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def superadmin_reset_admin_password_view(request, user_id):
+    """Force-reset any admin's password without email verification."""
+    if not _is_super_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    new_password = request.data.get('new_password', '')
+    if len(new_password) < 8:
+        return Response({'error': 'Password must be at least 8 characters.'}, status=400)
+
+    try:
+        target = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return Response({'error': 'Admin not found.'}, status=404)
+
+    if target.account_type not in ('admin', 'superadmin'):
+        return Response({'error': 'Target is not an admin account.'}, status=400)
+
+    target.set_password(new_password)
+    target.save(update_fields=['password'])
+    return Response({'message': f'Password for "{target.username}" has been reset.'})
 
