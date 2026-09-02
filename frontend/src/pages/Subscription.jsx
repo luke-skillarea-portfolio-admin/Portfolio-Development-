@@ -9,6 +9,7 @@ import { authAPI, paymentsAPI } from "../services/api";
 export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
     const { user, checkAuth } = useAuth();
     const [loading, setLoading] = useState(false);
+    const [loadingPlan, setLoadingPlan] = useState(null); // 'talent' | 'agency-tier1' | 'agency-tier2'
     const [paymentLoading, setPaymentLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -50,23 +51,24 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
     };
 
     const handleUpgrade = async (accountType, agencyTier = null) => {
-        if (loading) return;
-        
+        if (loadingPlan) return;
+
+        const planKey = accountType === 'agency' ? `agency-${agencyTier}` : accountType;
         setError('');
         setSuccess('');
-        setLoading(true);
+        setLoadingPlan(planKey);
 
         try {
             await authAPI.upgradeAccount(accountType, agencyTier);
             await checkAuth(); // Refresh user data
-            const subscriptionName = accountType === 'agency' 
+            const subscriptionName = accountType === 'agency'
                 ? SUBSCRIPTIONS[`agency_${agencyTier}`].name
                 : SUBSCRIPTIONS[accountType].name;
             setSuccess(`Successfully upgraded to ${subscriptionName}! You can now proceed to payment.`);
         } catch (err) {
             setError(err?.message || 'Failed to upgrade account');
         } finally {
-            setLoading(false);
+            setLoadingPlan(null);
         }
     };
 
@@ -223,27 +225,27 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                             </div>
                             <button
                                 onClick={() => handleUpgrade('talent')}
-                                disabled={loading}
+                                disabled={!!loadingPlan}
                                 style={{
                                     width: '100%',
                                     padding: '12px',
-                                    backgroundColor: loading ? '#555' : '#007bff',
+                                    backgroundColor: loadingPlan ? '#555' : '#007bff',
                                     color: '#fff',
                                     border: 'none',
                                     borderRadius: '8px',
                                     fontSize: '16px',
                                     fontWeight: '600',
-                                    cursor: loading ? 'not-allowed' : 'pointer',
+                                    cursor: loadingPlan ? 'not-allowed' : 'pointer',
                                     transition: 'background-color 0.2s',
                                 }}
                                 onMouseEnter={(e) => {
-                                    if (!loading) e.target.style.backgroundColor = '#0056b3';
+                                    if (!loadingPlan) e.target.style.backgroundColor = '#0056b3';
                                 }}
                                 onMouseLeave={(e) => {
-                                    if (!loading) e.target.style.backgroundColor = '#007bff';
+                                    if (!loadingPlan) e.target.style.backgroundColor = '#007bff';
                                 }}
                             >
-                                {loading ? 'Processing...' : 'Select Talent Subscription'}
+                                {loadingPlan === 'talent' ? 'Processing...' : 'Select Talent Subscription'}
                             </button>
                         </div>
 
@@ -276,27 +278,27 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                             </div>
                             <button
                                 onClick={() => handleUpgrade('agency', 'tier1')}
-                                disabled={loading}
+                                disabled={!!loadingPlan}
                                 style={{
                                     width: '100%',
                                     padding: '12px',
-                                    backgroundColor: loading ? '#555' : '#007bff',
+                                    backgroundColor: loadingPlan ? '#555' : '#007bff',
                                     color: '#fff',
                                     border: 'none',
                                     borderRadius: '8px',
                                     fontSize: '16px',
                                     fontWeight: '600',
-                                    cursor: loading ? 'not-allowed' : 'pointer',
+                                    cursor: loadingPlan ? 'not-allowed' : 'pointer',
                                     transition: 'background-color 0.2s',
                                 }}
                                 onMouseEnter={(e) => {
-                                    if (!loading) e.target.style.backgroundColor = '#0056b3';
+                                    if (!loadingPlan) e.target.style.backgroundColor = '#0056b3';
                                 }}
                                 onMouseLeave={(e) => {
-                                    if (!loading) e.target.style.backgroundColor = '#007bff';
+                                    if (!loadingPlan) e.target.style.backgroundColor = '#007bff';
                                 }}
                             >
-                                {loading ? 'Processing...' : 'Select Agency Tier 1'}
+                                {loadingPlan === 'agency-tier1' ? 'Processing...' : 'Select Agency Tier 1'}
                             </button>
                         </div>
 
@@ -328,27 +330,27 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                             </div>
                             <button
                                 onClick={() => handleUpgrade('agency', 'tier2')}
-                                disabled={loading}
+                                disabled={!!loadingPlan}
                                 style={{
                                     width: '100%',
                                     padding: '12px',
-                                    backgroundColor: loading ? '#555' : '#28a745',
+                                    backgroundColor: loadingPlan ? '#555' : '#28a745',
                                     color: '#fff',
                                     border: 'none',
                                     borderRadius: '8px',
                                     fontSize: '16px',
                                     fontWeight: '600',
-                                    cursor: loading ? 'not-allowed' : 'pointer',
+                                    cursor: loadingPlan ? 'not-allowed' : 'pointer',
                                     transition: 'background-color 0.2s',
                                 }}
                                 onMouseEnter={(e) => {
-                                    if (!loading) e.target.style.backgroundColor = '#218838';
+                                    if (!loadingPlan) e.target.style.backgroundColor = '#218838';
                                 }}
                                 onMouseLeave={(e) => {
-                                    if (!loading) e.target.style.backgroundColor = '#28a745';
+                                    if (!loadingPlan) e.target.style.backgroundColor = '#28a745';
                                 }}
                             >
-                                {loading ? 'Processing...' : 'Select Agency Tier 2'}
+                                {loadingPlan === 'agency-tier2' ? 'Processing...' : 'Select Agency Tier 2'}
                             </button>
                         </div>
                     </div>

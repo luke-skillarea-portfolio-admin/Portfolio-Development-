@@ -2703,7 +2703,7 @@ def admin_password_reset_request_view(request):
         return Response({'error': 'email is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
     generic = {'message': 'If an admin account exists for that email, a reset code has been sent.'}
-    user = User.objects.filter(email__iexact=email, account_type='admin').first()
+    user = User.objects.filter(email__iexact=email, account_type__in=['admin', 'superadmin']).first()
     if not user:
         return Response(generic, status=status.HTTP_200_OK)
 
@@ -2748,7 +2748,7 @@ def admin_password_reset_confirm_view(request):
         return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        user = User.objects.get(email__iexact=email, account_type='admin')
+        user = User.objects.get(email__iexact=email, account_type__in=['admin', 'superadmin'])
     except User.DoesNotExist:
         return Response({'error': 'Invalid code.'}, status=status.HTTP_400_BAD_REQUEST)
 
