@@ -6,6 +6,8 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // [TESTING] Tracks the admin's original role during a role-impersonation session
+  const [impersonationOriginalRole, setImpersonationOriginalRole] = useState(null);
 
   useEffect(() => {
     // Check if user is logged in on mount
@@ -16,10 +18,34 @@ export function AuthProvider({ children }) {
     try {
       const data = await authAPI.getCurrentUser();
       setUser(data.user);
+      setImpersonationOriginalRole(data.impersonation_original_role || null);
     } catch (error) {
       setUser(null);
+      setImpersonationOriginalRole(null);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // [TESTING] Admin role impersonation
+  const switchRole = async (accountType) => {
+    try {
+      const data = await authAPI.switchRole(accountType);
+      setUser(data.user);
+      setImpersonationOriginalRole(data.impersonation_original_role || null);
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Failed to switch role' };
+    }
+  };
+  const endImpersonation = async () => {
+    try {
+      const data = await authAPI.endImpersonation();
+      setUser(data.user);
+      setImpersonationOriginalRole(null);
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Failed to end impersonation' };
     }
   };
 
@@ -170,6 +196,10 @@ export function AuthProvider({ children }) {
       updateBio,
       deleteAccount,
       googleSignin,
+      // [TESTING] role impersonation
+      impersonationOriginalRole,
+      switchRole,
+      endImpersonation,
     }}>
       {children}
     </AuthContext.Provider>

@@ -339,6 +339,17 @@ export const authAPI = {
     return apiRequest('/auth/me/');
   },
 
+  // [TESTING] Admin role impersonation
+  switchRole: async (accountType) => {
+    return apiRequest('/auth/admin/switch-role/', {
+      method: 'POST',
+      body: JSON.stringify({ account_type: accountType }),
+    });
+  },
+  endImpersonation: async () => {
+    return apiRequest('/auth/admin/end-impersonation/', { method: 'POST' });
+  },
+
   switchAccountType: async () => {
     return apiRequest('/auth/account/switch/', {
       method: 'POST'

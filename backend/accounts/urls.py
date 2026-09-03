@@ -207,6 +207,9 @@ urlpatterns = [
     path('admin/accounts/unsuspend/', admin_unsuspend_account_view, name='admin_unsuspend_account'),
     # Admin password change
     path('admin/change-password/', admin_change_password_view, name='admin_change_password'),
+    # [TESTING ONLY] Admin role impersonation
+    path('admin/switch-role/', views.admin_switch_role_view, name='admin_switch_role'),
+    path('admin/end-impersonation/', views.admin_end_impersonation_view, name='admin_end_impersonation'),
     # Super admin management endpoints
     path('superadmin/admins/', superadmin_list_admins_view, name='superadmin_list_admins'),
     path('superadmin/admins/create/', superadmin_create_admin_view, name='superadmin_create_admin'),

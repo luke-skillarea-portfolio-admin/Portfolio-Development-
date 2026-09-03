@@ -557,9 +557,65 @@ function VerifyLinkNotice() {
     );
 }
 
+// [TESTING ONLY] Persistent banner shown while an admin is impersonating another role.
+// Remove this component and its usage below once client testing is done.
+function ImpersonationBanner() {
+    const { impersonationOriginalRole, endImpersonation, user } = useAuth();
+    // Shift page content down so the banner doesn't cover the header
+    useEffect(() => {
+        if (impersonationOriginalRole && user) {
+            document.body.style.paddingTop = '32px';
+            return () => { document.body.style.paddingTop = ''; };
+        }
+    }, [impersonationOriginalRole, user]);
+
+    if (!impersonationOriginalRole || !user) return null;
+    return (
+        <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0,
+            height: '32px',
+            zIndex: 9999,
+            background: 'linear-gradient(90deg, #b58900, #d0a020)',
+            color: '#000',
+            padding: '0 12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '10px',
+            fontSize: '12px',
+            fontWeight: 600,
+            boxShadow: '0 1px 4px rgba(0,0,0,0.25)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+        }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                [TESTING] Viewing as <strong>{user.account_type}</strong>
+            </span>
+            <button
+                onClick={async () => { await endImpersonation(); window.location.reload(); }}
+                style={{
+                    padding: '3px 10px',
+                    background: '#000',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '4px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                }}
+            >
+                Return to admin
+            </button>
+        </div>
+    );
+}
+
 export default function App() {
     return (
         <AuthProvider>
+            <ImpersonationBanner />
             <AppContent />
             <VerifyLinkNotice />
         </AuthProvider>

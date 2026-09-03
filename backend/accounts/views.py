@@ -3188,7 +3188,9 @@ def logout_view(request):
 def current_user_view(request):
     """Get current authenticated user"""
     return Response({
-        'user': UserSerializer(request.user).data
+        'user': UserSerializer(request.user).data,
+        # [TESTING] Present when admin has temporarily switched role
+        'impersonation_original_role': request.session.get('impersonation_original_role'),
     })
 
 
@@ -5791,4 +5793,65 @@ def superadmin_reset_admin_password_view(request, user_id):
     target.set_password(new_password)
     target.save(update_fields=['password'])
     return Response({'message': f'Password for "{target.username}" has been reset.'})
+
+
+# ---------------------------------------------------------------------------
+# [TESTING ONLY] Admin role impersonation
+# ---------------------------------------------------------------------------
+# Lets an admin temporarily flip their own account_type to test the app as
+# another role. The real admin role is stashed in the session so we can
+# restore it when they click "Return to admin". Remove this block (and the
+# matching URLs + frontend UI) once client testing is complete.
+
+_ROLE_SWITCH_ALLOWED = ('user', 'talent', 'agency', 'agency_talent', 'admin', 'superadmin')
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_switch_role_view(request):
+    """[TESTING] Admin-only: switch own account_type to another role."""
+    session_original = request.session.get('impersonation_original_role')
+    is_original_admin = _is_admin(request.user)
+    # Allowed if the caller is currently an admin OR is already impersonating
+    # (needed so the second/third switch works after the first flip drops
+    # them out of the admin role).
+    if not (is_original_admin or session_original in ('admin', 'superadmin')):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    target_role = request.data.get('account_type')
+    if target_role not in _ROLE_SWITCH_ALLOWED:
+        return Response({'error': 'Invalid account_type.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Persist the original role on the first switch so we can restore later.
+    if session_original is None:
+        request.session['impersonation_original_role'] = request.user.account_type
+        request.session.save()
+
+    request.user.account_type = target_role
+    request.user.save(update_fields=['account_type'])
+
+    return Response({
+        'user': UserSerializer(request.user).data,
+        'impersonation_original_role': request.session.get('impersonation_original_role'),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_end_impersonation_view(request):
+    """[TESTING] End an active role impersonation session — restore original role."""
+    original = request.session.get('impersonation_original_role')
+    if not original:
+        return Response({'error': 'No active impersonation.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    request.user.account_type = original
+    request.user.save(update_fields=['account_type'])
+
+    del request.session['impersonation_original_role']
+    request.session.save()
+
+    return Response({
+        'user': UserSerializer(request.user).data,
+        'impersonation_original_role': None,
+    })
 

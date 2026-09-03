@@ -12,7 +12,7 @@ import { sanitizeBioHtml } from "../utils/bio";
 
 export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onProfileClick, onAgencyTalentClick }) {
     //main profile shows the logged in user's profile
-    const { user, checkAuth } = useAuth();
+    const { user, checkAuth, impersonationOriginalRole, switchRole } = useAuth();
 
     const [myVideos, setMyVideos] = useState([]);
     const [myPhotos, setMyPhotos] = useState([]);
@@ -1355,6 +1355,49 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 <FiShield size={18} style={{ color: '#c9b8ff' }} />
                                 <span>Admin Dashboard</span>
                             </button>
+                        )}
+                        {/* [TESTING ONLY] Role switcher — visible to admin OR while an admin is impersonating */}
+                        {(['admin', 'superadmin'].includes(user?.account_type) || impersonationOriginalRole) && (
+                            <div className="sidebarItem" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}>
+                                <span style={{ fontSize: '13px', color: '#c9b8ff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <FiShield size={16} style={{ color: '#c9b8ff' }} />
+                                    Switch Role (Testing)
+                                </span>
+                                <select
+                                    value={user?.account_type || ''}
+                                    onChange={async (e) => {
+                                        const target = e.target.value;
+                                        if (!target || target === user?.account_type) return;
+                                        const res = await switchRole(target);
+                                        if (res.success) {
+                                            setSidebarOpen(false);
+                                            await checkAuth();
+                                        } else {
+                                            alert(res.error);
+                                        }
+                                    }}
+                                    style={{
+                                        width: '100%',
+                                        padding: '7px 10px',
+                                        borderRadius: '6px',
+                                        border: '1px solid rgba(130,90,220,0.35)',
+                                        background: '#2a2438',
+                                        color: '#eaeaea',
+                                        fontSize: '13px',
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    {['user', 'talent', 'agency', 'agency_talent', 'admin', ...(impersonationOriginalRole === 'superadmin' ? ['superadmin'] : [])].map((role) => (
+                                        <option
+                                            key={role}
+                                            value={role}
+                                            style={{ background: '#2a2438', color: '#eaeaea' }}
+                                        >
+                                            {role === 'agency_talent' ? 'Agency Talent' : role === 'superadmin' ? 'Super Admin' : role.charAt(0).toUpperCase() + role.slice(1)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
                         )}
                     </div>
                 </div>
