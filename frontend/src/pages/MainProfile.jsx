@@ -1371,7 +1371,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                         const res = await switchRole(target);
                                         if (res.success) {
                                             setSidebarOpen(false);
-                                            await checkAuth();
+                                            // Full reload to '/' so all page state resets to the new role.
+                                            // Prevents /admin URL guard from bouncing non-admin roles to admin login.
+                                            window.location.href = '/';
                                         } else {
                                             alert(res.error);
                                         }
