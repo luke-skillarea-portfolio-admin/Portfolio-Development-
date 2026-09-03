@@ -1371,9 +1371,12 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                         const res = await switchRole(target);
                                         if (res.success) {
                                             setSidebarOpen(false);
-                                            // Full reload to '/' so all page state resets to the new role.
-                                            // Prevents /admin URL guard from bouncing non-admin roles to admin login.
-                                            window.location.href = '/';
+                                            // Clean the /admin URL so the App guard doesn't bounce non-admin roles to login.
+                                            // Uses in-app navigation (no full reload) so switching is instant.
+                                            if (window.location.pathname === '/admin') {
+                                                window.history.replaceState({}, '', '/');
+                                            }
+                                            if (onNavigate) onNavigate('feed');
                                         } else {
                                             alert(res.error);
                                         }
