@@ -95,6 +95,7 @@ urlpatterns = [
     path('login/admin/', views.login_admin_view, name='login_admin'),
     path('logout/', views.logout_view, name='logout'),
     path('me/', views.current_user_view, name='current_user'),
+    path('me/notification-preferences/', views.update_notification_preferences_view, name='update_notification_preferences'),
     path('profile/<str:username>/', views.user_profile_view, name='user_profile'),
     path('profile-picture/upload/', ProfilePictureUploadView.as_view(), name='upload_profile_picture'),
     # Privacy settings endpoints

@@ -112,6 +112,9 @@ class User(AbstractUser):
     password_reset_expires_at = models.DateTimeField(null=True, blank=True)
     password_reset_attempts = models.PositiveIntegerField(default=0)
     password_reset_sent_at = models.DateTimeField(null=True, blank=True)
+
+    # Notification preferences
+    email_notifications_enabled = models.BooleanField(default=True)
     
     class Meta:
         db_table = 'users'
@@ -940,7 +943,9 @@ class GroupMember(models.Model):
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='member')
     joined_at = models.DateTimeField(auto_now_add=True)
-    
+    # Rate-limits email notifications so we don't spam on chatty groups.
+    last_email_notified_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         db_table = 'group_members'
         unique_together = ['group', 'user']

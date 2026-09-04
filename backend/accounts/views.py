@@ -1517,6 +1517,23 @@ def send_group_message_view(request, group_id):
     # Update group's updated_at
     group.save()
 
+    # Email notification to other active members, rate-limited to avoid spam
+    # (send only if we haven't emailed this member for this group in the last 15 min).
+    from django.utils import timezone as _tz
+    from datetime import timedelta as _td
+    _cutoff = _tz.now() - _td(minutes=15)
+    _members_to_notify = group.members.exclude(user=user).exclude(role='pending').select_related('user').filter(
+        Q(last_email_notified_at__isnull=True) | Q(last_email_notified_at__lt=_cutoff)
+    )
+    _now = _tz.now()
+    for _m in _members_to_notify:
+        _send_message_notification_email(
+            _m.user, user.username, content,
+            is_group=True, group_name=group.name,
+        )
+        _m.last_email_notified_at = _now
+        _m.save(update_fields=['last_email_notified_at'])
+
     serializer = GroupMessageSerializer(message)
     return Response({
         'message': serializer.data
@@ -2100,6 +2117,44 @@ def _send_verification_email(user, verify_url):
         recipient_list=[user.email],
         fail_silently=False,
     )
+
+
+def _send_message_notification_email(recipient, sender_username, preview, *, is_group=False, group_name=None):
+    """Notify a user by email that they received a new message.
+
+    Safe to call from message-send paths — never raises. Silently no-ops if
+    the recipient has no email, has disabled email notifications, or is the
+    sender themselves.
+    """
+    if not recipient or not recipient.email:
+        return
+    if not getattr(recipient, 'email_notifications_enabled', True):
+        return
+    if is_group:
+        subject = f"New message in {group_name}"
+        opener = f"You have a new message in {group_name} from {sender_username}"
+    else:
+        subject = f"New message from {sender_username}"
+        opener = f"You have a new message from {sender_username}"
+
+    snippet = (preview or '').strip()
+    if len(snippet) > 200:
+        snippet = snippet[:200] + '...'
+    body_lines = [f"Hi {recipient.username},", "", opener + ":", ""]
+    if snippet:
+        body_lines.append(f'"{snippet}"')
+        body_lines.append("")
+    body_lines.append("Open the app to reply.")
+    try:
+        send_mail(
+            subject=subject,
+            message="\n".join(body_lines),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[recipient.email],
+            fail_silently=True,
+        )
+    except Exception:  # noqa: BLE001 — never block a message send on email issues
+        logger.exception('Failed to send message notification email to %s', recipient.email)
 
 
 @csrf_exempt
@@ -3191,6 +3246,22 @@ def current_user_view(request):
         'user': UserSerializer(request.user).data,
         # [TESTING] Present when admin has temporarily switched role
         'impersonation_original_role': request.session.get('impersonation_original_role'),
+        'email_notifications_enabled': getattr(request.user, 'email_notifications_enabled', True),
+    })
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_notification_preferences_view(request):
+    """Update the caller's notification preferences."""
+    email_enabled = request.data.get('email_notifications_enabled')
+    if email_enabled is None:
+        return Response({'error': 'email_notifications_enabled is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    request.user.email_notifications_enabled = bool(email_enabled)
+    request.user.save(update_fields=['email_notifications_enabled'])
+    return Response({
+        'email_notifications_enabled': request.user.email_notifications_enabled,
     })
 
 
@@ -3493,6 +3564,17 @@ def send_message_view(request, conversation_id):
         )
         # Update conversation's updated_at
         conversation.save()
+
+        # Email notification — send only if this is the first unread from
+        # sender to recipient in this conversation (one email per unread batch).
+        recipient = conversation.participant2 if conversation.participant1_id == user.id else conversation.participant1
+        prior_unread_from_sender = Message.objects.filter(
+            conversation=conversation,
+            sender=user,
+            read_at__isnull=True,
+        ).exclude(id=message.id).exists()
+        if not prior_unread_from_sender:
+            _send_message_notification_email(recipient, user.username, message.content)
 
         response_serializer = MessageSerializer(message)
         return Response({

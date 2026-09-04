@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
 import { authAPI } from "../services/api";
 import ConfirmDialog from "../components/ConfirmDialog";
+import {
+    getBrowserNotificationsEnabled,
+    setBrowserNotificationsEnabled,
+    requestBrowserNotificationPermission,
+    isBrowserNotificationSupported,
+} from "../utils/browserNotifications";
 
 export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin, onNavigateToBio }) {
     const { user, logout, deleteAccount } = useAuth();
@@ -42,6 +48,55 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
         } finally {
             setDeletingAccount(false);
         }
+    };
+
+    // Notification preferences
+    const [emailNotifs, setEmailNotifs] = useState(true);
+    const [emailNotifsSaving, setEmailNotifsSaving] = useState(false);
+    const [browserNotifs, setBrowserNotifs] = useState(getBrowserNotificationsEnabled());
+    const browserNotifsSupported = isBrowserNotificationSupported();
+
+    // Load current email preference from backend once user is loaded.
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const data = await authAPI.getCurrentUser();
+                if (!cancelled) {
+                    setEmailNotifs(data?.email_notifications_enabled !== false);
+                }
+            } catch { /* ignore — fall back to default */ }
+        })();
+        return () => { cancelled = true; };
+    }, []);
+
+    const handleEmailNotifsToggle = async (next) => {
+        setEmailNotifsSaving(true);
+        const previous = emailNotifs;
+        setEmailNotifs(next); // optimistic
+        try {
+            await authAPI.updateNotificationPreferences(next);
+        } catch (err) {
+            setEmailNotifs(previous); // revert on failure
+            alert(err?.message || 'Failed to update email preference.');
+        } finally {
+            setEmailNotifsSaving(false);
+        }
+    };
+
+    const handleBrowserNotifsToggle = async (next) => {
+        if (next) {
+            // Turning on — request OS/browser permission first
+            const result = await requestBrowserNotificationPermission();
+            if (result !== 'granted') {
+                alert(result === 'denied'
+                    ? 'Notifications are blocked in browser settings. Enable them for this site to use this feature.'
+                    : 'Notifications permission not granted.');
+                return;
+            }
+        }
+        setBrowserNotificationsEnabled(next);
+        setBrowserNotifs(next);
     };
 
     const [showPasswordSection, setShowPasswordSection] = useState(false);
@@ -188,6 +243,78 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                         >
                             {showDeleteSection ? 'Cancel Account Deletion' : 'Delete Account'}
                         </button>
+                    </div>
+                </div>
+
+                {/* Notification Preferences */}
+                <div className="settings-section">
+                    <h2 className="settings-section-title">Notification Preferences</h2>
+                    <div className="user-info-card">
+                        <div className="user-info-item">
+                            <div>
+                                <div className="user-info-label">Email notifications</div>
+                                <div style={{ fontSize: '12px', color: '#888', marginTop: '2px' }}>
+                                    Get an email when someone sends you a message.
+                                </div>
+                            </div>
+                            <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '24px', cursor: emailNotifsSaving ? 'wait' : 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={emailNotifs}
+                                    disabled={emailNotifsSaving}
+                                    onChange={(e) => handleEmailNotifsToggle(e.target.checked)}
+                                    style={{ opacity: 0, width: 0, height: 0 }}
+                                />
+                                <span style={{
+                                    position: 'absolute', inset: 0,
+                                    backgroundColor: emailNotifs ? '#007bff' : '#555',
+                                    borderRadius: '24px',
+                                    transition: 'background-color 0.2s',
+                                }} />
+                                <span style={{
+                                    position: 'absolute',
+                                    top: '3px', left: emailNotifs ? '23px' : '3px',
+                                    width: '18px', height: '18px',
+                                    background: '#fff',
+                                    borderRadius: '50%',
+                                    transition: 'left 0.2s',
+                                }} />
+                            </label>
+                        </div>
+                        <div className="user-info-item">
+                            <div>
+                                <div className="user-info-label">Browser notifications</div>
+                                <div style={{ fontSize: '12px', color: '#888', marginTop: '2px' }}>
+                                    {browserNotifsSupported
+                                        ? 'Show a browser popup when a new message arrives while the app is open.'
+                                        : 'Not supported in this browser.'}
+                                </div>
+                            </div>
+                            <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '24px', cursor: browserNotifsSupported ? 'pointer' : 'not-allowed' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={browserNotifs}
+                                    disabled={!browserNotifsSupported}
+                                    onChange={(e) => handleBrowserNotifsToggle(e.target.checked)}
+                                    style={{ opacity: 0, width: 0, height: 0 }}
+                                />
+                                <span style={{
+                                    position: 'absolute', inset: 0,
+                                    backgroundColor: browserNotifs && browserNotifsSupported ? '#007bff' : '#555',
+                                    borderRadius: '24px',
+                                    transition: 'background-color 0.2s',
+                                    opacity: browserNotifsSupported ? 1 : 0.4,
+                                }} />
+                                <span style={{
+                                    position: 'absolute',
+                                    top: '3px', left: browserNotifs ? '23px' : '3px',
+                                    width: '18px', height: '18px',
+                                    background: '#fff',
+                                    borderRadius: '50%',
+                                    transition: 'left 0.2s',
+                                }} />
+                            </label>
+                        </div>
                     </div>
                 </div>
 

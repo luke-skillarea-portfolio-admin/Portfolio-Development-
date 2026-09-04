@@ -339,6 +339,13 @@ export const authAPI = {
     return apiRequest('/auth/me/');
   },
 
+  updateNotificationPreferences: async (emailEnabled) => {
+    return apiRequest('/auth/me/notification-preferences/', {
+      method: 'PATCH',
+      body: JSON.stringify({ email_notifications_enabled: emailEnabled }),
+    });
+  },
+
   // [TESTING] Admin role impersonation
   switchRole: async (accountType) => {
     return apiRequest('/auth/admin/switch-role/', {

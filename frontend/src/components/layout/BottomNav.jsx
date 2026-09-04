@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import "../../styles/BottomNav.css";
 import { BOTTOM_NAV_ITEMS } from "../../constants/navigation";
 import { messagesAPI, notificationsAPI } from "../../services/api";
+import { maybeShowBrowserNotification } from "../../utils/browserNotifications";
 
 /**
  * Bottom navigation with two independent unread badges:
@@ -15,6 +16,10 @@ const BADGE_KEYS = { notifications: 'notifications', messages: 'messages' };
 
 export default function BottomNav({ onNavigate }) {
     const [counts, setCounts] = useState({ notifications: 0, messages: 0 });
+    // Tracks the previous message count so we can detect a jump and fire a
+    // browser notification. `null` on the first refresh so we don't notify
+    // for messages that already existed when the app loaded.
+    const prevMsgCount = useRef(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -27,9 +32,23 @@ export default function BottomNav({ onNavigate }) {
                 messagesAPI.getUnreadSummary(),
             ]);
             if (cancelled) return;
+            const nextMessages = msgs.status === 'fulfilled' ? (msgs.value?.unread_conversations || 0) : 0;
+
+            // Fire a browser notification only when the count strictly increases.
+            // Skip the very first refresh (prevMsgCount === null) so pre-existing
+            // unread messages don't spawn a notification on page load.
+            if (prevMsgCount.current !== null && nextMessages > prevMsgCount.current) {
+                maybeShowBrowserNotification({
+                    title: 'New message',
+                    body: 'You have a new message. Tap to open the app.',
+                    onClick: () => { onNavigate && onNavigate('messages'); },
+                });
+            }
+            prevMsgCount.current = nextMessages;
+
             setCounts({
                 notifications: notif.status === 'fulfilled' ? (notif.value?.unread_count || 0) : 0,
-                messages: msgs.status === 'fulfilled' ? (msgs.value?.unread_conversations || 0) : 0,
+                messages: nextMessages,
             });
         };
 
