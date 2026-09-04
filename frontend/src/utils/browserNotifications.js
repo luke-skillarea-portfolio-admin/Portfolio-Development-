@@ -43,8 +43,11 @@ export async function requestBrowserNotificationPermission() {
  * Play a short beep using the Web Audio API — no audio file needed and it
  * survives if the OS notification sound is muted. Silently no-ops if the
  * browser blocks autoplay before user interaction has happened.
+ *
+ * Exported so callers (e.g. the in-app toast) can play it independent of the
+ * browser-notification popup, which is gated on tab visibility.
  */
-function playNotificationBeep() {
+export function playNotificationBeep() {
     try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;

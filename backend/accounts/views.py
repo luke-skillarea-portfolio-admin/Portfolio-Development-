@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -8,6 +10,8 @@ from django.db.models import Q
 from django.core.mail import send_mail
 from django.conf import settings
 from django.db.models import Sum
+
+logger = logging.getLogger(__name__)
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from .storage import save_media, UploadFailed
@@ -2282,6 +2286,7 @@ def google_signin_view(request):
         try:
             from google.oauth2 import id_token
             from google.auth.transport import requests as google_requests
+            from google.auth.exceptions import TransportError, GoogleAuthError
             payload = id_token.verify_oauth2_token(
                 credential,
                 google_requests.Request(),
@@ -2289,6 +2294,17 @@ def google_signin_view(request):
             )
         except ValueError as e:
             return Response({'error': f'Invalid Google credential: {e}'}, status=status.HTTP_400_BAD_REQUEST)
+        except TransportError as e:
+            # Can't reach Google's cert endpoint (network/SSL issue). Give the
+            # client a useful JSON error instead of a Django 500 HTML page.
+            logger.exception('Google cert fetch failed')
+            return Response(
+                {'error': 'Could not reach Google to verify your sign-in. Please try again.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except GoogleAuthError as e:
+            logger.exception('Google auth error')
+            return Response({'error': f'Google authentication failed: {e}'}, status=status.HTTP_400_BAD_REQUEST)
 
         if not payload.get('email_verified'):
             return Response(

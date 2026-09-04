@@ -2,7 +2,11 @@ import { useState, useEffect, useRef } from "react";
 import "../../styles/BottomNav.css";
 import { BOTTOM_NAV_ITEMS } from "../../constants/navigation";
 import { messagesAPI, notificationsAPI } from "../../services/api";
-import { maybeShowBrowserNotification } from "../../utils/browserNotifications";
+import {
+    maybeShowBrowserNotification,
+    playNotificationBeep,
+    getBrowserNotificationsEnabled,
+} from "../../utils/browserNotifications";
 
 /**
  * Bottom navigation with two independent unread badges:
@@ -34,15 +38,21 @@ export default function BottomNav({ onNavigate }) {
             if (cancelled) return;
             const nextMessages = msgs.status === 'fulfilled' ? (msgs.value?.unread_conversations || 0) : 0;
 
-            // Fire a browser notification only when the count strictly increases.
+            // Fire notifications only when the count strictly increases.
             // Skip the very first refresh (prevMsgCount === null) so pre-existing
             // unread messages don't spawn a notification on page load.
             if (prevMsgCount.current !== null && nextMessages > prevMsgCount.current) {
-                maybeShowBrowserNotification({
+                const payload = {
                     title: 'New message',
                     body: 'You have a new message. Tap to open the app.',
                     onClick: () => { onNavigate && onNavigate('messages'); },
-                });
+                };
+                // In-app toast — shows regardless of tab focus
+                window.dispatchEvent(new CustomEvent('new-message-toast', { detail: payload }));
+                // OS/browser notification popup — only when tab is hidden
+                maybeShowBrowserNotification(payload);
+                // Beep — always play when the pref is enabled (Web Audio ignores tab focus)
+                if (getBrowserNotificationsEnabled()) playNotificationBeep();
             }
             prevMsgCount.current = nextMessages;
 

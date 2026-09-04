@@ -26,6 +26,7 @@ import InviteTalent from "../pages/InviteTalent";
 import BioEdit from "../pages/BioEdit";
 import AgencyTalentManager from "../pages/AgencyTalentManager";
 import NoticeDialog from "../components/NoticeDialog";
+import MessageToast from "../components/MessageToast";
 import PrehomeLogo from "../assets/preHome.png";
 import PreHomeAnimated from "../assets/preHome.gif";
 
@@ -618,6 +619,7 @@ export default function App() {
             <ImpersonationBanner />
             <AppContent />
             <VerifyLinkNotice />
+            <MessageToast />
         </AuthProvider>
     );
 }

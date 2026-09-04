@@ -29,7 +29,7 @@ async function apiRequest(endpoint, options = {}) {
   };
 
   const response = await fetch(url, config);
-  
+
   // Handle 204 No Content responses (no JSON body)
   if (response.status === 204) {
     if (!response.ok) {
@@ -37,8 +37,24 @@ async function apiRequest(endpoint, options = {}) {
     }
     return { success: true };
   }
-  
-  const data = await response.json();
+
+  // Guard against non-JSON responses (e.g., Django 500 HTML error page). Without
+  // this, response.json() throws "Unexpected token '<'..." which hides the real
+  // status code and confuses the user.
+  let data;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    data = await response.json();
+  } else {
+    const text = await response.text().catch(() => '');
+    if (!response.ok) {
+      const err = new Error(`Server error (${response.status}). Please try again.`);
+      err.status = response.status;
+      err.body = text;
+      throw err;
+    }
+    return { success: true, raw: text };
+  }
 
   if (!response.ok) {
     // Extract error message from Django REST Framework error format
