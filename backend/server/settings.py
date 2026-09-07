@@ -198,6 +198,14 @@ ADMIN_EMAIL = config('ADMIN_EMAIL', default='')  # set in .env
 GCS_BUCKET = config('GCS_BUCKET', default='')
 GCS_PROJECT = config('GCS_PROJECT', default='')
 
+# Cloudflare R2 (S3-compatible object storage). When R2_BUCKET is set the
+# media backend routes uploads to R2 instead of GCS or local disk.
+R2_BUCKET = config('R2_BUCKET', default='')
+R2_ACCESS_KEY_ID = config('R2_ACCESS_KEY_ID', default='')
+R2_SECRET_ACCESS_KEY = config('R2_SECRET_ACCESS_KEY', default='')
+R2_ENDPOINT_URL = config('R2_ENDPOINT_URL', default='')
+R2_PUBLIC_URL = config('R2_PUBLIC_URL', default='')
+
 # Local media storage (used automatically when GCS_BUCKET is empty).
 # Files land under backend/media/ and are served by Django at /media/... in DEBUG.
 # Production hosting either serves this directory via a webserver or uses GCS.

@@ -1,12 +1,16 @@
 """Media storage backend.
 
-One `save_media()` entry point. It uploads to Google Cloud Storage when
-`settings.GCS_BUCKET` is set, otherwise it falls back to the local filesystem
-under `MEDIA_ROOT`. Callers get back an absolute URL either way, so the rest
-of the codebase (models, serializers, frontend) doesn't care which backend ran.
+One `save_media()` entry point picks the right backend based on env config:
 
-Switching from local → GCS in production is a matter of setting `GCS_BUCKET`
-(and providing credentials); no code changes are required.
+  1. Cloudflare R2 (S3-compatible) — used when `R2_BUCKET` is set.
+     Fast global CDN, zero egress fees, cheap storage. Preferred.
+  2. Google Cloud Storage — used when `GCS_BUCKET` is set.
+  3. Local filesystem — the dev/no-config fallback, files under MEDIA_ROOT.
+
+Callers always get back `{url, is_public, warning}` so the rest of the app
+(models, serializers, frontend) doesn't care which backend actually ran.
+Switching backends in production is a matter of updating `.env`; no code
+changes are required.
 """
 from __future__ import annotations
 
@@ -17,6 +21,16 @@ import uuid
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
+
+
+def r2_is_configured() -> bool:
+    """True when the app should use Cloudflare R2 for new uploads."""
+    return bool(
+        getattr(settings, 'R2_BUCKET', '')
+        and getattr(settings, 'R2_ACCESS_KEY_ID', '')
+        and getattr(settings, 'R2_SECRET_ACCESS_KEY', '')
+        and getattr(settings, 'R2_ENDPOINT_URL', '')
+    )
 
 
 def gcs_is_configured() -> bool:
@@ -39,7 +53,7 @@ def save_media(file_obj, *, folder: str, user_id: int, content_type: str | None 
       file_obj:     the Django UploadedFile.
       folder:       logical folder (e.g. 'user_videos', 'message_photos').
       user_id:      used to namespace the object key by owner.
-      content_type: optional MIME type override for GCS metadata.
+      content_type: optional MIME type override for GCS/R2 metadata.
       request:      HttpRequest — used to build absolute URLs when serving locally.
     """
     ext = os.path.splitext(getattr(file_obj, 'name', '') or '')[1] or ''
@@ -51,6 +65,8 @@ def save_media(file_obj, *, folder: str, user_id: int, content_type: str | None 
     except Exception:  # pragma: no cover — some file wrappers don't support seek
         pass
 
+    if r2_is_configured():
+        return _save_to_r2(file_obj, key, content_type)
     if gcs_is_configured():
         return _save_to_gcs(file_obj, key, content_type)
     return _save_to_local(file_obj, key, request)
@@ -74,6 +90,77 @@ def _save_to_local(file_obj, key: str, request) -> dict:
     rel_url = f"{settings.MEDIA_URL.rstrip('/')}/{key}"
     url = request.build_absolute_uri(rel_url) if request is not None else rel_url
     return {'url': url, 'is_public': True, 'warning': None}
+
+
+# ---------------------------------------------------------------------------
+# Cloudflare R2 backend (S3-compatible)
+# ---------------------------------------------------------------------------
+
+def _r2_client():
+    """Build a boto3 S3 client pointed at Cloudflare R2.
+
+    Cached on the module so repeated uploads reuse the same HTTP connection
+    pool — meaningful for latency because boto3's first-call setup is heavy.
+    """
+    global _R2_CLIENT_CACHE
+    if _R2_CLIENT_CACHE is not None:
+        return _R2_CLIENT_CACHE
+    import boto3
+    from botocore.config import Config as BotoConfig
+    _R2_CLIENT_CACHE = boto3.client(
+        's3',
+        endpoint_url=settings.R2_ENDPOINT_URL,
+        aws_access_key_id=settings.R2_ACCESS_KEY_ID,
+        aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+        # R2 doesn't use AWS regions but boto3 requires one — 'auto' is the
+        # convention Cloudflare recommends.
+        region_name='auto',
+        config=BotoConfig(
+            signature_version='s3v4',
+            retries={'max_attempts': 3, 'mode': 'standard'},
+        ),
+    )
+    return _R2_CLIENT_CACHE
+
+
+_R2_CLIENT_CACHE = None
+
+
+def _save_to_r2(file_obj, key: str, content_type: str | None) -> dict:
+    """Upload to Cloudflare R2 and return a public URL under R2_PUBLIC_URL."""
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    extra = {}
+    if content_type:
+        extra['ContentType'] = content_type
+    # Long cache is safe — keys are UUIDs and never overwritten.
+    extra['CacheControl'] = 'public, max-age=31536000, immutable'
+
+    try:
+        _r2_client().upload_fileobj(
+            file_obj,
+            settings.R2_BUCKET,
+            key,
+            ExtraArgs=extra,
+        )
+    except (BotoCoreError, ClientError) as e:
+        logger.exception('R2 upload failed for key=%s', key)
+        raise UploadFailed(
+            'Upload to Cloudflare R2 failed.',
+            details=str(e),
+            status_code=502,
+        ) from e
+
+    public_base = (settings.R2_PUBLIC_URL or '').rstrip('/')
+    if not public_base:
+        # Public dev URL not configured — return the S3 URL as a graceful
+        # fallback and surface a warning so the caller can log it.
+        return {
+            'url': f"{settings.R2_ENDPOINT_URL.rstrip('/')}/{settings.R2_BUCKET}/{key}",
+            'is_public': False,
+            'warning': 'R2_PUBLIC_URL is not set — file was uploaded but the returned URL requires a signed request.',
+        }
+    return {'url': f'{public_base}/{key}', 'is_public': True, 'warning': None}
 
 
 # ---------------------------------------------------------------------------
