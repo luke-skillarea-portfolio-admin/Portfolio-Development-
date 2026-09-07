@@ -5193,6 +5193,21 @@ def upgrade_account_view(request):
                 'error': 'Invalid or missing agency tier. Choose either "tier1" or "tier2".'
             }, status=status.HTTP_400_BAD_REQUEST)
     
+    # Reject upgrades that would collide with the per-email/per-account-type
+    # unique constraints. Without this check the DB would raise IntegrityError
+    # and Django would return a 500 HTML page.
+    conflict = User.objects.filter(
+        email__iexact=user.email,
+        account_type=new_account_type,
+    ).exclude(pk=user.pk).exists()
+    if conflict:
+        return Response({
+            'error': (
+                f'Another account with this email is already a {new_account_type}. '
+                'Please sign in to that account instead, or use a different email.'
+            )
+        }, status=status.HTTP_409_CONFLICT)
+
     # Update account type
     user.account_type = new_account_type
 
@@ -5208,8 +5223,20 @@ def upgrade_account_view(request):
         if not user.agency_invite_code:
             user.agency_invite_code = uuid.uuid4().hex[:32]
 
-    user.save()
-    
+    # Safety net — races between the check above and save could still trigger
+    # the unique constraint. Convert to a clean 409 instead of a 500.
+    from django.db import IntegrityError
+    try:
+        user.save()
+    except IntegrityError:
+        logger.exception('Account upgrade IntegrityError for user_id=%s', user.pk)
+        return Response({
+            'error': (
+                f'Another account with this email is already a {new_account_type}. '
+                'Please sign in to that account instead, or use a different email.'
+            )
+        }, status=status.HTTP_409_CONFLICT)
+
     return Response({
         'message': f'Account successfully upgraded to {new_account_type}',
         'user': UserSerializer(user).data
