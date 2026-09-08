@@ -90,17 +90,48 @@ export default function PhotoSlideshow({ images = [], isActive, children }) {
     return `translateX(calc(${baseTranslate}% + ${dragOffset}px))`;
   };
 
+  const goPrev = (e) => {
+    e?.stopPropagation();
+    if (currentIndex > 0) setCurrentIndex((prev) => prev - 1);
+  };
+  const goNext = (e) => {
+    e?.stopPropagation();
+    if (currentIndex < images.length - 1) setCurrentIndex((prev) => prev + 1);
+  };
+
+  const arrowBtnStyle = {
+    position: 'absolute',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    width: '40px',
+    height: '40px',
+    borderRadius: '50%',
+    background: 'rgba(0, 0, 0, 0.55)',
+    color: '#fff',
+    border: 'none',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer',
+    zIndex: 5,
+    fontSize: '22px',
+    lineHeight: 1,
+    fontFamily: 'inherit',
+    userSelect: 'none',
+    transition: 'background 0.15s, opacity 0.15s',
+  };
+
   return (
-    <div className="slideshow-wrapper">
+    <div className="slideshow-wrapper" style={{ position: 'relative' }}>
       {/* Scrollable Images Container */}
-      <div 
+      <div
         className="slideshow-container"
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        style={{ 
+        style={{
           transform: getTransform(),
-          transition: isDragging ? 'none' : 'transform 0.3s cubic-bezier(0.25, 1, 0.5, 1)' 
+          transition: isDragging ? 'none' : 'transform 0.3s cubic-bezier(0.25, 1, 0.5, 1)'
         }}
       >
         {images.map((img, idx) => {
@@ -131,16 +162,42 @@ export default function PhotoSlideshow({ images = [], isActive, children }) {
         })}
       </div>
 
+      {/* Desktop chevron arrows — hidden when at the first/last slide */}
+      {images.length > 1 && currentIndex > 0 && (
+        <button
+          type="button"
+          onClick={goPrev}
+          aria-label="Previous"
+          style={{ ...arrowBtnStyle, left: '12px' }}
+        >
+          ‹
+        </button>
+      )}
+      {images.length > 1 && currentIndex < images.length - 1 && (
+        <button
+          type="button"
+          onClick={goNext}
+          aria-label="Next"
+          style={{ ...arrowBtnStyle, right: '12px' }}
+        >
+          ›
+        </button>
+      )}
+
       {/* The Overlay Stack (Dots + Description) */}
       <div className="slideshow-overlay">
-        
-        {/* Dots - Only show if multiple images */}
+
+        {/* Dots — clickable jump-to-slide */}
         {images.length > 1 && (
           <div className="slideshow-dots">
             {images.map((_, i) => (
-              <span 
-                key={i} 
+              <span
+                key={i}
+                onClick={(e) => { e.stopPropagation(); setCurrentIndex(i); }}
                 className={`dot ${i === currentIndex ? 'active' : ''}`}
+                style={{ cursor: 'pointer' }}
+                role="button"
+                aria-label={`Go to slide ${i + 1}`}
               />
             ))}
           </div>
