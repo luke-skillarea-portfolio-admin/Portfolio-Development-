@@ -2104,22 +2104,108 @@ def _build_email_verify_link(request, token):
     return request.build_absolute_uri(f"{path}?token={token}")
 
 
+def _render_branded_email_html(*, title, greeting, body_paragraphs, cta_url=None, cta_text=None, code=None):
+    """Build a branded, inline-styled HTML email body.
+
+    Uses table layout + inline CSS because Gmail, Outlook, and most other
+    clients strip <style> blocks and reject flexbox/grid. Mobile-friendly
+    via a max-width wrapper; no external assets so it renders offline too.
+    """
+    parts = [f'<p style="margin:0 0 14px;font-size:15px;color:#333;line-height:1.55;">{p}</p>' for p in body_paragraphs]
+    body_block = "\n".join(parts)
+
+    code_block = ''
+    if code:
+        code_block = (
+            '<div style="margin:24px 0;padding:18px 20px;background:#f4f6fb;'
+            'border:1px solid #e2e6ef;border-radius:10px;text-align:center;">'
+            '<div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#8892a6;margin-bottom:6px;">Your code</div>'
+            f'<div style="font-size:30px;font-weight:700;letter-spacing:0.18em;color:#1a1a1a;font-family:Menlo,Consolas,monospace;">{code}</div>'
+            '</div>'
+        )
+
+    cta_block = ''
+    if cta_url and cta_text:
+        cta_block = (
+            '<div style="margin:26px 0 8px;">'
+            f'<a href="{cta_url}" style="display:inline-block;padding:13px 30px;background:#007bff;'
+            'color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:15px;'
+            f'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">{cta_text}</a>'
+            '</div>'
+            '<p style="margin:14px 0 0;font-size:12px;color:#8892a6;word-break:break-all;">'
+            f'Or paste this link into your browser:<br><span style="color:#556377;">{cta_url}</span></p>'
+        )
+
+    return f'''<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f0f2f5;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f0f2f5;">
+    <tr><td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,0.06);">
+        <tr><td style="background:linear-gradient(135deg,#0d6efd,#4c81f5);padding:22px 32px;">
+          <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;letter-spacing:0.02em;">Portf4olio</h1>
+        </td></tr>
+        <tr><td style="padding:32px;">
+          <p style="margin:0 0 6px;font-size:14px;color:#8892a6;">{greeting}</p>
+          <h2 style="margin:0 0 18px;font-size:22px;color:#1a1a1a;font-weight:600;line-height:1.3;">{title}</h2>
+          {body_block}
+          {code_block}
+          {cta_block}
+          <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #eef0f4;font-size:12px;color:#8892a6;line-height:1.5;">
+            If you did not request this email, you can safely ignore it. Your account remains secure.
+          </p>
+        </td></tr>
+        <tr><td style="background:#fafbfd;padding:18px 32px;border-top:1px solid #eef0f4;">
+          <p style="margin:0;font-size:12px;color:#8892a6;text-align:center;line-height:1.5;">
+            &copy; Portf4olio &middot; This is an automated message, please do not reply.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>'''
+
+
+def _send_branded_email(*, recipient_email, subject, title, greeting, body_paragraphs, cta_url=None, cta_text=None, code=None, plain_body):
+    """Send a multipart email — plain text for clients that reject HTML, HTML for the rest."""
+    from django.core.mail import EmailMultiAlternatives
+    html_body = _render_branded_email_html(
+        title=title, greeting=greeting, body_paragraphs=body_paragraphs,
+        cta_url=cta_url, cta_text=cta_text, code=code,
+    )
+    msg = EmailMultiAlternatives(
+        subject=subject,
+        body=plain_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[recipient_email],
+    )
+    msg.attach_alternative(html_body, 'text/html')
+    msg.send(fail_silently=False)
+
+
 def _send_verification_email(user, verify_url):
     """Send an email containing the verification link."""
-    subject = 'Verify your email'
-    body = (
+    plain = (
         f"Hi {user.username},\n\n"
         f"Click the link below to verify your email and activate your account:\n"
         f"{verify_url}\n\n"
         f"This link expires in 24 hours.\n\n"
         f"If you did not sign up, you can ignore this email."
     )
-    send_mail(
-        subject=subject,
-        message=body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=False,
+    _send_branded_email(
+        recipient_email=user.email,
+        subject='Verify your email',
+        title='Verify your email address',
+        greeting=f'Hi {user.username},',
+        body_paragraphs=[
+            'Welcome to Portf4olio! Please confirm your email address to activate your account.',
+            'This link expires in 24 hours.',
+        ],
+        cta_url=verify_url,
+        cta_text='Verify email',
+        plain_body=plain,
     )
 
 
@@ -2136,26 +2222,45 @@ def _send_message_notification_email(recipient, sender_username, preview, *, is_
         return
     if is_group:
         subject = f"New message in {group_name}"
-        opener = f"You have a new message in {group_name} from {sender_username}"
+        title = f'New message in {group_name}'
+        opener = f'You have a new message in {group_name} from @{sender_username}.'
     else:
         subject = f"New message from {sender_username}"
-        opener = f"You have a new message from {sender_username}"
+        title = f'New message from @{sender_username}'
+        opener = f'You just received a new message from @{sender_username}.'
 
     snippet = (preview or '').strip()
     if len(snippet) > 200:
         snippet = snippet[:200] + '...'
-    body_lines = [f"Hi {recipient.username},", "", opener + ":", ""]
+
+    paragraphs = [opener]
     if snippet:
-        body_lines.append(f'"{snippet}"')
-        body_lines.append("")
-    body_lines.append("Open the app to reply.")
+        # Show snippet as a quote — extra styling injected via a stub paragraph
+        # so we don't need another template branch.
+        paragraphs.append(
+            f'<span style="display:block;padding:12px 14px;background:#f4f6fb;border-left:3px solid #0d6efd;'
+            f'border-radius:6px;color:#556377;font-style:italic;">{snippet}</span>'
+        )
+    paragraphs.append('Open the app to reply.')
+
+    frontend_url = getattr(settings, 'FRONTEND_URL', '') or ''
+    cta = frontend_url.rstrip('/') if frontend_url else None
+
+    plain_lines = [f"Hi {recipient.username},", "", opener, ""]
+    if snippet:
+        plain_lines += [f'"{snippet}"', ""]
+    plain_lines.append("Open the app to reply.")
+
     try:
-        send_mail(
+        _send_branded_email(
+            recipient_email=recipient.email,
             subject=subject,
-            message="\n".join(body_lines),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[recipient.email],
-            fail_silently=True,
+            title=title,
+            greeting=f'Hi {recipient.username},',
+            body_paragraphs=paragraphs,
+            cta_url=cta,
+            cta_text='Open Portf4olio' if cta else None,
+            plain_body="\n".join(plain_lines),
         )
     except Exception:  # noqa: BLE001 — never block a message send on email issues
         logger.exception('Failed to send message notification email to %s', recipient.email)
@@ -2465,19 +2570,23 @@ def change_password_view(request):
 
 
 def _send_password_reset_email(user, code):
-    subject = 'Your password reset code'
-    body = (
+    plain = (
         f"Hi {user.username},\n\n"
         f"Your password reset code is: {code}\n\n"
         f"This code expires in 10 minutes.\n\n"
         f"If you did not request a password reset, you can ignore this email."
     )
-    send_mail(
-        subject=subject,
-        message=body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=False,
+    _send_branded_email(
+        recipient_email=user.email,
+        subject='Your password reset code',
+        title='Reset your password',
+        greeting=f'Hi {user.username},',
+        body_paragraphs=[
+            'We received a request to reset the password for your account.',
+            'Enter the code below in the password reset form. It expires in 10 minutes.',
+        ],
+        code=code,
+        plain_body=plain,
     )
 
 
