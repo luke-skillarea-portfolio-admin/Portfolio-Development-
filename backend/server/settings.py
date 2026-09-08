@@ -241,6 +241,17 @@ ALLOWED_VIDEO_MIME_TYPES = frozenset({
     'video/ogg',
     'video/x-matroska',  # .mkv
 })
+ALLOWED_AUDIO_MIME_TYPES = frozenset({
+    'audio/mpeg',   # .mp3
+    'audio/mp3',    # some clients send this variant
+    'audio/mp4',    # .m4a
+    'audio/x-m4a',
+    'audio/aac',
+    'audio/ogg',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/webm',
+})
 
 # Google Sign-in (OAuth Client ID from https://console.cloud.google.com/apis/credentials)
 # Only the Client ID is needed — GIS uses a public JWT flow, there's no secret.

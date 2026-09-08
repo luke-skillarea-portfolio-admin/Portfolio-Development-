@@ -153,7 +153,7 @@ export default function MessageList({ messages, currentUser, onReply, messageRef
                                             </span>
                                             <span className="reply-preview-text">
                                                 {replyData.attachment_type && replyData.attachment_type !== 'none'
-                                                    ? `[${replyData.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                                    ? `[${replyData.attachment_type === 'photo' ? 'Photo' : replyData.attachment_type === 'video' ? 'Video' : 'Audio'}]`
                                                     : ''}
                                                 {replyData.content ? ` ${replyData.content}` : ''}
                                             </span>
@@ -162,30 +162,46 @@ export default function MessageList({ messages, currentUser, onReply, messageRef
                                 )}
                                 {/* Attachment */}
                                 {hasAttachment && message.attachment_url && (
-                                    <div
-                                        className="message-attachment"
-                                        onClick={() => setExpandedMedia({
-                                            type: message.attachment_type,
-                                            url: message.attachment_url
-                                        })}
-                                    >
-                                        {message.attachment_type === 'photo' ? (
-                                            <img
+                                    message.attachment_type === 'audio' ? (
+                                        // Audio uses native controls — clicking the player must NOT
+                                        // trigger the media-expand modal.
+                                        <div
+                                            className="message-attachment message-attachment--audio"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <audio
                                                 src={message.attachment_url}
-                                                alt="Photo attachment"
-                                                className="message-attachment-image"
-                                            />
-                                        ) : (
-                                            <video
-                                                src={message.attachment_url}
-                                                className="message-attachment-video"
+                                                controls
                                                 preload="metadata"
+                                                style={{ width: '100%', minWidth: '220px' }}
                                             />
-                                        )}
-                                        {message.attachment_type === 'video' && (
-                                            <div className="message-attachment-play">▶</div>
-                                        )}
-                                    </div>
+                                        </div>
+                                    ) : (
+                                        <div
+                                            className="message-attachment"
+                                            onClick={() => setExpandedMedia({
+                                                type: message.attachment_type,
+                                                url: message.attachment_url
+                                            })}
+                                        >
+                                            {message.attachment_type === 'photo' ? (
+                                                <img
+                                                    src={message.attachment_url}
+                                                    alt="Photo attachment"
+                                                    className="message-attachment-image"
+                                                />
+                                            ) : (
+                                                <video
+                                                    src={message.attachment_url}
+                                                    className="message-attachment-video"
+                                                    preload="metadata"
+                                                />
+                                            )}
+                                            {message.attachment_type === 'video' && (
+                                                <div className="message-attachment-play">▶</div>
+                                            )}
+                                        </div>
+                                    )
                                 )}
                                 {/* Text content */}
                                 {message.content && (

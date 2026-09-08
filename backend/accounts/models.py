@@ -521,6 +521,7 @@ class Message(models.Model):
         ('none', 'None'),
         ('photo', 'Photo'),
         ('video', 'Video'),
+        ('audio', 'Audio'),
     ]
 
     conversation = models.ForeignKey(
@@ -963,6 +964,7 @@ class GroupMessage(models.Model):
         ('none', 'None'),
         ('photo', 'Photo'),
         ('video', 'Video'),
+        ('audio', 'Audio'),
     ]
 
     group = models.ForeignKey(

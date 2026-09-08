@@ -46,9 +46,10 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
 
         const isImage = file.type.startsWith('image/');
         const isVideo = file.type.startsWith('video/');
+        const isAudio = file.type.startsWith('audio/');
 
-        if (!isImage && !isVideo) {
-            alert('Only images and videos are allowed');
+        if (!isImage && !isVideo && !isAudio) {
+            alert('Only images, videos, and audio files are allowed');
             return;
         }
 
@@ -64,7 +65,7 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
 
         // Create preview
         const preview = URL.createObjectURL(file);
-        const attachmentType = isImage ? 'photo' : 'video';
+        const attachmentType = isImage ? 'photo' : isVideo ? 'video' : 'audio';
 
         setAttachment({
             type: attachmentType,
@@ -119,7 +120,7 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
                         <span className="reply-input-label">Replying to @{replyingTo.sender_username}</span>
                         <span className="reply-input-text">
                             {replyingTo.attachment_type && replyingTo.attachment_type !== 'none'
-                                ? `[${replyingTo.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                ? `[${replyingTo.attachment_type === 'photo' ? 'Photo' : replyingTo.attachment_type === 'video' ? 'Video' : 'Audio'}]`
                                 : ''}
                             {replyingTo.content ? ` ${replyingTo.content.substring(0, 50)}${replyingTo.content.length > 50 ? '...' : ''}` : ''}
                         </span>
@@ -138,10 +139,14 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
             {attachment && (
                 <div className="attachment-preview">
                     <div className="attachment-preview-content">
-                        {attachment.type === 'photo' ? (
+                        {attachment.type === 'photo' && (
                             <img src={attachment.preview} alt="Attachment" />
-                        ) : (
+                        )}
+                        {attachment.type === 'video' && (
                             <video src={attachment.preview} />
+                        )}
+                        {attachment.type === 'audio' && (
+                            <audio src={attachment.preview} controls style={{ width: '100%' }} />
                         )}
                         {uploading && (
                             <div className="attachment-uploading">
@@ -166,14 +171,14 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
                     className="message-attach-button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={sending || uploading}
-                    title="Attach photo or video"
+                    title="Attach photo, video, GIF, or audio"
                 >
                     <Image size={20} />
                 </button>
                 <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*,video/*"
+                    accept="image/*,video/*,audio/*"
                     onChange={handleFileSelect}
                     style={{ display: 'none' }}
                 />

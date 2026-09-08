@@ -948,7 +948,7 @@ class CreateMessageSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"content": "Message content cannot be empty."})
 
         # If there's an attachment type, URL is required
-        if attachment_type in ['photo', 'video'] and not attachment_url:
+        if attachment_type in ['photo', 'video', 'audio'] and not attachment_url:
             raise serializers.ValidationError({"attachment_url": "Attachment URL is required."})
 
         if content and len(content) > Message.MAX_CONTENT_LENGTH:

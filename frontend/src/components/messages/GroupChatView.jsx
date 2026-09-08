@@ -113,9 +113,10 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
 
         const isImage = file.type.startsWith('image/');
         const isVideo = file.type.startsWith('video/');
+        const isAudio = file.type.startsWith('audio/');
 
-        if (!isImage && !isVideo) {
-            alert('Only images and videos are allowed');
+        if (!isImage && !isVideo && !isAudio) {
+            alert('Only images, videos, and audio files are allowed');
             return;
         }
 
@@ -130,7 +131,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
         }
 
         const preview = URL.createObjectURL(file);
-        const attachmentType = isImage ? 'photo' : 'video';
+        const attachmentType = isImage ? 'photo' : isVideo ? 'video' : 'audio';
 
         setAttachment({
             type: attachmentType,
@@ -383,7 +384,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                                             </span>
                                                             <span className="reply-preview-text">
                                                                 {replyData.attachment_type && replyData.attachment_type !== 'none'
-                                                                    ? `[${replyData.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                                                    ? `[${replyData.attachment_type === 'photo' ? 'Photo' : replyData.attachment_type === 'video' ? 'Video' : 'Audio'}]`
                                                                     : ''}
                                                                 {replyData.content ? ` ${replyData.content}` : ''}
                                                             </span>
@@ -391,30 +392,44 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                                     </div>
                                                 )}
                                                 {hasAttachment && msg.attachment_url && (
-                                                    <div
-                                                        className="message-attachment"
-                                                        onClick={() => setExpandedMedia({
-                                                            type: msg.attachment_type,
-                                                            url: msg.attachment_url
-                                                        })}
-                                                    >
-                                                        {msg.attachment_type === 'photo' ? (
-                                                            <img
+                                                    msg.attachment_type === 'audio' ? (
+                                                        <div
+                                                            className="message-attachment message-attachment--audio"
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
+                                                            <audio
                                                                 src={msg.attachment_url}
-                                                                alt="Photo"
-                                                                className="message-attachment-image"
-                                                            />
-                                                        ) : (
-                                                            <video
-                                                                src={msg.attachment_url}
-                                                                className="message-attachment-video"
+                                                                controls
                                                                 preload="metadata"
+                                                                style={{ width: '100%', minWidth: '220px' }}
                                                             />
-                                                        )}
-                                                        {msg.attachment_type === 'video' && (
-                                                            <div className="message-attachment-play">▶</div>
-                                                        )}
-                                                    </div>
+                                                        </div>
+                                                    ) : (
+                                                        <div
+                                                            className="message-attachment"
+                                                            onClick={() => setExpandedMedia({
+                                                                type: msg.attachment_type,
+                                                                url: msg.attachment_url
+                                                            })}
+                                                        >
+                                                            {msg.attachment_type === 'photo' ? (
+                                                                <img
+                                                                    src={msg.attachment_url}
+                                                                    alt="Photo"
+                                                                    className="message-attachment-image"
+                                                                />
+                                                            ) : (
+                                                                <video
+                                                                    src={msg.attachment_url}
+                                                                    className="message-attachment-video"
+                                                                    preload="metadata"
+                                                                />
+                                                            )}
+                                                            {msg.attachment_type === 'video' && (
+                                                                <div className="message-attachment-play">▶</div>
+                                                            )}
+                                                        </div>
+                                                    )
                                                 )}
                                                 {msg.content && (
                                                     <p className="message-content">{msg.content}</p>
@@ -440,7 +455,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                             <span className="reply-input-label">Replying to @{replyingTo.sender_data?.username}</span>
                             <span className="reply-input-text">
                                 {replyingTo.attachment_type && replyingTo.attachment_type !== 'none'
-                                    ? `[${replyingTo.attachment_type === 'photo' ? 'Photo' : 'Video'}]`
+                                    ? `[${replyingTo.attachment_type === 'photo' ? 'Photo' : replyingTo.attachment_type === 'video' ? 'Video' : 'Audio'}]`
                                     : ''}
                                 {replyingTo.content ? ` ${replyingTo.content.substring(0, 50)}${replyingTo.content.length > 50 ? '...' : ''}` : ''}
                             </span>
@@ -459,10 +474,14 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                 {attachment && (
                     <div className="attachment-preview">
                         <div className="attachment-preview-content">
-                            {attachment.type === 'photo' ? (
+                            {attachment.type === 'photo' && (
                                 <img src={attachment.preview} alt="Attachment" />
-                            ) : (
+                            )}
+                            {attachment.type === 'video' && (
                                 <video src={attachment.preview} />
+                            )}
+                            {attachment.type === 'audio' && (
+                                <audio src={attachment.preview} controls style={{ width: '100%' }} />
                             )}
                             {uploading && (
                                 <div className="attachment-uploading">
@@ -494,7 +513,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                     <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/*,video/*"
+                        accept="image/*,video/*,audio/*"
                         onChange={handleFileSelect}
                         style={{ display: 'none' }}
                     />
