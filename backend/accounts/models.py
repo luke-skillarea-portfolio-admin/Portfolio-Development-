@@ -688,22 +688,47 @@ class PhotoPost(models.Model):
 
 
 class Photo(models.Model):
-    """Individual photo belonging to a `PhotoPost`."""
+    """A single media item belonging to a `PhotoPost`.
+
+    Historically photo-only (hence the model name). Now stores mixed media —
+    photo, video, or GIF — via `media_type`, with the same URL column.
+    The name is kept for schema stability.
+    """
+    MEDIA_TYPE_CHOICES = [
+        ('photo', 'Photo'),
+        ('video', 'Video'),
+        ('gif', 'GIF'),
+    ]
+    # Per-post limits — talents get the higher limit; everyone else stays at 5.
+    MAX_ITEMS_TALENT = 30
+    MAX_ITEMS_DEFAULT = 5
+
     post = models.ForeignKey(PhotoPost, on_delete=models.CASCADE, related_name='photos')
     image_url = models.URLField()
+    media_type = models.CharField(max_length=10, choices=MEDIA_TYPE_CHOICES, default='photo')
     order = models.PositiveIntegerField(default=0)
 
     class Meta:
         db_table = 'photos'
         ordering = ['order', 'id']
 
+    @classmethod
+    def max_items_for(cls, user):
+        """Return the per-post media cap for a given user.
+
+        Both talent and agency_talent qualify for the 30-item ceiling.
+        """
+        acct = getattr(user, 'account_type', None)
+        return cls.MAX_ITEMS_TALENT if acct in ('talent', 'agency_talent') else cls.MAX_ITEMS_DEFAULT
+
     def clean(self):
-        # Enforce max 5 photos per post at validation time if used manually
-        if self.post and self.post.photos.count() >= 5 and not self.pk:
-            raise ValidationError('A post can contain at most 5 photos.')
+        if self.post and not self.pk:
+            cap = self.max_items_for(self.post.user)
+            if self.post.photos.count() >= cap:
+                raise ValidationError(f'A post can contain at most {cap} media items.')
 
     def __str__(self):
-        return f"Photo {self.id} for post {self.post_id}"
+        return f"{self.media_type.title()} {self.id} for post {self.post_id}"
 
 
 class PostReport(models.Model):

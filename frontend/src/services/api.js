@@ -881,6 +881,20 @@ export const photosAPI = {
     if (description) fd.append('description', description);
     return uploadWithProgress('/auth/photos/upload/', fd, opts);
   },
+
+  // Talent-tier mixed-media upload: photos + videos + GIFs together, up to 30.
+  // `newFolder` (optional): { name, privacy } — creates the folder server-side.
+  uploadMediaWithProgress: async (files, { folderId = null, newFolder = null, description = '' } = {}, opts = {}) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append('media', f));
+    if (folderId) fd.append('folder_id', folderId);
+    if (newFolder?.name) {
+      fd.append('create_folder_name', newFolder.name);
+      if (newFolder.privacy) fd.append('create_folder_privacy', newFolder.privacy);
+    }
+    if (description) fd.append('description', description);
+    return uploadWithProgress('/auth/photos/upload/', fd, opts);
+  },
 };
 
 // Unified Posts API

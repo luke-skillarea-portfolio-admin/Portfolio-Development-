@@ -105,14 +105,27 @@ export default function PhotoSlideshow({ images = [], isActive, children }) {
       >
         {images.map((img, idx) => {
           const src = img?.image_url || img?.url || img;
+          // media_type marks each item as photo / video / gif; treat unknown as photo.
+          const mediaType = img?.media_type || 'photo';
           return (
             <div key={idx} className="slide-item">
-              <img 
-                src={src} 
-                alt={`slide-${idx}`} 
-                className="slide-image" 
-                draggable="false" 
-              />
+              {mediaType === 'video' ? (
+                <video
+                  src={src}
+                  className="slide-image"
+                  controls
+                  playsInline
+                  preload="metadata"
+                  draggable="false"
+                />
+              ) : (
+                <img
+                  src={src}
+                  alt={`slide-${idx}`}
+                  className="slide-image"
+                  draggable="false"
+                />
+              )}
             </div>
           );
         })}

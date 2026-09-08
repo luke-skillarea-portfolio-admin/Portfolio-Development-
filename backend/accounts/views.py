@@ -219,6 +219,14 @@ class VideoUploadView(APIView):
 
 
 class PhotoUploadView(APIView):
+    """Create a post with one or more media items (photo/video/GIF).
+
+    Accepts either legacy `images` field (photos only, pre-mixed-media clients)
+    or the new `media` field (mixed types). Talents can upload up to 30 items
+    per post; other roles keep the 5-item cap. A folder is required — either
+    pick an existing `folder_id` OR supply `create_folder_name` (+ optional
+    `create_folder_privacy`) to create one inline.
+    """
     parser_classes = (MultiPartParser, FormParser)
     permission_classes = [IsAuthenticated]
 
@@ -231,63 +239,87 @@ class PhotoUploadView(APIView):
         if acct not in ('talent', 'agency_talent'):
             return Response({'error': 'Only Talent and Agency Talent accounts can post photos.'}, status=403)
 
-        files = request.FILES.getlist('images')
+        # New clients send `media` (mixed types); older clients send `images`.
+        files = request.FILES.getlist('media') or request.FILES.getlist('images')
         folder_id = request.data.get('folder_id', None)
+        create_folder_name = (request.data.get('create_folder_name') or '').strip()
+        create_folder_privacy = (request.data.get('create_folder_privacy') or 'public').strip()
         description = request.data.get('description', '')
-        if not files:
-            return Response({'error': 'No images provided.'}, status=400)
-        if len(files) > 5:
-            return Response({'error': 'You can upload at most 5 images.'}, status=400)
 
-        # Validate every image up-front so a mid-batch failure doesn't leave orphan blobs.
+        if not files:
+            return Response({'error': 'No files provided.'}, status=400)
+
+        max_items = Photo.max_items_for(request.user)
+        if len(files) > max_items:
+            return Response({'error': f'You can upload at most {max_items} items per post.'}, status=400)
+
+        # Resolve the folder. A folder is required — no default/orphan posts.
+        from .models import Subfolder
+        subfolder = None
+        if folder_id:
+            try:
+                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
+            except Subfolder.DoesNotExist:
+                return Response({'error': 'Invalid folder selected.'}, status=400)
+        elif create_folder_name:
+            if create_folder_privacy not in ('public', 'private', 'hidden'):
+                return Response({'error': 'Folder privacy must be public, private, or hidden.'}, status=400)
+            # get_or_create keeps re-uploads to the same name idempotent.
+            subfolder, _ = Subfolder.objects.get_or_create(
+                user=request.user,
+                name=create_folder_name[:255],
+                defaults={'privacy': create_folder_privacy, 'privacy_type': create_folder_privacy},
+            )
+        else:
+            return Response({'error': 'Please select a folder or create a new one.'}, status=400)
+
+        allowed = (
+            settings.ALLOWED_IMAGE_MIME_TYPES
+            | settings.ALLOWED_VIDEO_MIME_TYPES
+        )
+        # Validate every file up-front so a mid-batch failure doesn't leave orphan blobs.
         for f in files:
             ok, err = validate_upload(
                 f,
-                allowed_mime_types=settings.ALLOWED_IMAGE_MIME_TYPES,
+                allowed_mime_types=allowed,
                 max_bytes=settings.MAX_UPLOAD_SIZE,
-                kind='image',
+                kind='file',
             )
             if not ok:
                 return err
 
-        urls = []
+        # Upload each file, remembering the resolved media_type so the
+        # per-item DB row records the right kind for rendering.
+        uploaded = []  # list of (url, media_type)
         try:
             for f in files:
                 content_type = (getattr(f, 'content_type', '') or '').lower().split(';')[0].strip()
+                if content_type == 'image/gif':
+                    media_type = 'gif'
+                elif content_type in settings.ALLOWED_IMAGE_MIME_TYPES:
+                    media_type = 'photo'
+                else:
+                    media_type = 'video'
+
                 result = save_media(
                     f,
-                    folder='user_photos',
+                    folder='user_media',
                     user_id=request.user.id,
                     content_type=content_type,
                     request=request,
                 )
-                urls.append(result['url'])
+                uploaded.append((result['url'], media_type))
         except UploadFailed as e:
             return Response({'error': str(e), 'details': e.details}, status=e.status_code)
 
-        # Handle folder assignment and privacy
-        folder = None
-        subfolder = None
-        privacy = 'public'  # Default privacy
-        
-        if folder_id:
-            try:
-                from .models import Subfolder
-                # All users (including agency_talent) upload to their own folders
-                subfolder = Subfolder.objects.get(id=folder_id, user=request.user)
-                # Inherit privacy from folder
-                privacy = subfolder.privacy
-            except Subfolder.DoesNotExist:
-                return Response({'error': 'Invalid folder selected.'}, status=400)
-
         post = PhotoPost.objects.create(
             user=request.user,
-            subfolder=subfolder,  # Use subfolder instead of folder
+            subfolder=subfolder,
             description=description,
-            privacy=privacy,
+            privacy=subfolder.privacy,  # Post inherits folder privacy
         )
-        for order, url in enumerate(urls):
-            Photo.objects.create(post=post, image_url=url, order=order)
+        for order, (url, media_type) in enumerate(uploaded):
+            Photo.objects.create(post=post, image_url=url, media_type=media_type, order=order)
 
         serializer = PhotoPostSerializer(post, context={'request': request})
         return Response(serializer.data, status=201)

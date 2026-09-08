@@ -154,7 +154,7 @@ class VideoSerializer(serializers.ModelSerializer):
 class PhotoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Photo
-        fields = ['id', 'image_url', 'order']
+        fields = ['id', 'image_url', 'media_type', 'order']
         read_only_fields = ['id']
 
 
