@@ -300,7 +300,11 @@ class MessageAttachmentUploadView(APIView):
 
     def post(self, request, *args, **kwargs):
         file_obj = request.FILES.get('file')
-        allowed = settings.ALLOWED_IMAGE_MIME_TYPES | settings.ALLOWED_VIDEO_MIME_TYPES
+        allowed = (
+            settings.ALLOWED_IMAGE_MIME_TYPES
+            | settings.ALLOWED_VIDEO_MIME_TYPES
+            | settings.ALLOWED_AUDIO_MIME_TYPES
+        )
         ok, err = validate_upload(
             file_obj,
             allowed_mime_types=allowed,
@@ -314,9 +318,12 @@ class MessageAttachmentUploadView(APIView):
         if content_type in settings.ALLOWED_IMAGE_MIME_TYPES:
             attachment_type = 'photo'
             folder = 'message_photos'
-        else:
+        elif content_type in settings.ALLOWED_VIDEO_MIME_TYPES:
             attachment_type = 'video'
             folder = 'message_videos'
+        else:
+            attachment_type = 'audio'
+            folder = 'message_audio'
 
         try:
             result = save_media(
