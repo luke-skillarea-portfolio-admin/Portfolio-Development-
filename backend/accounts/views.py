@@ -2305,6 +2305,43 @@ def _send_message_notification_email(recipient, sender_username, preview, *, is_
         logger.exception('Failed to send message notification email to %s', recipient.email)
 
 
+def _send_message_reminder_email(recipient, sender_username, *, is_group=False, group_name=None):
+    """Send a 'you haven't replied yet' reminder email. Silent on any error."""
+    if not recipient or not recipient.email:
+        return
+    if not getattr(recipient, 'email_notifications_enabled', True):
+        return
+
+    if is_group:
+        subject = f"Unread messages in {group_name}"
+        title = f'Unread messages in {group_name}'
+        opener = f'You still have unread messages in {group_name} from @{sender_username}.'
+    else:
+        subject = f"Waiting for your reply — @{sender_username}"
+        title = f'@{sender_username} is waiting for your reply'
+        opener = f'You received a message from @{sender_username} over an hour ago and haven\'t replied yet.'
+
+    frontend_url = getattr(settings, 'FRONTEND_URL', '') or ''
+    cta = frontend_url.rstrip('/') if frontend_url else None
+
+    paragraphs = [opener, 'Open the app to catch up.']
+    plain_body = f"Hi {recipient.username},\n\n{opener}\n\nOpen the app to catch up."
+
+    try:
+        _send_branded_email(
+            recipient_email=recipient.email,
+            subject=subject,
+            title=title,
+            greeting=f'Hi {recipient.username},',
+            body_paragraphs=paragraphs,
+            cta_url=cta,
+            cta_text='Open Portf4olio' if cta else None,
+            plain_body=plain_body,
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception('Failed to send message reminder email to %s', recipient.email)
+
+
 @csrf_exempt
 @api_view(['POST'])
 @permission_classes([AllowAny])

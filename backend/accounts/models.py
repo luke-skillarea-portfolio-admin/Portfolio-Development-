@@ -497,6 +497,10 @@ class Conversation(models.Model):
         on_delete=models.CASCADE,
         related_name='conversations_as_p2'
     )
+    # Timestamp of the last "you haven't replied yet" reminder email sent
+    # to each side. Null means no reminder has been sent in the current batch.
+    p1_reminder_sent_at = models.DateTimeField(null=True, blank=True)
+    p2_reminder_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -971,6 +975,9 @@ class GroupMember(models.Model):
     joined_at = models.DateTimeField(auto_now_add=True)
     # Rate-limits email notifications so we don't spam on chatty groups.
     last_email_notified_at = models.DateTimeField(null=True, blank=True)
+    # Timestamp of the last "you haven't replied yet" reminder email sent
+    # to this member for this group. Null means no reminder yet this batch.
+    last_reminder_sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'group_members'
