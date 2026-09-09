@@ -45,26 +45,6 @@ export default function JoinAgencyTalent({ onBack }) {
     );
   }
 
-  if (user.account_type !== 'talent') {
-    return (
-      <div style={{ padding: '20px', color: '#e0e0e0' }}>
-        <h2>Join Agency Talent Account</h2>
-        <p style={{ color: '#f59e0b', marginBottom: '20px' }}>
-          You must have a talent account to join an agency talent account.
-        </p>
-        <button onClick={onBack} style={{ 
-          backgroundColor: '#666', 
-          color: 'white', 
-          border: 'none', 
-          padding: '10px 20px', 
-          borderRadius: '6px' 
-        }}>
-          Go Back
-        </button>
-      </div>
-    );
-  }
-
   // Check if user already has an agency talent account
   if (user.can_switch_account) {
     return (

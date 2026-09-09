@@ -3204,48 +3204,90 @@ def agency_invite_link_view(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def register_agency_talent_invite_view(request):
-    """Register a new agency talent account via invite code - requires existing talent account"""
-    
-    # Check if user has a talent account
-    if request.user.account_type != 'talent':
-        return Response({
-            'error': 'You must have a talent account to create an agency talent account'
-        }, status=status.HTTP_403_FORBIDDEN)
-    
-    # Check if user already has an agency talent account
+    """Register a new agency-talent account via invite code.
+
+    Any logged-in user can join — they don't need to be a talent first. If
+    they aren't, we auto-promote their current account to 'talent' so the
+    resulting talent/agency_talent pair behaves identically to users who
+    started as a talent. The two accounts are also auto-linked here so
+    Switch Account works immediately (previously required a manual link).
+    """
+    caller = request.user
+
+    # Already an agency_talent for this email? Nothing to do.
     existing_agency_talent = User.objects.filter(
-        email=request.user.email, 
-        account_type='agency_talent'
+        email__iexact=caller.email,
+        account_type='agency_talent',
     ).first()
-    
     if existing_agency_talent:
         return Response({
-            'error': 'You already have an agency talent account'
+            'error': 'You already have an agency talent account.'
         }, status=status.HTTP_400_BAD_REQUEST)
-    
-    # Add user's email and password to the request data
+
+    # Promote the caller to 'talent' if they aren't already. Uses the same
+    # per-email/per-account-type check as upgrade_account_view so we can turn
+    # a DB IntegrityError into a friendly 409.
+    from django.db import IntegrityError
+    from django.utils import timezone as _tz
+    if caller.account_type != 'talent':
+        conflict = User.objects.filter(
+            email__iexact=caller.email,
+            account_type='talent',
+        ).exclude(pk=caller.pk).exists()
+        if conflict:
+            return Response({
+                'error': 'Another account with your email is already a talent. Sign in as that account first.'
+            }, status=status.HTTP_409_CONFLICT)
+        caller.account_type = 'talent'
+        if not caller.talent_date:
+            caller.talent_date = _tz.now()
+        try:
+            caller.save(update_fields=['account_type', 'talent_date'])
+        except IntegrityError:
+            logger.exception('Talent promotion failed during agency-talent invite')
+            return Response({
+                'error': 'Could not promote your account to talent. Contact support.'
+            }, status=status.HTTP_409_CONFLICT)
+
+    # Add caller's email + hashed password so the serializer creates the
+    # agency_talent user with the same credentials.
     data = request.data.copy()
-    data['email'] = request.user.email
-    data['password'] = request.user.password  # Use existing hashed password
-    data['password_confirm'] = request.user.password
-    
+    data['email'] = caller.email
+    data['password'] = caller.password
+    data['password_confirm'] = caller.password
+
     serializer = AgencyTalentInviteRegisterSerializer(data=data)
     if serializer.is_valid():
-        user = serializer.save()
+        try:
+            new_user = serializer.save()
+        except IntegrityError:
+            logger.exception('agency_talent creation IntegrityError')
+            return Response({
+                'error': 'That username or email is already in use.'
+            }, status=status.HTTP_409_CONFLICT)
 
-        # Notify the agency that a new talent has been linked
-        if user.agency:
+        # Bidirectional link so Switch Account works out of the box. Only
+        # link if neither side already has a linked account; skip silently
+        # otherwise to avoid overwriting deliberate links.
+        if not caller.linked_account and not new_user.linked_account:
+            caller.linked_account = new_user
+            new_user.linked_account = caller
+            caller.save(update_fields=['linked_account'])
+            new_user.save(update_fields=['linked_account'])
+
+        # Notify the agency that a new talent has been linked.
+        if new_user.agency:
             Notification.create_notification(
-                recipient=user.agency,
+                recipient=new_user.agency,
                 notification_type='agency_talent_linked',
-                message=f'New talent account "{user.username}" has been created via invite link',
-                actor=user,
+                message=f'New talent account "{new_user.username}" has been created via invite link',
+                actor=new_user,
                 related_object_type='user',
-                related_object_id=user.id
+                related_object_id=new_user.id
             )
 
         return Response({
-            'user': UserSerializer(user).data,
+            'user': UserSerializer(new_user).data,
             'message': 'Agency talent registration successful'
         }, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

@@ -1336,7 +1336,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 <span>Invite Talent</span>
                             </button>
                         )}
-                        {user?.account_type === 'talent' && !user?.can_switch_account && (
+                        {/* Any regular user (or talent without a linked agency talent) can join */}
+                        {['user', 'talent'].includes(user?.account_type) && !user?.can_switch_account && (
                             <button className="sidebarItem" onClick={() => handleMenuItemClick("joinAgencyTalent")}>
                                 <FiUsers size={18} style={{ color: '#f59e0b' }} />
                                 <span>Join Agency Talent</span>
