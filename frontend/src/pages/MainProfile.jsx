@@ -628,15 +628,30 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 <div className="content-overlay">▶</div>
                                             </button>
                                         ))}
-                                        {myPhotos.map((post) => (
-                                            <div key={`photo-${post.id}`} className="content-item">
-                                                <img
-                                                    className="content-thumbnail"
-                                                    src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
-                                                    alt="photo post"
-                                                />
-                                            </div>
-                                        ))}
+                                        {myPhotos.map((post) => {
+                                            const first = post.images?.[0];
+                                            const src = first?.image_url || first?.stream_url || '';
+                                            const isVideo = first?.media_type === 'video';
+                                            return (
+                                                <div key={`photo-${post.id}`} className="content-item">
+                                                    {isVideo ? (
+                                                        <video
+                                                            className="content-thumbnail"
+                                                            src={src}
+                                                            muted
+                                                            playsInline
+                                                            preload="metadata"
+                                                        />
+                                                    ) : (
+                                                        <img
+                                                            className="content-thumbnail"
+                                                            src={src}
+                                                            alt="photo post"
+                                                        />
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
                                     </>
                                 )}
                             </div>
@@ -1204,24 +1219,39 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                 </button>
                                                             </div>
                                                         ))}
-                                                        {selectedFolderContent.photos.map((post) => (
-                                                            <div key={`photo-${post.id}`} className="content-item">
-                                                                <img
-                                                                    className="content-thumbnail"
-                                                                    src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
-                                                                    alt="photo post"
-                                                                />
-                                                                <div
-                                                                    type="button"
-                                                                    className="content-item__delete"
-                                                                    onClick={(e) => { e.stopPropagation(); requestDeletePost('photo', post.id, post.images?.[0]?.image_url); }}
-                                                                    aria-label="Delete post"
-                                                                    title="Delete"
-                                                                >
-                                                                    <FiTrash2 size={14} />
+                                                        {selectedFolderContent.photos.map((post) => {
+                                                            const first = post.images?.[0];
+                                                            const src = first?.image_url || first?.stream_url || '';
+                                                            const isVideo = first?.media_type === 'video';
+                                                            return (
+                                                                <div key={`photo-${post.id}`} className="content-item">
+                                                                    {isVideo ? (
+                                                                        <video
+                                                                            className="content-thumbnail"
+                                                                            src={src}
+                                                                            muted
+                                                                            playsInline
+                                                                            preload="metadata"
+                                                                        />
+                                                                    ) : (
+                                                                        <img
+                                                                            className="content-thumbnail"
+                                                                            src={src}
+                                                                            alt="photo post"
+                                                                        />
+                                                                    )}
+                                                                    <div
+                                                                        type="button"
+                                                                        className="content-item__delete"
+                                                                        onClick={(e) => { e.stopPropagation(); requestDeletePost('photo', post.id, post.images?.[0]?.image_url); }}
+                                                                        aria-label="Delete post"
+                                                                        title="Delete"
+                                                                    >
+                                                                        <FiTrash2 size={14} />
+                                                                    </div>
                                                                 </div>
-                                                            </div>
-                                                        ))}
+                                                            );
+                                                        })}
                                                     </div>
                                                 )}
                                             </div>

@@ -603,14 +603,24 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                                 </>
                                             ) : (
                                                 <>
-                                                    <img
-                                                        src={post.images?.[0]?.image_url}
-                                                        alt={post.title || 'Photo post'}
-                                                        className="content-thumbnail"
-                                                        loading="lazy"
-                                                    />
+                                                    {post.images?.[0]?.media_type === 'video' ? (
+                                                        <video
+                                                            src={post.images[0].image_url}
+                                                            className="content-thumbnail"
+                                                            muted
+                                                            playsInline
+                                                            preload="metadata"
+                                                        />
+                                                    ) : (
+                                                        <img
+                                                            src={post.images?.[0]?.image_url}
+                                                            alt={post.title || 'Photo post'}
+                                                            className="content-thumbnail"
+                                                            loading="lazy"
+                                                        />
+                                                    )}
                                                     {(post.images?.length || 0) > 1 ? (
-                                                        <div className="content-overlay" aria-label={`${post.images.length} photos`}>
+                                                        <div className="content-overlay" aria-label={`${post.images.length} items`}>
                                                             {post.images.length}
                                                         </div>
                                                     ) : (
@@ -691,11 +701,21 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <img
-                                                                src={post.images?.[0]?.image_url}
-                                                                alt={post.title || 'Photo post'}
-                                                                className="content-thumbnail"
-                                                            />
+                                                            {post.images?.[0]?.media_type === 'video' ? (
+                                                                <video
+                                                                    src={post.images[0].image_url}
+                                                                    className="content-thumbnail"
+                                                                    muted
+                                                                    playsInline
+                                                                    preload="metadata"
+                                                                />
+                                                            ) : (
+                                                                <img
+                                                                    src={post.images?.[0]?.image_url}
+                                                                    alt={post.title || 'Photo post'}
+                                                                    className="content-thumbnail"
+                                                                />
+                                                            )}
                                                             <div className="content-overlay">
                                                                 <FiImage size={24} />
                                                             </div>

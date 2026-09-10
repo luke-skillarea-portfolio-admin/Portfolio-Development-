@@ -320,11 +320,21 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
                                                     overflow: 'hidden'
                                                 }}
                                             >
-                                                <img
-                                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                                    src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
-                                                    alt="photo post"
-                                                />
+                                                {post.images?.[0]?.media_type === 'video' ? (
+                                                    <video
+                                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                        src={post.images[0].image_url || post.images[0].stream_url || ''}
+                                                        muted
+                                                        playsInline
+                                                        preload="metadata"
+                                                    />
+                                                ) : (
+                                                    <img
+                                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                        src={(post.images && post.images[0] && (post.images[0].image_url || post.images[0].stream_url)) || ''}
+                                                        alt="photo post"
+                                                    />
+                                                )}
                                             </div>
                                         ))}
                                     </>
