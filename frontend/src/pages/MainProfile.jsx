@@ -19,6 +19,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [videosLoading, setVideosLoading] = useState(true);
     const [videosError, setVideosError] = useState("");
     const [selectedVideo, setSelectedVideo] = useState(null);
+    const [selectedPhotoPost, setSelectedPhotoPost] = useState(null);
+    const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
     const [uploadingProfilePic, setUploadingProfilePic] = useState(false);
     const fileInputRef = useRef(null);
 
@@ -563,13 +565,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                     {/* Content Grid - Hidden for agency accounts since they can't post */}
                     {user?.account_type !== 'agency' && (
                         <div className="content-section">
-                            <div className="content-tabs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
-                            <div className="content-tab active">
-                                <FiGrid size={18} />
-                                <span>{viewMode === 'posts' ? 'Posts' : 'Folders'}</span>
-                            </div>
-                            <button 
-                                className="toggle-view-btn" 
+                            <div className="content-tabs" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
+                            <button
+                                className="toggle-view-btn"
                                 onClick={toggleViewMode}
                                 style={{
                                     background: 'rgba(74, 158, 255, 0.2)',
@@ -632,8 +630,16 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                             const first = post.images?.[0];
                                             const src = first?.image_url || first?.stream_url || '';
                                             const isVideo = first?.media_type === 'video';
+                                            const itemCount = post.images?.length || 0;
                                             return (
-                                                <div key={`photo-${post.id}`} className="content-item">
+                                                <button
+                                                    key={`photo-${post.id}`}
+                                                    type="button"
+                                                    className="content-item content-item--button"
+                                                    onClick={() => { setSelectedPhotoIndex(0); setSelectedPhotoPost(post); }}
+                                                    aria-label={`Open post with ${itemCount} item${itemCount === 1 ? '' : 's'}`}
+                                                    style={{ position: 'relative' }}
+                                                >
                                                     {isVideo ? (
                                                         <video
                                                             className="content-thumbnail"
@@ -649,7 +655,26 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                             alt="photo post"
                                                         />
                                                     )}
-                                                </div>
+                                                    {itemCount > 1 && (
+                                                        <div
+                                                            aria-hidden="true"
+                                                            style={{
+                                                                position: 'absolute',
+                                                                top: '8px',
+                                                                right: '8px',
+                                                                padding: '3px 8px',
+                                                                borderRadius: '12px',
+                                                                background: 'rgba(0, 0, 0, 0.6)',
+                                                                color: '#fff',
+                                                                fontSize: '11px',
+                                                                fontWeight: 600,
+                                                                letterSpacing: '0.02em',
+                                                            }}
+                                                        >
+                                                            {itemCount}
+                                                        </div>
+                                                    )}
+                                                </button>
                                             );
                                         })}
                                     </>
@@ -1223,8 +1248,16 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                             const first = post.images?.[0];
                                                             const src = first?.image_url || first?.stream_url || '';
                                                             const isVideo = first?.media_type === 'video';
+                                                            const itemCount = post.images?.length || 0;
                                                             return (
-                                                                <div key={`photo-${post.id}`} className="content-item">
+                                                                <button
+                                                                    key={`photo-${post.id}`}
+                                                                    type="button"
+                                                                    className="content-item content-item--button"
+                                                                    onClick={() => { setSelectedPhotoIndex(0); setSelectedPhotoPost(post); }}
+                                                                    aria-label={`Open post with ${itemCount} item${itemCount === 1 ? '' : 's'}`}
+                                                                    style={{ position: 'relative' }}
+                                                                >
                                                                     {isVideo ? (
                                                                         <video
                                                                             className="content-thumbnail"
@@ -1240,8 +1273,25 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                             alt="photo post"
                                                                         />
                                                                     )}
+                                                                    {itemCount > 1 && (
+                                                                        <div
+                                                                            aria-hidden="true"
+                                                                            style={{
+                                                                                position: 'absolute',
+                                                                                top: '8px',
+                                                                                right: '8px',
+                                                                                padding: '3px 8px',
+                                                                                borderRadius: '12px',
+                                                                                background: 'rgba(0, 0, 0, 0.6)',
+                                                                                color: '#fff',
+                                                                                fontSize: '11px',
+                                                                                fontWeight: 600,
+                                                                            }}
+                                                                        >
+                                                                            {itemCount}
+                                                                        </div>
+                                                                    )}
                                                                     <div
-                                                                        type="button"
                                                                         className="content-item__delete"
                                                                         onClick={(e) => { e.stopPropagation(); requestDeletePost('photo', post.id, post.images?.[0]?.image_url); }}
                                                                         aria-label="Delete post"
@@ -1249,7 +1299,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                     >
                                                                         <FiTrash2 size={14} />
                                                                     </div>
-                                                                </div>
+                                                                </button>
                                                             );
                                                         })}
                                                     </div>
@@ -1263,6 +1313,70 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                     </div>
                     )}
                 </div>
+
+                {selectedPhotoPost ? (
+                    <div className="profileModalOverlay" onClick={() => setSelectedPhotoPost(null)}>
+                        <div className="profileModal" onClick={(e) => e.stopPropagation()}>
+                            <div className="profileModalHeader">
+                                <button
+                                    type="button"
+                                    className="profileModalClose"
+                                    onClick={() => setSelectedPhotoPost(null)}
+                                    aria-label="Close"
+                                >
+                                    <FiX size={20} />
+                                </button>
+                            </div>
+                            {(() => {
+                                const items = selectedPhotoPost.images || [];
+                                const current = items[selectedPhotoIndex] || items[0];
+                                const src = current?.image_url || current?.stream_url || '';
+                                const isVideo = current?.media_type === 'video';
+                                return (
+                                    <div style={{ position: 'relative', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '300px', maxHeight: '70vh' }}>
+                                        {isVideo ? (
+                                            <video src={src} controls autoPlay playsInline style={{ maxWidth: '100%', maxHeight: '70vh' }} />
+                                        ) : (
+                                            <img src={src} alt={`item-${selectedPhotoIndex + 1}`} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
+                                        )}
+                                        {items.length > 1 && selectedPhotoIndex > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedPhotoIndex(i => Math.max(0, i - 1))}
+                                                aria-label="Previous"
+                                                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(0,0,0,0.55)', color: '#fff', border: 'none', fontSize: '22px', cursor: 'pointer' }}
+                                            >‹</button>
+                                        )}
+                                        {items.length > 1 && selectedPhotoIndex < items.length - 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedPhotoIndex(i => Math.min(items.length - 1, i + 1))}
+                                                aria-label="Next"
+                                                style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(0,0,0,0.55)', color: '#fff', border: 'none', fontSize: '22px', cursor: 'pointer' }}
+                                            >›</button>
+                                        )}
+                                        {items.length > 1 && (
+                                            <div style={{ position: 'absolute', bottom: '12px', left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '6px' }}>
+                                                {items.map((_, i) => (
+                                                    <span
+                                                        key={i}
+                                                        onClick={() => setSelectedPhotoIndex(i)}
+                                                        style={{ width: '8px', height: '8px', borderRadius: '50%', background: i === selectedPhotoIndex ? '#fff' : 'rgba(255,255,255,0.4)', cursor: 'pointer' }}
+                                                    />
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+                            {selectedPhotoPost.description && (
+                                <div className="videoInfoPanel">
+                                    <p style={{ margin: 0, color: '#ddd', fontSize: '14px' }}>{selectedPhotoPost.description}</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                ) : null}
 
                 {selectedVideo ? (
                     <div className="profileModalOverlay" onClick={closeVideoModal}>
