@@ -147,8 +147,11 @@ class VideoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Only allow talent and agency_talent to post (not admin, agency, or user)
-        if _is_admin(request.user):
+        # Only allow talent and agency_talent to post (not admin, agency, or user).
+        # Check account_type explicitly rather than _is_admin(): an admin who
+        # has impersonated a talent role for testing should be able to post
+        # as that talent, and their is_staff/is_superuser flags stay set.
+        if getattr(request.user, 'account_type', None) in ('admin', 'superadmin'):
             return Response({'error': 'Admin accounts cannot post content.'}, status=403)
 
         acct = getattr(request.user, 'account_type', None)
@@ -231,8 +234,11 @@ class PhotoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Only allow talent and agency_talent to post (not admin, agency, or user)
-        if _is_admin(request.user):
+        # Only allow talent and agency_talent to post (not admin, agency, or user).
+        # Check account_type explicitly rather than _is_admin(): an admin who
+        # has impersonated a talent role for testing should be able to post
+        # as that talent, and their is_staff/is_superuser flags stay set.
+        if getattr(request.user, 'account_type', None) in ('admin', 'superadmin'):
             return Response({'error': 'Admin accounts cannot post content.'}, status=403)
 
         acct = getattr(request.user, 'account_type', None)
