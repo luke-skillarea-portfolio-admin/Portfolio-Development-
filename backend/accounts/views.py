@@ -5528,8 +5528,10 @@ def create_checkout_session_view(request):
             user.save()
             customer_id = customer.id
         
-        # Get the frontend URL for success/cancel redirects
-        frontend_url = request.headers.get('Origin', 'http://localhost:5173')
+        # Get the frontend URL for success/cancel redirects. Prefer the
+        # request Origin (matches whatever domain the user is on), fall back
+        # to settings.FRONTEND_URL so server-to-server retries still work.
+        frontend_url = request.headers.get('Origin') or getattr(settings, 'FRONTEND_URL', '') or 'http://localhost:5173'
         
         # Create Checkout Session
         checkout_session = stripe.checkout.Session.create(
