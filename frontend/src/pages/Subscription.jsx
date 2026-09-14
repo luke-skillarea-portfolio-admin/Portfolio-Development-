@@ -395,8 +395,8 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     <span style={{ fontSize: '14px', color: '#999' }}> / month</span>
                                 </p>
                                 
-                                <div style={{ 
-                                    color: '#b0b0b0', 
+                                <div style={{
+                                    color: '#b0b0b0',
                                     fontSize: '14px',
                                     marginTop: '12px'
                                 }}>
@@ -404,8 +404,16 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                         <strong>Account Type:</strong> {getAccountTypeDisplay(user?.account_type)}
                                     </p>
                                     <p style={{ margin: '4px 0' }}>
-                                        <strong>Status:</strong> <span style={{ color: '#6bff6b' }}>Active</span>
+                                        <strong>Status:</strong>{' '}
+                                        <span style={{ color: getStatusColor(user?.subscription_status) }}>
+                                            {getStatusDisplay(user?.subscription_status)}
+                                        </span>
                                     </p>
+                                    {!hasActiveSubscription && (
+                                        <p style={{ margin: '10px 0 0', color: '#ffa500', fontSize: '13px' }}>
+                                            Your account type is set but no payment has been made yet. Complete payment below to activate your subscription.
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         </div>
