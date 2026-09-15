@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { groupsAPI, messagesAPI, messageReportsAPI } from '../../services/api';
 import { ArrowLeft, Send, Settings, Users, Link, UserPlus, LogOut, Image, X, Loader, Reply, Flag } from 'lucide-react';
+import MediaCaptionModal from './MediaCaptionModal';
 import '../../styles/Messages.css';
 
 const REPORT_REASONS = [
@@ -13,6 +14,15 @@ const REPORT_REASONS = [
 const LONG_PRESS_DURATION = 500;
 const MAX_ATTACHMENT_SIZE_MB = 300;
 const MAX_ATTACHMENT_SIZE_BYTES = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024; // 300MB
+const MAX_MEDIA_PER_BATCH = 30;
+
+const kindOfFile = (file) => {
+    const t = (file?.type || '').toLowerCase();
+    if (t.startsWith('image/')) return 'photo';
+    if (t.startsWith('video/')) return 'video';
+    if (t.startsWith('audio/')) return 'audio';
+    return null;
+};
 
 export default function GroupChatView({ group, currentUser, onBack, onManageGroup }) {
     const [messages, setMessages] = useState([]);
@@ -23,6 +33,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     const [copySuccess, setCopySuccess] = useState(false);
     const [attachment, setAttachment] = useState(null);
     const [uploading, setUploading] = useState(false);
+    const [pendingBatch, setPendingBatch] = useState(null);
     const [expandedMedia, setExpandedMedia] = useState(null);
     const [optionsModal, setOptionsModal] = useState(null); // New: options modal (Reply/Report)
     const [reportModal, setReportModal] = useState({ show: false, message: null });
@@ -108,45 +119,42 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     };
 
     const handleFileSelect = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+        const picked = Array.from(e.target.files || []);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        if (!picked.length) return;
 
-        const isImage = file.type.startsWith('image/');
-        const isVideo = file.type.startsWith('video/');
-        const isAudio = file.type.startsWith('audio/');
-
-        if (!isImage && !isVideo && !isAudio) {
-            alert('Only images, videos, and audio files are allowed');
+        const oversize = picked.find((f) => f.size > MAX_ATTACHMENT_SIZE_BYTES);
+        if (oversize) {
+            const sz = (oversize.size / (1024 * 1024)).toFixed(1);
+            alert(`"${oversize.name}" is ${sz} MB. Max upload size is ${MAX_ATTACHMENT_SIZE_MB} MB.`);
+            return;
+        }
+        const bad = picked.find((f) => !kindOfFile(f));
+        if (bad) {
+            alert(`"${bad.name}" is not a supported format. Only images, videos, and audio are allowed.`);
+            return;
+        }
+        if (picked.length > MAX_MEDIA_PER_BATCH) {
+            alert(`You can attach at most ${MAX_MEDIA_PER_BATCH} media at once.`);
             return;
         }
 
-        // Check file size (300MB max)
-        if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
-            const fileSizeMB = (file.size / (1024 * 1024)).toFixed(1);
-            alert(`File too large. Maximum size is ${MAX_ATTACHMENT_SIZE_MB}MB. Your file is ${fileSizeMB}MB.`);
-            if (fileInputRef.current) {
-                fileInputRef.current.value = '';
-            }
+        // Multi-file → caption modal
+        if (picked.length > 1) {
+            setPendingBatch(picked);
             return;
         }
 
+        // Single file → inline preview + upload
+        const file = picked[0];
+        const attachmentType = kindOfFile(file);
         const preview = URL.createObjectURL(file);
-        const attachmentType = isImage ? 'photo' : isVideo ? 'video' : 'audio';
-
-        setAttachment({
-            type: attachmentType,
-            file,
-            preview,
-            url: null,
-        });
+        setAttachment({ type: attachmentType, file, preview, url: null });
 
         setUploading(true);
         try {
             const result = await messagesAPI.uploadAttachment(file);
-            setAttachment((prev) => ({
-                ...prev,
-                url: result.attachment_url,
-            }));
+            setAttachment((prev) => ({ ...prev, url: result.attachment_url }));
         } catch (err) {
             console.error('Failed to upload attachment:', err);
             alert('Failed to upload file. Please try again.');
@@ -154,9 +162,30 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
         } finally {
             setUploading(false);
         }
+    };
 
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
+    const handleBatchSend = async (items) => {
+        if (!items.length) { setPendingBatch(null); return; }
+        try {
+            for (let i = 0; i < items.length; i++) {
+                const { file, caption } = items[i];
+                const type = kindOfFile(file);
+                const uploadRes = await messagesAPI.uploadAttachment(file);
+                await groupsAPI.sendGroupMessage(
+                    group.id,
+                    (caption || '').trim(),
+                    type || 'none',
+                    uploadRes.attachment_url,
+                    i === 0 ? (replyingTo?.id || null) : null,
+                );
+            }
+            setReplyingTo(null);
+            await loadMessages();
+        } catch (err) {
+            console.error('Batch media send failed:', err);
+            alert('Some media failed to send. Please try again.');
+        } finally {
+            setPendingBatch(null);
         }
     };
 
@@ -275,6 +304,13 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
 
     return (
         <div className="conversation-view">
+            {pendingBatch && (
+                <MediaCaptionModal
+                    files={pendingBatch}
+                    onCancel={() => setPendingBatch(null)}
+                    onSend={handleBatchSend}
+                />
+            )}
             <div className="conversation-header">
                 <button className="back-button" onClick={onBack}>
                     <ArrowLeft size={20} />
@@ -514,6 +550,7 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                         ref={fileInputRef}
                         type="file"
                         accept="image/*,video/*,audio/*"
+                        multiple
                         onChange={handleFileSelect}
                         style={{ display: 'none' }}
                     />

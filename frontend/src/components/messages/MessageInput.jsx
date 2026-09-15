@@ -1,17 +1,30 @@
 import { useState, useRef } from 'react';
 import { ArrowUp, Image, X, Loader } from 'lucide-react';
+import MediaCaptionModal from './MediaCaptionModal';
 import '../../styles/Messages.css';
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_ATTACHMENT_SIZE_MB = 300;
 const MAX_ATTACHMENT_SIZE_BYTES = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024; // 300MB
+const MAX_MEDIA_PER_BATCH = 30;
 
 export default function MessageInput({ onSendMessage, onUploadAttachment, replyingTo, onCancelReply }) {
     const [content, setContent] = useState('');
     const [sending, setSending] = useState(false);
     const [attachment, setAttachment] = useState(null);
     const [uploading, setUploading] = useState(false);
+    // When the user picks multiple files, we open the caption modal instead of
+    // the inline preview flow.
+    const [pendingBatch, setPendingBatch] = useState(null);
     const fileInputRef = useRef(null);
+
+    const kindOf = (file) => {
+        const t = (file?.type || '').toLowerCase();
+        if (t.startsWith('image/')) return 'photo';
+        if (t.startsWith('video/')) return 'video';
+        if (t.startsWith('audio/')) return 'audio';
+        return null;
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -41,48 +54,45 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
     };
 
     const handleFileSelect = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+        const picked = Array.from(e.target.files || []);
+        // Always reset the input so the same files can be picked again after cancel.
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        if (!picked.length) return;
 
-        const isImage = file.type.startsWith('image/');
-        const isVideo = file.type.startsWith('video/');
-        const isAudio = file.type.startsWith('audio/');
-
-        if (!isImage && !isVideo && !isAudio) {
-            alert('Only images, videos, and audio files are allowed');
+        // Validate every file up front so we don't half-open a batch.
+        const oversize = picked.find((f) => f.size > MAX_ATTACHMENT_SIZE_BYTES);
+        if (oversize) {
+            const sz = (oversize.size / (1024 * 1024)).toFixed(1);
+            alert(`"${oversize.name}" is ${sz} MB. Max upload size is ${MAX_ATTACHMENT_SIZE_MB} MB.`);
+            return;
+        }
+        const bad = picked.find((f) => !kindOf(f));
+        if (bad) {
+            alert(`"${bad.name}" is not a supported format. Only images, videos, and audio are allowed.`);
+            return;
+        }
+        if (picked.length > MAX_MEDIA_PER_BATCH) {
+            alert(`You can attach at most ${MAX_MEDIA_PER_BATCH} media at once.`);
             return;
         }
 
-        // Check file size (300MB max)
-        if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
-            const fileSizeMB = (file.size / (1024 * 1024)).toFixed(1);
-            alert(`File too large. Maximum size is ${MAX_ATTACHMENT_SIZE_MB}MB. Your file is ${fileSizeMB}MB.`);
-            if (fileInputRef.current) {
-                fileInputRef.current.value = '';
-            }
+        // Multi-file → open the caption modal
+        if (picked.length > 1) {
+            setPendingBatch(picked);
             return;
         }
 
-        // Create preview
+        // Single file → existing inline preview + textarea flow
+        const file = picked[0];
+        const attachmentType = kindOf(file);
         const preview = URL.createObjectURL(file);
-        const attachmentType = isImage ? 'photo' : isVideo ? 'video' : 'audio';
+        setAttachment({ type: attachmentType, file, preview, url: null });
 
-        setAttachment({
-            type: attachmentType,
-            file,
-            preview,
-            url: null,
-        });
-
-        // Upload file
         if (onUploadAttachment) {
             setUploading(true);
             try {
                 const result = await onUploadAttachment(file);
-                setAttachment((prev) => ({
-                    ...prev,
-                    url: result.attachment_url,
-                }));
+                setAttachment((prev) => ({ ...prev, url: result.attachment_url }));
             } catch (err) {
                 console.error('Failed to upload attachment:', err);
                 alert('Failed to upload file. Please try again.');
@@ -91,10 +101,34 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
                 setUploading(false);
             }
         }
+    };
 
-        // Reset file input
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
+    // Modal completion: upload each file, then send a message per item.
+    // Reply context (if any) is attached only to the FIRST message so the
+    // thread makes sense.
+    const handleBatchSend = async (items) => {
+        if (!items.length) { setPendingBatch(null); return; }
+        try {
+            for (let i = 0; i < items.length; i++) {
+                const { file, caption } = items[i];
+                const type = kindOf(file);
+                let url = null;
+                if (onUploadAttachment) {
+                    const result = await onUploadAttachment(file);
+                    url = result.attachment_url;
+                }
+                await onSendMessage(
+                    (caption || '').trim(),
+                    type || 'none',
+                    url,
+                    i === 0 ? (replyingTo?.id || null) : null,
+                );
+            }
+        } catch (err) {
+            console.error('Batch media send failed:', err);
+            alert('Some media failed to send. Please try again.');
+        } finally {
+            setPendingBatch(null);
         }
     };
 
@@ -111,6 +145,14 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
                      !uploading);
 
     return (
+        <>
+        {pendingBatch && (
+            <MediaCaptionModal
+                files={pendingBatch}
+                onCancel={() => setPendingBatch(null)}
+                onSend={handleBatchSend}
+            />
+        )}
         <form className="message-input-form" onSubmit={handleSubmit}>
             {/* Reply Preview */}
             {replyingTo && (
@@ -179,6 +221,7 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
                     ref={fileInputRef}
                     type="file"
                     accept="image/*,video/*,audio/*"
+                    multiple
                     onChange={handleFileSelect}
                     style={{ display: 'none' }}
                 />
@@ -206,5 +249,6 @@ export default function MessageInput({ onSendMessage, onUploadAttachment, replyi
                 </button>
             </div>
         </form>
+        </>
     );
 }
