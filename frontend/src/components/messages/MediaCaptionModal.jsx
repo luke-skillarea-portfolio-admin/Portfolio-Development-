@@ -226,6 +226,8 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                 display: 'flex', alignItems: 'flex-end', gap: '10px',
                 padding: '12px', borderTop: '1px solid rgba(255,255,255,0.06)', background: '#131313',
                 flexShrink: 0,
+                width: '100%',
+                boxSizing: 'border-box',
             }}>
                 <textarea
                     ref={captionRef}
