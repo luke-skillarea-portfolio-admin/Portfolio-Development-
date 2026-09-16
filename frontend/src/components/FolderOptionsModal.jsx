@@ -1,13 +1,19 @@
 import { useState } from 'react';
-import { FiX, FiGlobe, FiLock, FiEyeOff, FiTrash2, FiLoader } from 'react-icons/fi';
+import { FiX, FiGlobe, FiLock, FiEyeOff, FiTrash2, FiLoader, FiEdit2 } from 'react-icons/fi';
 import ConfirmDialog from './ConfirmDialog';
 import '../styles/FolderOptionsModal.css';
 
-export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpdate, onDelete }) {
+const MAX_FOLDER_NAME_LEN = 255;
+
+export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpdate, onRename, onDelete }) {
     const [selectedPrivacy, setSelectedPrivacy] = useState(folder.privacy || folder.privacy_type || 'public');
+    const [editingName, setEditingName] = useState(false);
+    const [editedName, setEditedName] = useState(folder.name || '');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [confirmOpen, setConfirmOpen] = useState(false);
+    // Rename is only offered when the parent provides a handler.
+    const canRename = typeof onRename === 'function';
 
     const videoCount = folder.video_count || 0;
     const photoCount = folder.photo_post_count || 0;
@@ -16,8 +22,18 @@ export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpd
         ? `${videoCount ? `${videoCount} video${videoCount === 1 ? '' : 's'}` : ''}${videoCount && photoCount ? ' and ' : ''}${photoCount ? `${photoCount} photo post${photoCount === 1 ? '' : 's'}` : ''} inside will also be removed.`
         : null;
 
-    const handleSavePrivacy = async () => {
-        if (selectedPrivacy === (folder.privacy || folder.privacy_type)) {
+    const handleSaveChanges = async () => {
+        const currentPrivacy = folder.privacy || folder.privacy_type;
+        const trimmedName = editedName.trim();
+        const privacyChanged = selectedPrivacy !== currentPrivacy;
+        const nameChanged = canRename && trimmedName && trimmedName !== folder.name;
+
+        if (nameChanged && !trimmedName) {
+            setError('Folder name cannot be empty.');
+            return;
+        }
+
+        if (!privacyChanged && !nameChanged) {
             onClose();
             return;
         }
@@ -26,10 +42,16 @@ export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpd
         setError('');
 
         try {
-            await onUpdate(folder.id, selectedPrivacy, isSubfolder);
+            // Rename first so a name collision fails before we change privacy.
+            if (nameChanged) {
+                await onRename(folder.id, trimmedName, isSubfolder);
+            }
+            if (privacyChanged) {
+                await onUpdate(folder.id, selectedPrivacy, isSubfolder);
+            }
             onClose();
         } catch (err) {
-            setError(err.message || 'Failed to update privacy');
+            setError(err.message || 'Failed to save changes');
         } finally {
             setSaving(false);
         }
@@ -64,7 +86,89 @@ export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpd
                 <div className="folder-options-content">
                     <div className="folder-options-section">
                         <label className="folder-options-label">Folder Name</label>
-                        <div className="folder-options-name">{folder.name}</div>
+                        {canRename && editingName ? (
+                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                <input
+                                    type="text"
+                                    value={editedName}
+                                    onChange={(e) => setEditedName(e.target.value)}
+                                    maxLength={MAX_FOLDER_NAME_LEN}
+                                    disabled={saving}
+                                    autoFocus
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            setEditedName(folder.name || '');
+                                            setEditingName(false);
+                                        }
+                                    }}
+                                    style={{
+                                        flex: 1,
+                                        width: 'auto',
+                                        padding: '8px 12px',
+                                        borderRadius: '8px',
+                                        border: '1px solid rgba(255,255,255,0.14)',
+                                        background: '#1e1e1e',
+                                        color: '#eaeaea',
+                                        fontFamily: 'inherit',
+                                        fontSize: '15px',
+                                        outline: 'none',
+                                        boxSizing: 'border-box',
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => { setEditedName(folder.name || ''); setEditingName(false); }}
+                                    disabled={saving}
+                                    style={{
+                                        width: 'auto',
+                                        padding: '8px 12px',
+                                        background: 'transparent',
+                                        border: '1px solid #444',
+                                        borderRadius: '8px',
+                                        color: '#aaa',
+                                        cursor: 'pointer',
+                                        fontFamily: 'inherit',
+                                        fontSize: '13px',
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                                <div className="folder-options-name" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {editedName || folder.name}
+                                </div>
+                                {canRename && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditingName(true)}
+                                        disabled={saving}
+                                        aria-label="Rename folder"
+                                        title="Rename folder"
+                                        style={{
+                                            width: 'auto',
+                                            padding: '6px 10px',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '6px',
+                                            background: 'rgba(74, 158, 255, 0.14)',
+                                            border: '1px solid rgba(74, 158, 255, 0.32)',
+                                            borderRadius: '8px',
+                                            color: '#74a0ff',
+                                            cursor: 'pointer',
+                                            fontFamily: 'inherit',
+                                            fontSize: '13px',
+                                            fontWeight: 600,
+                                        }}
+                                    >
+                                        <FiEdit2 size={13} />
+                                        <span>Rename</span>
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     <div className="folder-options-section">
@@ -146,7 +250,7 @@ export default function FolderOptionsModal({ folder, isSubfolder, onClose, onUpd
                             <button
                                 type="button"
                                 className="folder-options-save"
-                                onClick={handleSavePrivacy}
+                                onClick={handleSaveChanges}
                                 disabled={saving}
                             >
                                 {saving ? (

@@ -70,6 +70,15 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
         showSuccess(`Folder privacy updated to ${privacy}`);
     };
 
+    // Rename a talent's subfolder. The generic update_subfolder_view already
+    // authorizes agencies that own the talent, so we reuse that endpoint.
+    const handleRenameFolder = async (folderId, newName, isSubfolder) => {
+        if (!isSubfolder) throw new Error('Only subfolders can be renamed.');
+        await contentAPI.updateSubfolder(folderId, { name: newName });
+        await fetchTalentContent();
+        showSuccess('Folder renamed');
+    };
+
     const handleDeleteFolder = async (folderId, isSubfolder) => {
         if (isSubfolder) {
             await contentAPI.deleteSubfolder(folderId);
@@ -670,6 +679,7 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
                         isSubfolder={folderOptionsModal.isSubfolder}
                         onClose={() => setFolderOptionsModal(null)}
                         onUpdate={handleUpdateFolderPrivacy}
+                        onRename={handleRenameFolder}
                         onDelete={handleDeleteFolder}
                     />
                 )}

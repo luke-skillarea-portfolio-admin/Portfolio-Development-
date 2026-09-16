@@ -129,6 +129,17 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         await loadContent();
     };
 
+    // Rename a folder. Backend enforces per-user name uniqueness — surface any
+    // 400/409 error message to the modal.
+    const handleRenameFolder = async (folderId, newName, isSubfolder) => {
+        if (!isSubfolder) {
+            // Root folders aren't supported by this rename flow yet.
+            throw new Error('Only subfolders can be renamed.');
+        }
+        await contentAPI.updateSubfolder(folderId, { name: newName });
+        await loadContent();
+    };
+
     const handleDeleteFolder = async (folderId, isSubfolder) => {
         // Delete via the existing API
         if (isSubfolder) {
@@ -1433,6 +1444,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         isSubfolder={folderOptionsModal.isSubfolder}
                         onClose={() => setFolderOptionsModal(null)}
                         onUpdate={handleUpdateFolderPrivacy}
+                        onRename={handleRenameFolder}
                         onDelete={handleDeleteFolder}
                     />
                 )}
