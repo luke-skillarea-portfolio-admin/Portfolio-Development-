@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight, Send, Loader2 } from 'lucide-react';
 
 /**
@@ -85,7 +86,11 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
 
     const current = items[active];
 
-    return (
+    // Render into a portal at document.body so ancestor `backdrop-filter` /
+    // `transform` styles can't create a containing block that traps our
+    // `position: fixed` overlay (which was leaking the composer + header
+    // through the modal).
+    return createPortal(
         <div
             role="dialog"
             aria-modal="true"
@@ -291,7 +296,8 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
             <style>{`
                 @keyframes msgSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
             `}</style>
-        </div>
+        </div>,
+        document.body,
     );
 }
 
