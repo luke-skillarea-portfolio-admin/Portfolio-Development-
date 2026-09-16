@@ -169,6 +169,15 @@ urlpatterns = [
     path('favorites/talents/toggle/', toggle_talent_favorite_view, name='toggle_talent_favorite'),
     path('favorites/talents/my/', my_favorite_talents_view, name='my_favorite_talents'),
     path('favorites/talents/check/<int:talent_id>/', check_talent_favorite_view, name='check_talent_favorite'),
+    # Instagram-style Saved posts + Collections
+    path('saved/collections/', views.saved_collections_list_view, name='saved_collections_list'),
+    path('saved/collections/create/', views.saved_collections_create_view, name='saved_collections_create'),
+    path('saved/collections/<int:collection_id>/', views.saved_collection_detail_view, name='saved_collection_detail'),
+    path('saved/collections/<int:collection_id>/posts/', views.saved_collection_posts_view, name='saved_collection_posts'),
+    path('saved/posts/save/', views.saved_posts_save_view, name='saved_posts_save'),
+    path('saved/posts/unsave/', views.saved_posts_unsave_view, name='saved_posts_unsave'),
+    path('saved/posts/set-collections/', views.saved_posts_set_collections_view, name='saved_posts_set_collections'),
+    path('saved/posts/check/', views.saved_posts_check_view, name='saved_posts_check'),
     # Video download with watermark
     path('videos/<int:video_id>/download/', download_video_with_watermark, name='download_video_watermark'),
     # Group messaging endpoints

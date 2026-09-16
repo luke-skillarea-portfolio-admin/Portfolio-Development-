@@ -1004,6 +1004,51 @@ export const favoritesAPI = {
   },
 };
 
+// Instagram-style Saved posts + Collections API
+export const savedAPI = {
+  listCollections: () => apiRequest('/auth/saved/collections/'),
+  createCollection: (name) =>
+    apiRequest('/auth/saved/collections/create/', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  renameCollection: (id, name) =>
+    apiRequest(`/auth/saved/collections/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+  deleteCollection: (id) =>
+    apiRequest(`/auth/saved/collections/${id}/`, { method: 'DELETE' }),
+  getCollectionPosts: (id) => apiRequest(`/auth/saved/collections/${id}/posts/`),
+  // Save a post. `postType` is 'video' or 'photo'. `collectionIds` optional —
+  // when omitted the post goes to the caller's default "All Saved" collection.
+  savePost: (postType, postId, collectionIds = null) =>
+    apiRequest('/auth/saved/posts/save/', {
+      method: 'POST',
+      body: JSON.stringify({
+        post_type: postType,
+        post_id: postId,
+        ...(collectionIds ? { collection_ids: collectionIds } : {}),
+      }),
+    }),
+  unsavePost: (postType, postId) =>
+    apiRequest('/auth/saved/posts/unsave/', {
+      method: 'POST',
+      body: JSON.stringify({ post_type: postType, post_id: postId }),
+    }),
+  setCollectionsForPost: (postType, postId, collectionIds) =>
+    apiRequest('/auth/saved/posts/set-collections/', {
+      method: 'POST',
+      body: JSON.stringify({
+        post_type: postType,
+        post_id: postId,
+        collection_ids: collectionIds,
+      }),
+    }),
+  checkSaved: (postType, postId) =>
+    apiRequest(`/auth/saved/posts/check/?post_type=${encodeURIComponent(postType)}&post_id=${encodeURIComponent(postId)}`),
+};
+
 // Talent Favorites API functions
 export const talentFavoritesAPI = {
   // Toggle talent favorite (add or remove)

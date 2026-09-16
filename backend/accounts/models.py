@@ -925,6 +925,109 @@ class FavoriteTalent(models.Model):
         return f"{self.user.username} favorited {self.talent.username}"
 
 
+# ---------------------------------------------------------------------------
+# Instagram-style Saved posts + Collections
+# ---------------------------------------------------------------------------
+# A SavedPost is created once per (user, post) pair — it represents "this user
+# has saved this post". SavedPostCollection joins that saved-post row to one or
+# more user-owned SavedCollection buckets. Every user has an auto-created
+# `is_default=True` "All Saved" collection that catches quick taps.
+
+
+class SavedCollection(models.Model):
+    """A named bucket a user files their saved posts into (like an Instagram
+    collection). Each user has exactly one `is_default=True` row auto-created
+    on first save; other collections are created by the user."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saved_collections')
+    name = models.CharField(max_length=100)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'saved_collections'
+        ordering = ['-is_default', '-updated_at']
+        unique_together = [('user', 'name')]
+        constraints = [
+            # Enforce at most one default collection per user at the DB level.
+            models.UniqueConstraint(
+                fields=['user'],
+                condition=Q(is_default=True),
+                name='unique_default_saved_collection_per_user',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} · {self.name}{' (default)' if self.is_default else ''}"
+
+    @classmethod
+    def get_or_create_default(cls, user):
+        """Return the user's default 'All Saved' collection, creating it if
+        this is their first save."""
+        existing = cls.objects.filter(user=user, is_default=True).first()
+        if existing:
+            return existing
+        # Avoid a UNIQUE (user, name) collision if the user happens to already
+        # own a non-default collection literally named 'All Saved'.
+        base_name = 'All Saved'
+        name = base_name
+        suffix = 1
+        while cls.objects.filter(user=user, name=name).exists():
+            suffix += 1
+            name = f'{base_name} {suffix}'
+        return cls.objects.create(user=user, name=name, is_default=True)
+
+
+class SavedPost(models.Model):
+    """A user saved a post. Exactly one of `video` or `photo_post` is set."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saved_posts')
+    video = models.ForeignKey(Video, on_delete=models.CASCADE, null=True, blank=True, related_name='saved_entries')
+    photo_post = models.ForeignKey('PhotoPost', on_delete=models.CASCADE, null=True, blank=True, related_name='saved_entries')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'saved_posts'
+        ordering = ['-created_at']
+        constraints = [
+            # At most one SavedPost row per (user, target).
+            models.UniqueConstraint(
+                fields=['user', 'video'],
+                condition=Q(video__isnull=False),
+                name='unique_saved_video_per_user',
+            ),
+            models.UniqueConstraint(
+                fields=['user', 'photo_post'],
+                condition=Q(photo_post__isnull=False),
+                name='unique_saved_photo_post_per_user',
+            ),
+            # Exactly one of video / photo_post must be set (XOR).
+            models.CheckConstraint(
+                check=(
+                    (Q(video__isnull=False) & Q(photo_post__isnull=True))
+                    | (Q(video__isnull=True) & Q(photo_post__isnull=False))
+                ),
+                name='saved_post_exactly_one_target',
+            ),
+        ]
+
+    def __str__(self):
+        target = f'video={self.video_id}' if self.video_id else f'photo_post={self.photo_post_id}'
+        return f'{self.user.username} saved {target}'
+
+
+class SavedPostCollection(models.Model):
+    """Many-to-many join between SavedPost and SavedCollection. A saved post
+    is always in at least its user's default collection."""
+    saved_post = models.ForeignKey(SavedPost, on_delete=models.CASCADE, related_name='collection_links')
+    collection = models.ForeignKey(SavedCollection, on_delete=models.CASCADE, related_name='post_links')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'saved_post_collections'
+        unique_together = [('saved_post', 'collection')]
+        ordering = ['-created_at']
+
+
 class GroupConversation(models.Model):
     """Group chat conversation"""
     name = models.CharField(max_length=100)

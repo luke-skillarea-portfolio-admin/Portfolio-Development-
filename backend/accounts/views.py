@@ -6215,3 +6215,303 @@ def admin_end_impersonation_view(request):
         'impersonation_original_role': None,
     })
 
+
+# ---------------------------------------------------------------------------
+# Saved posts + Collections (Instagram-style)
+# ---------------------------------------------------------------------------
+
+def _resolve_post(post_type, post_id):
+    """Look up the Video or PhotoPost the caller wants to save. Returns
+    (video_obj_or_None, photo_post_obj_or_None) or raises a DoesNotExist."""
+    from .models import PhotoPost as _PhotoPost, Video as _Video
+    pt = (post_type or '').lower()
+    if pt == 'video':
+        return _Video.objects.get(id=post_id), None
+    if pt == 'photo':
+        return None, _PhotoPost.objects.get(id=post_id)
+    return None, None
+
+
+def _serialize_collection(coll):
+    """List-view serializer for a SavedCollection. Includes a small
+    preview of the first few saved-post thumbnails so the list UI has
+    something to render without an extra roundtrip per collection."""
+    # Newest saves first — same order the collection detail view returns.
+    links = coll.post_links.select_related(
+        'saved_post__video', 'saved_post__photo_post'
+    ).order_by('-saved_post__created_at')[:4]
+    preview_urls = []
+    for link in links:
+        sp = link.saved_post
+        if sp.video_id:
+            url = sp.video.video_url
+        elif sp.photo_post_id:
+            first_photo = sp.photo_post.photos.first()
+            url = first_photo.image_url if first_photo else None
+        else:
+            url = None
+        if url:
+            preview_urls.append(url)
+    return {
+        'id': coll.id,
+        'name': coll.name,
+        'is_default': coll.is_default,
+        'count': coll.post_links.count(),
+        'preview_urls': preview_urls,
+        'created_at': coll.created_at,
+        'updated_at': coll.updated_at,
+    }
+
+
+def _serialize_saved_post(sp):
+    """Detail serializer for a SavedPost used inside a collection listing."""
+    if sp.video_id:
+        v = sp.video
+        return {
+            'saved_post_id': sp.id,
+            'saved_at': sp.created_at,
+            'post_type': 'video',
+            'post_id': v.id,
+            'thumbnail_url': v.video_url,
+            'owner_username': v.user.username,
+            'description': v.description,
+        }
+    if sp.photo_post_id:
+        pp = sp.photo_post
+        first_photo = pp.photos.first()
+        return {
+            'saved_post_id': sp.id,
+            'saved_at': sp.created_at,
+            'post_type': 'photo',
+            'post_id': pp.id,
+            'thumbnail_url': first_photo.image_url if first_photo else None,
+            'photo_media_type': first_photo.media_type if first_photo else 'photo',
+            'photo_count': pp.photos.count(),
+            'owner_username': pp.user.username,
+            'description': pp.description,
+        }
+    return None
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def saved_collections_list_view(request):
+    """List every collection the caller owns. Empty on first call — the
+    default 'All Saved' collection is created lazily on first save."""
+    from .models import SavedCollection
+    colls = SavedCollection.objects.filter(user=request.user)
+    return Response({
+        'collections': [_serialize_collection(c) for c in colls],
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def saved_collections_create_view(request):
+    """Create a new (non-default) collection."""
+    from .models import SavedCollection
+    from django.db import IntegrityError
+
+    name = (request.data.get('name') or '').strip()
+    if not name:
+        return Response({'error': 'Collection name is required.'}, status=400)
+    if len(name) > 100:
+        return Response({'error': 'Collection name must be at most 100 characters.'}, status=400)
+
+    try:
+        coll = SavedCollection.objects.create(user=request.user, name=name, is_default=False)
+    except IntegrityError:
+        return Response({'error': 'You already have a collection with that name.'}, status=409)
+    return Response({'collection': _serialize_collection(coll)}, status=201)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def saved_collection_detail_view(request, collection_id):
+    """PATCH renames a non-default collection. DELETE removes a non-default
+    collection (its saved-post links go away; the SavedPost rows remain in
+    the default 'All Saved' collection)."""
+    from .models import SavedCollection
+    from django.db import IntegrityError
+
+    try:
+        coll = SavedCollection.objects.get(id=collection_id, user=request.user)
+    except SavedCollection.DoesNotExist:
+        return Response({'error': 'Collection not found.'}, status=404)
+
+    if request.method == 'DELETE':
+        if coll.is_default:
+            return Response({'error': 'The default collection cannot be deleted.'}, status=400)
+        coll.delete()
+        return Response(status=204)
+
+    # PATCH — rename only
+    if coll.is_default:
+        return Response({'error': 'The default collection cannot be renamed.'}, status=400)
+    name = (request.data.get('name') or '').strip()
+    if not name:
+        return Response({'error': 'Collection name is required.'}, status=400)
+    if len(name) > 100:
+        return Response({'error': 'Collection name must be at most 100 characters.'}, status=400)
+    if name == coll.name:
+        return Response({'collection': _serialize_collection(coll)})
+    try:
+        coll.name = name
+        coll.save(update_fields=['name', 'updated_at'])
+    except IntegrityError:
+        return Response({'error': 'You already have a collection with that name.'}, status=409)
+    return Response({'collection': _serialize_collection(coll)})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def saved_collection_posts_view(request, collection_id):
+    """List the saved posts inside one collection, newest first."""
+    from .models import SavedCollection
+    try:
+        coll = SavedCollection.objects.get(id=collection_id, user=request.user)
+    except SavedCollection.DoesNotExist:
+        return Response({'error': 'Collection not found.'}, status=404)
+
+    links = coll.post_links.select_related(
+        'saved_post__video__user', 'saved_post__photo_post__user'
+    ).order_by('-saved_post__created_at')
+    items = []
+    for link in links:
+        data = _serialize_saved_post(link.saved_post)
+        if data:
+            items.append(data)
+    return Response({
+        'collection': _serialize_collection(coll),
+        'posts': items,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def saved_posts_save_view(request):
+    """Save a post. Body:
+        { post_type: 'video'|'photo', post_id: int, collection_ids?: [int] }
+
+    If `collection_ids` is omitted, the post is added to the caller's default
+    'All Saved' collection (created lazily on first use). If provided, the
+    post is added to each listed collection AND to the default collection
+    (Instagram semantics — the default always mirrors everything saved).
+    Idempotent: re-saving a post is a no-op that returns the current state.
+    """
+    from .models import SavedCollection, SavedPost, SavedPostCollection
+
+    try:
+        video, photo_post = _resolve_post(request.data.get('post_type'), request.data.get('post_id'))
+    except Exception:
+        return Response({'error': 'Post not found.'}, status=404)
+    if not video and not photo_post:
+        return Response({'error': 'post_type must be "video" or "photo".'}, status=400)
+
+    sp, _ = SavedPost.objects.get_or_create(
+        user=request.user, video=video, photo_post=photo_post,
+    )
+
+    default_coll = SavedCollection.get_or_create_default(request.user)
+    target_ids = set(request.data.get('collection_ids') or [])
+    target_ids.add(default_coll.id)
+
+    # Restrict to collections the caller actually owns — defensive.
+    owned = set(SavedCollection.objects.filter(
+        user=request.user, id__in=target_ids,
+    ).values_list('id', flat=True))
+    for cid in owned:
+        SavedPostCollection.objects.get_or_create(saved_post=sp, collection_id=cid)
+
+    return Response({
+        'saved_post_id': sp.id,
+        'is_saved': True,
+        'collection_ids': sorted(sp.collection_links.values_list('collection_id', flat=True)),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def saved_posts_unsave_view(request):
+    """Fully unsave a post — removes the SavedPost + all collection links.
+    Body: { post_type: 'video'|'photo', post_id: int }"""
+    from .models import SavedPost
+    try:
+        video, photo_post = _resolve_post(request.data.get('post_type'), request.data.get('post_id'))
+    except Exception:
+        return Response({'error': 'Post not found.'}, status=404)
+    if not video and not photo_post:
+        return Response({'error': 'post_type must be "video" or "photo".'}, status=400)
+
+    SavedPost.objects.filter(
+        user=request.user, video=video, photo_post=photo_post,
+    ).delete()
+    return Response({'is_saved': False})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def saved_posts_set_collections_view(request):
+    """Replace the set of collections a saved post belongs to. Body:
+        { post_type, post_id, collection_ids: [int] }
+
+    The default 'All Saved' collection is always included; passing an
+    empty `collection_ids` reduces the post to just the default.
+    """
+    from .models import SavedCollection, SavedPost, SavedPostCollection
+    try:
+        video, photo_post = _resolve_post(request.data.get('post_type'), request.data.get('post_id'))
+    except Exception:
+        return Response({'error': 'Post not found.'}, status=404)
+    if not video and not photo_post:
+        return Response({'error': 'post_type must be "video" or "photo".'}, status=400)
+
+    sp, _ = SavedPost.objects.get_or_create(
+        user=request.user, video=video, photo_post=photo_post,
+    )
+    default_coll = SavedCollection.get_or_create_default(request.user)
+    target_ids = set(request.data.get('collection_ids') or [])
+    target_ids.add(default_coll.id)
+    owned = set(SavedCollection.objects.filter(
+        user=request.user, id__in=target_ids,
+    ).values_list('id', flat=True))
+
+    current = set(sp.collection_links.values_list('collection_id', flat=True))
+    to_add = owned - current
+    to_remove = current - owned
+    for cid in to_add:
+        SavedPostCollection.objects.get_or_create(saved_post=sp, collection_id=cid)
+    if to_remove:
+        SavedPostCollection.objects.filter(saved_post=sp, collection_id__in=to_remove).delete()
+
+    return Response({
+        'saved_post_id': sp.id,
+        'is_saved': True,
+        'collection_ids': sorted(sp.collection_links.values_list('collection_id', flat=True)),
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def saved_posts_check_view(request):
+    """Check whether the caller has saved a specific post. Query params:
+        ?post_type=video|photo&post_id=<id>"""
+    from .models import SavedPost
+    try:
+        video, photo_post = _resolve_post(request.query_params.get('post_type'), request.query_params.get('post_id'))
+    except Exception:
+        return Response({'is_saved': False, 'collection_ids': []})
+    if not video and not photo_post:
+        return Response({'error': 'post_type must be "video" or "photo".'}, status=400)
+
+    sp = SavedPost.objects.filter(
+        user=request.user, video=video, photo_post=photo_post,
+    ).first()
+    if not sp:
+        return Response({'is_saved': False, 'collection_ids': []})
+    return Response({
+        'is_saved': True,
+        'saved_post_id': sp.id,
+        'collection_ids': sorted(sp.collection_links.values_list('collection_id', flat=True)),
+    })
+

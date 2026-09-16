@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { postsAPI, postReportsAPI, favoritesAPI, photosAPI, videosAPI, adminPostsAPI } from '../../services/api';
+import { postsAPI, postReportsAPI, favoritesAPI, savedAPI, photosAPI, videosAPI, adminPostsAPI } from '../../services/api';
+import CollectionPickerModal from '../CollectionPickerModal';
 import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link, Trash2, AlertOctagon, Folder } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
@@ -136,6 +137,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   // Whether `selectedPost` is currently in the caller's favorites. Fetched
   // lazily when the options modal opens so the ⭐ icon can render filled.
   const [selectedPostIsFavorited, setSelectedPostIsFavorited] = useState(false);
+  const [showCollectionPicker, setShowCollectionPicker] = useState(false);
 
   const handleOpenOptions = (post, e) => {
     e.stopPropagation();
@@ -144,9 +146,10 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
     setShowOptionsModal(true);
     const active = videoRefs.current[activeIndex];
     if (active) try { active.pause(); } catch {}
-    // Fetch favorited state so the star reflects reality when the modal opens.
-    favoritesAPI.checkFavorite(post.id, post.type)
-      .then((r) => setSelectedPostIsFavorited(!!r.is_favorited))
+    // Fetch saved state (via the new Saved+Collections endpoint) so the
+    // bookmark icon reflects reality when the modal opens.
+    savedAPI.checkSaved(post.type, post.id)
+      .then((r) => setSelectedPostIsFavorited(!!r.is_saved))
       .catch(() => setSelectedPostIsFavorited(false));
   };
 
@@ -228,16 +231,30 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   };
 
   const handleFavorite = async () => {
+    // Quick tap: save to default "All Saved" collection if not yet saved,
+    // otherwise fully unsave (removes from all collections). Long-press /
+    // three-dots -> Save to collection… opens the picker instead.
     if (!selectedPost) return;
     closeOptionsModal();
     try {
-      // Backend accepts video_id or photo_post_id — pick based on selectedPost.type.
-      const result = await favoritesAPI.toggleFavorite(selectedPost.id, selectedPost.type);
-      setSelectedPostIsFavorited(!!result.favorited);
-      showFeedback('favorite', result.favorited ? 'Added to favorites' : 'Removed from favorites');
+      if (selectedPostIsFavorited) {
+        await savedAPI.unsavePost(selectedPost.type, selectedPost.id);
+        setSelectedPostIsFavorited(false);
+        showFeedback('favorite', 'Removed from Saved');
+      } else {
+        await savedAPI.savePost(selectedPost.type, selectedPost.id);
+        setSelectedPostIsFavorited(true);
+        showFeedback('favorite', 'Saved');
+      }
     } catch (error) {
-      showFeedback('favorite', 'Failed to update favorites');
+      showFeedback('favorite', 'Failed to update Saved');
     }
+  };
+
+  const handleOpenCollectionPicker = () => {
+    if (!selectedPost) return;
+    setShowOptionsModal(false);
+    setShowCollectionPicker(true);
   };
 
   const handleShare = () => {
@@ -546,14 +563,18 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
             </div>
             <div className="video-options-list">
               <button className="video-option-btn" onClick={handleFavorite}>
-                {/* Filled + gold when the caller has this post favorited,
-                    outline otherwise. Reflects state fetched on modal open. */}
+                {/* Filled bookmark when the caller has this post saved to any
+                    collection, outline otherwise. */}
                 <Star
                   size={20}
                   fill={selectedPostIsFavorited ? '#facc15' : 'none'}
                   color={selectedPostIsFavorited ? '#facc15' : 'currentColor'}
                 />
-                <span>{selectedPostIsFavorited ? 'Favorited' : 'Favorite'}</span>
+                <span>{selectedPostIsFavorited ? 'Saved' : 'Save'}</span>
+              </button>
+              <button className="video-option-btn" onClick={handleOpenCollectionPicker}>
+                <Star size={20} />
+                <span>Save to collection…</span>
               </button>
               <button className="video-option-btn" onClick={handleShare}>
                 <Share size={20} /><span>Share</span>
@@ -679,6 +700,17 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
         onConfirm={performDeletePost}
         onCancel={() => setDeleteConfirmOpen(false)}
       />
+      {showCollectionPicker && selectedPost && (
+        <CollectionPickerModal
+          postType={selectedPost.type}
+          postId={selectedPost.id}
+          onClose={() => setShowCollectionPicker(false)}
+          onSaved={({ isSaved }) => {
+            setSelectedPostIsFavorited(isSaved);
+            showFeedback('favorite', 'Saved');
+          }}
+        />
+      )}
     </>
   );
 };

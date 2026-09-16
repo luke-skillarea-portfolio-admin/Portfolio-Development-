@@ -1530,7 +1530,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         </button>
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("favorites")}>
                             <FiStar size={18} />
-                            <span>Favorites</span>
+                            <span>Saved</span>
                         </button>
                         <button className="sidebarItem" onClick={() => handleMenuItemClick("profileVisibility")}>
                             <FiEye size={18} />
