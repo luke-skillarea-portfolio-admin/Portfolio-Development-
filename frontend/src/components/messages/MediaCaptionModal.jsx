@@ -186,6 +186,7 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                             style={{
                                 flex: '0 0 auto',
                                 width: '52px',
+                                minWidth: '52px',    // beat global button rule
                                 height: '52px',
                                 borderRadius: '8px',
                                 overflow: 'hidden',
@@ -194,6 +195,7 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                                 cursor: sending ? 'default' : 'pointer',
                                 padding: 0,
                                 position: 'relative',
+                                display: 'block',    // beat global button flex
                             }}
                         >
                             {it.kind === 'video' ? (
@@ -265,9 +267,10 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: '6px',
-                        minWidth: '48px',
+                        width: 'auto',        // beat global `button { width: 100% }`
+                        minWidth: '72px',
                         height: '48px',
-                        padding: '0 16px',
+                        padding: '0 18px',
                         borderRadius: '24px',
                         background: sending ? '#3a5a8a' : '#007bff',
                         color: '#fff',
@@ -309,6 +312,9 @@ function kindOf(file) {
     return 'image';
 }
 
+// NOTE: Auth.css sets a global `button { width: 100% }`, so every custom
+// button here must explicitly set width:auto (or a fixed width) to prevent
+// stretching across the flex row.
 const btnGhost = {
     background: 'transparent',
     border: 'none',
@@ -319,6 +325,7 @@ const btnGhost = {
     alignItems: 'center',
     justifyContent: 'center',
     fontFamily: 'inherit',
+    width: 'auto',
 };
 
 const arrowBtn = {
