@@ -1,60 +1,71 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, ChevronLeft, ChevronRight, Send } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { X, ChevronLeft, ChevronRight, Send, Loader2 } from 'lucide-react';
 
 /**
  * WhatsApp-style media caption editor.
  *
  * When the user picks multiple media files, we open this full-screen modal
- * instead of the inline single-file preview. Each item gets its own caption
- * input; on send, the parent receives `[{ file, caption }]` and dispatches
- * one message per item.
+ * so each item gets its own optional caption. On send, the parent receives
+ * `[{ file, caption }]` in the picked order and dispatches one message per
+ * item.
  *
  * Props:
  *   files      : File[]                    — media the user just picked
  *   onCancel   : () => void                — user closed without sending
- *   onSend     : (items) => Promise<void>  — user clicked Send N; items is
- *                                            [{ file, caption }] in the same
- *                                            order the user picked them.
+ *   onSend     : (items) => Promise<void>  — user clicked Send; the returned
+ *                                            promise gates the "Sending…" UI.
  */
 export default function MediaCaptionModal({ files, onCancel, onSend }) {
-    // Build items once. Preview URLs are revoked in the cleanup effect.
-    const initial = useMemo(
-        () => files.map((file) => ({
+    // Lazy init so URL.createObjectURL is only called once per mount.
+    const [items, setItems] = useState(() =>
+        files.map((file) => ({
             file,
             caption: '',
             previewUrl: URL.createObjectURL(file),
             kind: kindOf(file),
-        })),
-        [files]
+        }))
     );
-    const [items, setItems] = useState(initial);
     const [active, setActive] = useState(0);
     const [sending, setSending] = useState(false);
     const captionRef = useRef(null);
 
-    useEffect(() => {
-        return () => {
-            initial.forEach((it) => URL.revokeObjectURL(it.previewUrl));
-        };
-    }, [initial]);
+    // Clean up all created object URLs on unmount, no matter which state we
+    // exited from. Uses a ref so the cleanup sees the latest items array.
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
+    useEffect(() => () => {
+        itemsRef.current.forEach((it) => {
+            try { URL.revokeObjectURL(it.previewUrl); } catch { /* noop */ }
+        });
+    }, []);
 
     // Auto-focus the caption input when the active item changes.
     useEffect(() => {
         captionRef.current?.focus();
     }, [active]);
 
+    if (!items.length) {
+        // Nothing left after removals — just close.
+        onCancel?.();
+        return null;
+    }
+
     const goPrev = () => setActive((i) => Math.max(0, i - 1));
     const goNext = () => setActive((i) => Math.min(items.length - 1, i + 1));
 
     const removeActive = () => {
         if (items.length <= 1) {
-            onCancel();
+            onCancel?.();
             return;
         }
         setItems((prev) => {
-            const next = prev.filter((_, i) => i !== active);
-            return next;
+            const removed = prev[active];
+            if (removed) {
+                try { URL.revokeObjectURL(removed.previewUrl); } catch { /* noop */ }
+            }
+            return prev.filter((_, i) => i !== active);
         });
+        // Clamp active to the new max index (length - 2 after we remove one).
         setActive((i) => Math.max(0, Math.min(i, items.length - 2)));
     };
 
@@ -63,7 +74,7 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
     };
 
     const handleSend = async () => {
-        if (sending) return;
+        if (sending || !items.length) return;
         setSending(true);
         try {
             await onSend(items.map(({ file, caption }) => ({ file, caption: caption.trim() })));
@@ -78,12 +89,12 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
         <div
             role="dialog"
             aria-modal="true"
-            aria-label="Add captions to your media"
+            aria-label="Add captions"
             style={{
                 position: 'fixed',
                 inset: 0,
                 zIndex: 10000,
-                background: 'rgba(10, 10, 10, 0.94)',
+                background: 'rgba(10, 10, 10, 0.96)',
                 display: 'flex',
                 flexDirection: 'column',
                 color: '#eaeaea',
@@ -91,56 +102,63 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
             }}
         >
             {/* Top bar */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                <button
-                    type="button"
-                    onClick={onCancel}
-                    aria-label="Cancel"
-                    disabled={sending}
-                    style={btnGhost}
-                >
+            <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)',
+                flexShrink: 0,
+            }}>
+                <button type="button" onClick={onCancel} aria-label="Cancel" disabled={sending} style={btnGhost}>
                     <X size={22} />
                 </button>
-                <div style={{ fontSize: '14px', color: '#aaa' }}>
-                    {active + 1} / {items.length}
+                <div style={{ fontSize: '14px', color: '#aaa', fontWeight: 500 }}>
+                    {active + 1} of {items.length}
                 </div>
                 <button
                     type="button"
                     onClick={removeActive}
                     disabled={sending}
                     aria-label="Remove this media"
-                    style={{ ...btnGhost, color: '#ff8080', fontSize: '13px', padding: '6px 10px' }}
+                    style={{ ...btnGhost, color: '#ff8080', fontSize: '13px', padding: '6px 10px', fontWeight: 600 }}
                 >
                     Remove
                 </button>
             </div>
 
             {/* Preview area */}
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden', minHeight: 0 }}>
+            <div style={{
+                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                position: 'relative', overflow: 'hidden', minHeight: 0,
+            }}>
                 {items.length > 1 && active > 0 && (
-                    <button type="button" onClick={goPrev} aria-label="Previous" style={{ ...arrowBtn, left: '12px' }}>
+                    <button type="button" onClick={goPrev} aria-label="Previous" disabled={sending} style={{ ...arrowBtn, left: '12px' }}>
                         <ChevronLeft size={22} />
                     </button>
                 )}
 
-                <div style={{ maxWidth: '100%', maxHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
+                <div style={{
+                    maxWidth: '100%', maxHeight: '100%',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    padding: '8px',
+                }}>
                     {current.kind === 'video' && (
-                        <video src={current.previewUrl} controls playsInline style={mediaStyle} />
+                        <video key={current.previewUrl} src={current.previewUrl} controls playsInline style={mediaStyle} />
                     )}
                     {current.kind === 'audio' && (
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', color: '#ccc' }}>
-                            <div style={{ fontSize: '48px' }}>🎵</div>
-                            <div style={{ fontSize: '13px' }}>{current.file.name}</div>
-                            <audio src={current.previewUrl} controls style={{ width: '280px' }} />
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', color: '#ccc' }}>
+                            <div style={{ fontSize: '56px' }}>🎵</div>
+                            <div style={{ fontSize: '13px', maxWidth: '280px', textAlign: 'center', wordBreak: 'break-word' }}>
+                                {current.file.name}
+                            </div>
+                            <audio key={current.previewUrl} src={current.previewUrl} controls style={{ width: '280px' }} />
                         </div>
                     )}
                     {current.kind === 'image' && (
-                        <img src={current.previewUrl} alt="preview" style={mediaStyle} />
+                        <img key={current.previewUrl} src={current.previewUrl} alt="preview" style={mediaStyle} />
                     )}
                 </div>
 
                 {items.length > 1 && active < items.length - 1 && (
-                    <button type="button" onClick={goNext} aria-label="Next" style={{ ...arrowBtn, right: '12px' }}>
+                    <button type="button" onClick={goNext} aria-label="Next" disabled={sending} style={{ ...arrowBtn, right: '12px' }}>
                         <ChevronRight size={22} />
                     </button>
                 )}
@@ -148,12 +166,17 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
 
             {/* Thumbnail strip */}
             {items.length > 1 && (
-                <div style={{ display: 'flex', gap: '6px', padding: '10px 12px', overflowX: 'auto', borderTop: '1px solid rgba(255,255,255,0.06)', background: 'rgba(0,0,0,0.35)' }}>
+                <div style={{
+                    display: 'flex', gap: '6px', padding: '10px 12px', overflowX: 'auto',
+                    borderTop: '1px solid rgba(255,255,255,0.06)', background: 'rgba(0,0,0,0.35)',
+                    flexShrink: 0,
+                }}>
                     {items.map((it, i) => (
                         <button
-                            key={i}
+                            key={it.previewUrl}
                             type="button"
                             onClick={() => setActive(i)}
+                            disabled={sending}
                             aria-label={`Go to media ${i + 1}`}
                             style={{
                                 flex: '0 0 auto',
@@ -163,8 +186,9 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                                 overflow: 'hidden',
                                 background: '#222',
                                 border: i === active ? '2px solid #4ea3ff' : '2px solid transparent',
-                                cursor: 'pointer',
+                                cursor: sending ? 'default' : 'pointer',
                                 padding: 0,
+                                position: 'relative',
                             }}
                         >
                             {it.kind === 'video' ? (
@@ -174,27 +198,42 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                             ) : (
                                 <img src={it.previewUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                             )}
+                            {it.caption?.trim() && (
+                                <span
+                                    aria-hidden="true"
+                                    style={{
+                                        position: 'absolute', bottom: '2px', right: '2px',
+                                        background: '#4ea3ff', color: '#fff',
+                                        width: '10px', height: '10px', borderRadius: '50%',
+                                        fontSize: '8px',
+                                    }}
+                                />
+                            )}
                         </button>
                     ))}
                 </div>
             )}
 
-            {/* Caption row + Send */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', padding: '12px', borderTop: '1px solid rgba(255,255,255,0.06)', background: '#131313' }}>
+            {/* Caption + Send */}
+            <div style={{
+                display: 'flex', alignItems: 'flex-end', gap: '10px',
+                padding: '12px', borderTop: '1px solid rgba(255,255,255,0.06)', background: '#131313',
+                flexShrink: 0,
+            }}>
                 <textarea
                     ref={captionRef}
                     value={current.caption}
                     onChange={(e) => updateCaption(e.target.value)}
-                    placeholder="Add a caption (optional)…"
+                    placeholder="Add a caption for this media (optional)…"
                     rows={1}
                     maxLength={2000}
                     disabled={sending}
                     style={{
                         flex: 1,
-                        minHeight: '42px',
+                        minHeight: '44px',
                         maxHeight: '120px',
                         padding: '10px 14px',
-                        borderRadius: '20px',
+                        borderRadius: '22px',
                         border: '1px solid rgba(255,255,255,0.08)',
                         background: '#1e1e1e',
                         color: '#eaeaea',
@@ -215,13 +254,16 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                     onClick={handleSend}
                     disabled={sending}
                     aria-label={`Send ${items.length} media`}
+                    title={`Send ${items.length} media`}
                     style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        width: '48px',
+                        gap: '6px',
+                        minWidth: '48px',
                         height: '48px',
-                        borderRadius: '50%',
+                        padding: '0 16px',
+                        borderRadius: '24px',
                         background: sending ? '#3a5a8a' : '#007bff',
                         color: '#fff',
                         border: 'none',
@@ -229,12 +271,26 @@ export default function MediaCaptionModal({ files, onCancel, onSend }) {
                         flexShrink: 0,
                         fontFamily: 'inherit',
                         fontWeight: 700,
-                        fontSize: '13px',
+                        fontSize: '14px',
                     }}
                 >
-                    {sending ? '…' : <Send size={20} />}
+                    {sending ? (
+                        <>
+                            <Loader2 size={18} style={{ animation: 'msgSpin 0.8s linear infinite' }} />
+                            <span>Sending…</span>
+                        </>
+                    ) : (
+                        <>
+                            <Send size={18} />
+                            <span>{items.length}</span>
+                        </>
+                    )}
                 </button>
             </div>
+
+            <style>{`
+                @keyframes msgSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+            `}</style>
         </div>
     );
 }
@@ -266,7 +322,7 @@ const arrowBtn = {
     width: '42px',
     height: '42px',
     borderRadius: '50%',
-    background: 'rgba(0, 0, 0, 0.55)',
+    background: 'rgba(0, 0, 0, 0.6)',
     color: '#fff',
     border: 'none',
     cursor: 'pointer',
@@ -278,7 +334,7 @@ const arrowBtn = {
 
 const mediaStyle = {
     maxWidth: '100%',
-    maxHeight: 'calc(100vh - 260px)',
+    maxHeight: 'calc(100vh - 280px)',
     objectFit: 'contain',
     borderRadius: '8px',
     background: '#000',
