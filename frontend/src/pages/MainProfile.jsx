@@ -10,7 +10,7 @@ import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 import { sanitizeBioHtml } from "../utils/bio";
 
-export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onProfileClick, onAgencyTalentClick }) {
+export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onNavigateToBio, onProfileClick, onAgencyTalentClick }) {
     //main profile shows the logged in user's profile
     const { user, checkAuth, impersonationOriginalRole, switchRole } = useAuth();
 
@@ -465,11 +465,56 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             {user.username}
                         </h1>
                         {user.genre ? <span className="profile-genre">{user.genre}</span> : null}
-                        {user.bio ? (
-                          <p
-                            className="profile-bio"
-                            dangerouslySetInnerHTML={{ __html: sanitizeBioHtml(user.bio) }}
-                          />
+                        {/* Click-to-edit bio. When empty we show a subtle "Add bio" affordance
+                            so users don't have to hunt for it in Settings. */}
+                        {onNavigateToBio ? (
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={onNavigateToBio}
+                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateToBio(); } }}
+                                title="Edit bio"
+                                aria-label={user.bio ? 'Edit bio' : 'Add bio'}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '6px',
+                                    cursor: 'pointer',
+                                    marginTop: '2px',
+                                    padding: '4px 8px',
+                                    borderRadius: '8px',
+                                    transition: 'background 0.15s',
+                                    maxWidth: '320px',
+                                    marginLeft: 'auto',
+                                    marginRight: 'auto',
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                            >
+                                {user.bio ? (
+                                    <>
+                                        <p
+                                            className="profile-bio"
+                                            style={{ margin: 0, flex: 1, minWidth: 0 }}
+                                            dangerouslySetInnerHTML={{ __html: sanitizeBioHtml(user.bio) }}
+                                        />
+                                        <FiEdit size={13} style={{ color: 'rgba(255,255,255,0.4)', flexShrink: 0 }} />
+                                    </>
+                                ) : (
+                                    <>
+                                        <FiEdit size={13} style={{ color: 'rgba(255,255,255,0.4)' }} />
+                                        <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.45)' }}>
+                                            Add a bio
+                                        </span>
+                                    </>
+                                )}
+                            </div>
+                        ) : user.bio ? (
+                            <p
+                                className="profile-bio"
+                                dangerouslySetInnerHTML={{ __html: sanitizeBioHtml(user.bio) }}
+                            />
                         ) : null}
                     </div>
 
@@ -740,10 +785,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                             {(() => {
                                                 const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || []), ...(contentData.hidden?.subfolders || [])];
                                                 const rootFolders = allFolders.filter(f => !f.name.includes(' > '));
-                                                const gridItems = [
-                                                    { key: 'default', name: 'Default', isDefault: true, count: (contentData.public?.videos?.length || 0) + (contentData.public?.photo_posts?.length || 0) },
-                                                    ...rootFolders.map(f => ({ key: `root-${f.id}`, ...f, isDefault: false }))
-                                                ];
+                                                // The "Default" folder feature is deprecated — orphan posts were
+                                                // migrated to an "Uncategorized" subfolder via backend migration
+                                                // 0049. Only real subfolders are listed now.
+                                                const gridItems = rootFolders.map(f => ({ key: `root-${f.id}`, ...f, isDefault: false }));
 
                                                 const BlueFolderIcon = ({ size = 64 }) => (
                                                     <svg width={size} height={Math.round(size*0.78)} viewBox="0 0 64 50" fill="none" xmlns="http://www.w3.org/2000/svg">

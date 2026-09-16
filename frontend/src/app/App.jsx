@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import Feed from "../pages/Feed";
 import Post from "../pages/Post";
@@ -33,6 +33,11 @@ import PreHomeAnimated from "../assets/preHome.gif";
 
 function AppContent() {
     const [currentPage, setCurrentPage] = useState("feed");
+    // Tracks the previously-seen user id so we can distinguish a real login
+    // (null -> user) from an in-place update to the user object (e.g. bio
+    // save via updateBio() also refreshes `user`, which used to bounce the
+    // page back to feed).
+    const prevUserIdRef = useRef(null);
     const [selectedProfile, setSelectedProfile] = useState(null);
     const [userReports, setUserReports] = useState([]);
     const [scrollToVideoId, setScrollToVideoId] = useState(null);
@@ -92,13 +97,21 @@ function AppContent() {
         checkInviteLink();
     }, [user]);
 
-    // Reset to feed page when user logs in
+    // Reset to feed page when user logs in — but NOT on subsequent in-place
+    // updates to the same user (e.g. `updateBio` swapping the user object).
+    // We track the previous user id and only bounce to feed when it goes from
+    // null/other → this id, which is what a real login looks like.
     useEffect(() => {
-        if (user && !loading && !groupInviteCode && !privateFolderInviteCode) {
-            // Respect the /admin URL — don't clobber it with the feed.
-            if (window.location.pathname === '/admin') return;
-            setCurrentPage("feed");
-        }
+        if (loading) return;
+        const currentId = user?.id ?? null;
+        const previousId = prevUserIdRef.current;
+        prevUserIdRef.current = currentId;
+        if (!currentId) return;
+        if (currentId === previousId) return; // same user, in-place refresh
+        if (groupInviteCode || privateFolderInviteCode) return;
+        // Respect the /admin URL — don't clobber it with the feed.
+        if (window.location.pathname === '/admin') return;
+        setCurrentPage("feed");
     }, [user, loading, groupInviteCode, privateFolderInviteCode]);
 
     // Guard admin-only page
@@ -311,6 +324,7 @@ function AppContent() {
                 onBack={() => setCurrentPage("feed")}
                 onNavigate={handleNavigation}
                 onNavigateToSettings={() => setCurrentPage("settings")}
+                onNavigateToBio={() => setCurrentPage("bioEdit")}
                 onMenuNavigate={handleMenuNavigation}
                 onProfileClick={handleProfileClick}
                 onAgencyTalentClick={handleAgencyTalentClick}
