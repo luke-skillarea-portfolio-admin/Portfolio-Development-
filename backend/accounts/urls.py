@@ -174,6 +174,7 @@ urlpatterns = [
     path('agency/invites/<int:invite_id>/', views.agency_talent_invite_cancel_view, name='agency_talent_invite_cancel'),
     path('agency-invites/verify/', views.agency_invite_verify_view, name='agency_invite_verify'),
     path('agency-invites/accept/', views.agency_invite_accept_view, name='agency_invite_accept'),
+    path('agency-invites/complete/', views.agency_invite_complete_view, name='agency_invite_complete'),
     path('agency/talents/videos/<int:video_id>/', views.agency_delete_talent_video_view, name='agency_delete_talent_video'),
     path('agency/talents/photo-posts/<int:post_id>/', views.agency_delete_talent_photo_post_view, name='agency_delete_talent_photo_post'),
     # Instagram-style Saved posts + Collections

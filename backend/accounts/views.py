@@ -6658,7 +6658,9 @@ def agency_talent_invite_cancel_view(request, invite_id):
 @permission_classes([AllowAny])
 def agency_invite_verify_view(request):
     """Public: verify the token in an invite email. Returns the details the
-    accept page needs to render (agency name, invited email, expired state)."""
+    accept page needs to render (agency name, invited email, expired state,
+    and whether a user already exists for that email — this drives whether
+    the accept page shows a login form or a signup form)."""
     from .models import AgencyTalentInvite
 
     token = request.query_params.get('token', '')
@@ -6669,6 +6671,7 @@ def agency_invite_verify_view(request):
     except AgencyTalentInvite.DoesNotExist:
         return Response({'error': 'Invite not found.'}, status=404)
 
+    has_existing_account = User.objects.filter(email__iexact=invite.email).exists()
     return Response({
         'agency_username': invite.agency.username,
         'agency_email': invite.agency.email,
@@ -6676,6 +6679,124 @@ def agency_invite_verify_view(request):
         'status': invite.status,
         'is_expired': invite.is_expired(),
         'expires_at': invite.expires_at,
+        'has_existing_account': has_existing_account,
+    })
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def agency_invite_complete_view(request):
+    """Public one-step accept flow used from the invite landing page.
+
+    Body: { token, password, username?, current_password? }
+
+    Behaviour:
+      * If a user already exists for the invited email, we validate their
+        password (login flow) and then promote them to agency_talent under
+        the inviting agency, logging them in.
+      * If no user exists, we require a username + password, create a fresh
+        agency_talent account already linked to the agency, mark it email-
+        verified (the invite email proves control), and log them in.
+
+    Compared with `agency_invite_accept_view`, this endpoint doesn't require
+    the caller to be already logged in — it's the primary path for people
+    who received the email but never signed up.
+    """
+    from .models import AgencyTalentInvite
+    from django.contrib.auth import login as _login, authenticate as _authenticate
+    from django.db import IntegrityError
+    from django.utils import timezone as _tz
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError as _ValidationError
+
+    token = (request.data.get('token') or '').strip()
+    password = request.data.get('password') or ''
+    supplied_username = (request.data.get('username') or '').strip()
+
+    if not token or not password:
+        return Response({'error': 'Missing token or password.'}, status=400)
+
+    try:
+        invite = AgencyTalentInvite.objects.select_related('agency').get(token=token)
+    except AgencyTalentInvite.DoesNotExist:
+        return Response({'error': 'Invite not found.'}, status=404)
+
+    if invite.status != 'pending':
+        return Response({'error': f'This invite is no longer valid (status: {invite.status}).'}, status=400)
+    if invite.is_expired():
+        invite.status = 'canceled'
+        invite.save(update_fields=['status'])
+        return Response({'error': 'This invite has expired.'}, status=400)
+
+    existing = User.objects.filter(email__iexact=invite.email).first()
+
+    if existing:
+        # Login path — verify password before promoting.
+        user = _authenticate(request, username=existing.username, password=password)
+        if user is None:
+            return Response({'error': 'Incorrect password for this email.'}, status=400)
+        if user.account_type == 'agency':
+            return Response({'error': 'Agency accounts cannot be agency talents.'}, status=400)
+        if user.account_type == 'agency_talent' and user.agency_id and user.agency_id != invite.agency_id:
+            return Response({
+                'error': 'You are already an agency talent under another agency. Leave that agency first.'
+            }, status=409)
+    else:
+        # Signup path — need a valid username too.
+        if not supplied_username:
+            return Response({'error': 'Please pick a username to finish signing up.'}, status=400)
+        if len(supplied_username) < 3 or len(supplied_username) > 30:
+            return Response({'error': 'Username must be between 3 and 30 characters.'}, status=400)
+        if User.objects.filter(username__iexact=supplied_username).exists():
+            return Response({'error': 'That username is already taken.'}, status=409)
+        try:
+            validate_password(password)
+        except _ValidationError as e:
+            return Response({'error': ' '.join(list(e.messages))}, status=400)
+
+        try:
+            user = User.objects.create_user(
+                username=supplied_username,
+                email=invite.email,
+                password=password,
+            )
+        except IntegrityError:
+            logger.exception('Signup collided during invite accept')
+            return Response({'error': 'Could not create your account. Please try a different username.'}, status=409)
+
+        # New account: mark verified (invite email proves control) and prep
+        # them as agency_talent.
+        user.is_email_verified = True
+        user.email_verification_token = None
+        user.email_verification_code = None
+        user.email_verification_expires_at = None
+        user.email_verification_attempts = 0
+
+    # Common promotion + finalize block.
+    user.account_type = 'agency_talent'
+    user.agency = invite.agency
+    if not user.talent_date:
+        user.talent_date = _tz.now()
+    user.save()
+
+    invite.status = 'accepted'
+    invite.accepted_at = _tz.now()
+    invite.accepted_by = user
+    invite.save(update_fields=['status', 'accepted_at', 'accepted_by'])
+
+    _login(request, user)
+    Notification.create_notification(
+        recipient=invite.agency,
+        notification_type='agency_talent_linked',
+        message=f'{user.username} accepted your invitation and joined your agency.',
+        actor=user,
+        related_object_type='user',
+        related_object_id=user.id,
+    )
+    return Response({
+        'message': 'Welcome to the agency.',
+        'user': UserSerializer(user).data,
     })
 
 

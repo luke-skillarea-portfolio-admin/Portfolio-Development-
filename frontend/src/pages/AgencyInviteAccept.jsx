@@ -1,33 +1,53 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { agencyInvitesAPI } from '../services/api';
-import { FiCheckCircle, FiAlertTriangle, FiLoader, FiUser, FiMail } from 'react-icons/fi';
+import { FiCheckCircle, FiAlertTriangle, FiLoader, FiUser, FiMail, FiLock } from 'react-icons/fi';
 
 /**
  * Landing page for the email-based agency-talent invite link.
  *
- * Flow:
- *   1. Read token from localStorage (App.jsx puts it there on /agency-invite).
- *   2. Verify against the backend (public endpoint) — get agency name +
- *      invited email + expiry state.
- *   3. If not logged in, tell the visitor to log in / sign up with the
- *      invited email and bounce them to the auth page.
- *   4. If logged in with the RIGHT email, show an Accept button that promotes
- *      the account to agency_talent under the inviting agency.
- *   5. If logged in with a DIFFERENT email, tell them and offer sign out.
+ * Flow the invitee sees:
+ *   1. Loading -> verifying the token in the URL.
+ *   2. Failure card (token missing / not found / expired / already used).
+ *   3. Already logged in with the invited email -> single "Accept" button.
+ *   4. Already logged in with a DIFFERENT email -> sign out & switch.
+ *   5. Not logged in AND the invited email already has an account
+ *      -> "Log in and join" form (password only).
+ *   6. Not logged in AND the invited email is brand new
+ *      -> "Create your account and join" form (username + password).
+ *
+ * The last two paths hit the new /agency-invites/complete/ endpoint
+ * so the recipient never bounces to the regular auth screen.
  */
 export default function AgencyInviteAccept({ onDone, onNavigateToAuth }) {
     const { user, checkAuth, logout } = useAuth();
     const [token] = useState(() => localStorage.getItem('pendingAgencyInviteToken') || '');
     const [invite, setInvite] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
+    const [verifyError, setVerifyError] = useState('');
+
+    // Form state (used by paths 5 and 6)
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const [formError, setFormError] = useState('');
+
+    // Path 3 state (already-logged-in accept)
     const [accepting, setAccepting] = useState(false);
+    const [acceptError, setAcceptError] = useState('');
     const [accepted, setAccepted] = useState(false);
+
+    // Suggest a username from the invited email local-part (invitee can edit).
+    useEffect(() => {
+        if (invite?.invited_email && !invite.has_existing_account && !username) {
+            const local = invite.invited_email.split('@')[0].replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 20);
+            if (local) setUsername(local);
+        }
+    }, [invite]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!token) {
-            setError('This link is missing an invitation token. Ask your agency for a new invite.');
+            setVerifyError('This link is missing an invitation token. Ask your agency for a new invite.');
             setLoading(false);
             return;
         }
@@ -36,36 +56,67 @@ export default function AgencyInviteAccept({ onDone, onNavigateToAuth }) {
                 const data = await agencyInvitesAPI.verifyToken(token);
                 setInvite(data);
             } catch (err) {
-                setError(err?.message || 'Could not verify this invitation.');
+                setVerifyError(err?.message || 'Could not verify this invitation.');
             } finally {
                 setLoading(false);
             }
         })();
     }, [token]);
 
-    const handleAccept = async () => {
+    const dead = useMemo(() => {
+        if (!invite) return null;
+        if (invite.status !== 'pending') {
+            return invite.status === 'accepted'
+                ? 'This invite has already been accepted.'
+                : 'The agency canceled this invite. Ask them for a new one.';
+        }
+        if (invite.is_expired) return 'This invitation has expired. Ask your agency to send a new one.';
+        return null;
+    }, [invite]);
+
+    const handleAlreadyLoggedInAccept = async () => {
         setAccepting(true);
-        setError('');
+        setAcceptError('');
         try {
             await agencyInvitesAPI.acceptToken(token);
             setAccepted(true);
             await checkAuth();
             localStorage.removeItem('pendingAgencyInviteToken');
         } catch (err) {
-            setError(err?.message || 'Failed to accept the invitation.');
+            setAcceptError(err?.message || 'Failed to accept the invitation.');
         } finally {
             setAccepting(false);
         }
     };
 
-    const handleGoToAuth = () => {
-        // Keep the token in localStorage so we return here after login.
-        if (onNavigateToAuth) onNavigateToAuth();
+    const handleSwitchAccount = async () => {
+        try { await logout(); } catch { /* ignore */ }
+        // Keep token in localStorage so the user lands back here after switching.
     };
 
-    const handleSignOutSwitch = async () => {
-        try { await logout(); } catch { /* ignore */ }
-        if (onNavigateToAuth) onNavigateToAuth();
+    const handleCompleteSubmit = async (e) => {
+        e.preventDefault();
+        if (!password) { setFormError('Please enter a password.'); return; }
+        if (!invite.has_existing_account && !username.trim()) {
+            setFormError('Please pick a username.');
+            return;
+        }
+        setSubmitting(true);
+        setFormError('');
+        try {
+            await agencyInvitesAPI.complete({
+                token,
+                password,
+                username: invite.has_existing_account ? undefined : username.trim(),
+            });
+            setAccepted(true);
+            await checkAuth();
+            localStorage.removeItem('pendingAgencyInviteToken');
+        } catch (err) {
+            setFormError(err?.message || 'Failed to complete the invitation.');
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -76,11 +127,11 @@ export default function AgencyInviteAccept({ onDone, onNavigateToAuth }) {
                         <FiLoader className="spin" size={22} />
                         <span style={{ marginLeft: 10 }}>Checking your invitation…</span>
                     </div>
-                ) : error ? (
+                ) : verifyError ? (
                     <Message
                         icon={<FiAlertTriangle size={40} color="#ff8080" />}
-                        title="We can't accept this invite"
-                        text={error}
+                        title="We can't open this invite"
+                        text={verifyError}
                         actionLabel="Return home"
                         onAction={onDone}
                     />
@@ -92,64 +143,99 @@ export default function AgencyInviteAccept({ onDone, onNavigateToAuth }) {
                         actionLabel="Go to app"
                         onAction={onDone}
                     />
-                ) : invite?.status !== 'pending' ? (
+                ) : dead ? (
                     <Message
                         icon={<FiAlertTriangle size={40} color="#ffc860" />}
                         title="This invitation is no longer valid"
-                        text={
-                            invite?.status === 'accepted'
-                                ? 'This invite has already been accepted.'
-                                : invite?.status === 'canceled'
-                                    ? 'The agency canceled this invite. Ask them for a new one.'
-                                    : 'This invite is not currently active.'
-                        }
+                        text={dead}
                         actionLabel="Return home"
                         onAction={onDone}
                     />
-                ) : invite.is_expired ? (
-                    <Message
-                        icon={<FiAlertTriangle size={40} color="#ffc860" />}
-                        title="Invitation expired"
-                        text={`This invitation from @${invite.agency_username} has expired. Ask them to send a new one.`}
-                        actionLabel="Return home"
-                        onAction={onDone}
-                    />
-                ) : !user ? (
-                    <Message
-                        icon={<FiUser size={40} color="#4ea3ff" />}
-                        title={`@${invite.agency_username} invited you`}
-                        text={`Log in or sign up with ${invite.invited_email} to accept.`}
-                        actionLabel="Log in / Sign up"
-                        onAction={handleGoToAuth}
-                    />
-                ) : (user.email || '').toLowerCase() !== invite.invited_email.toLowerCase() ? (
-                    <>
-                        <Message
-                            icon={<FiMail size={40} color="#ffc860" />}
-                            title={`Log in with ${invite.invited_email}`}
-                            text={`You're currently signed in as ${user.email}. This invite was sent to ${invite.invited_email}. Sign out and log back in with that email to accept.`}
-                            actionLabel="Sign out & switch"
-                            onAction={handleSignOutSwitch}
-                            secondaryLabel="Cancel"
-                            onSecondary={onDone}
-                        />
-                    </>
-                ) : (
+                ) : user && (user.email || '').toLowerCase() === invite.invited_email.toLowerCase() ? (
+                    // Path 3: already logged in as the invited email
                     <Message
                         icon={<FiCheckCircle size={40} color="#7dd598" />}
                         title={`Join @${invite.agency_username}`}
-                        text={`Accepting will make your account an agency talent under @${invite.agency_username}. You can leave later if you change your mind.`}
+                        text={`Accepting will make your account an agency talent under @${invite.agency_username}.`}
                         actionLabel={accepting ? 'Accepting…' : 'Accept invitation'}
-                        onAction={handleAccept}
+                        onAction={handleAlreadyLoggedInAccept}
                         actionDisabled={accepting}
                         secondaryLabel="Cancel"
                         onSecondary={onDone}
+                        below={acceptError && (
+                            <div style={errorRowStyle}>{acceptError}</div>
+                        )}
                     />
-                )}
-                {error && !loading && !accepted && (
-                    <div style={{ marginTop: 12, color: '#ff8080', fontSize: 13, textAlign: 'center' }}>
-                        {error}
-                    </div>
+                ) : user ? (
+                    // Path 4: logged in as a different email — sign out & come back
+                    <Message
+                        icon={<FiMail size={40} color="#ffc860" />}
+                        title={`Log in with ${invite.invited_email}`}
+                        text={`You're currently signed in as ${user.email}. This invite was sent to ${invite.invited_email}. Sign out to continue.`}
+                        actionLabel="Sign out & switch"
+                        onAction={handleSwitchAccount}
+                        secondaryLabel="Cancel"
+                        onSecondary={onDone}
+                    />
+                ) : (
+                    // Paths 5 & 6: not logged in — pick the right form based on
+                    // whether the invited email already has an account.
+                    <>
+                        <div style={{ textAlign: 'center', marginBottom: 20 }}>
+                            <FiUser size={40} color="#4ea3ff" />
+                            <h2 style={{ margin: '14px 0 6px', fontSize: 20, fontWeight: 700 }}>
+                                Join @{invite.agency_username}
+                            </h2>
+                            <p style={{ margin: 0, fontSize: 14, color: '#b0b0b0' }}>
+                                {invite.has_existing_account
+                                    ? `Sign in with your password for ${invite.invited_email} to join the agency.`
+                                    : `Set a password to create your account and join the agency.`}
+                            </p>
+                        </div>
+                        <form onSubmit={handleCompleteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={fieldRow}>
+                                <FiMail size={16} color="#8a8a8a" />
+                                <input value={invite.invited_email} readOnly disabled style={{ ...inputStyle, background: '#151515', color: '#888', cursor: 'not-allowed' }} />
+                            </div>
+                            {!invite.has_existing_account && (
+                                <div style={fieldRow}>
+                                    <FiUser size={16} color="#8a8a8a" />
+                                    <input
+                                        value={username}
+                                        onChange={(e) => setUsername(e.target.value)}
+                                        placeholder="Choose a username"
+                                        maxLength={30}
+                                        disabled={submitting}
+                                        style={inputStyle}
+                                    />
+                                </div>
+                            )}
+                            <div style={fieldRow}>
+                                <FiLock size={16} color="#8a8a8a" />
+                                <input
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder={invite.has_existing_account ? 'Your password' : 'Pick a password (min 8 chars)'}
+                                    disabled={submitting}
+                                    style={inputStyle}
+                                />
+                            </div>
+                            {formError && <div style={errorRowStyle}>{formError}</div>}
+                            <button type="submit" disabled={submitting} style={{ ...primaryBtnStyle, marginTop: 8 }}>
+                                {submitting
+                                    ? 'Joining…'
+                                    : invite.has_existing_account
+                                        ? 'Sign in & join agency'
+                                        : 'Create account & join agency'}
+                            </button>
+                            {onNavigateToAuth && !invite.has_existing_account && (
+                                <button type="button" onClick={onNavigateToAuth} style={{ ...linkBtn }}>
+                                    Already have an account? Log in first
+                                </button>
+                            )}
+                        </form>
+                    </>
                 )}
             </div>
             <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } .spin { animation: spin 0.9s linear infinite; }`}</style>
@@ -157,7 +243,7 @@ export default function AgencyInviteAccept({ onDone, onNavigateToAuth }) {
     );
 }
 
-function Message({ icon, title, text, actionLabel, onAction, actionDisabled, secondaryLabel, onSecondary }) {
+function Message({ icon, title, text, actionLabel, onAction, actionDisabled, secondaryLabel, onSecondary, below }) {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '10px 0' }}>
             <div style={{ marginBottom: 16 }}>{icon}</div>
@@ -169,6 +255,7 @@ function Message({ icon, title, text, actionLabel, onAction, actionDisabled, sec
                 )}
                 <button type="button" onClick={onAction} disabled={actionDisabled} style={primaryBtnStyle}>{actionLabel}</button>
             </div>
+            {below}
         </div>
     );
 }
@@ -186,11 +273,12 @@ const pageStyle = {
 const cardStyle = {
     background: '#1a1a1a',
     borderRadius: '14px',
-    padding: '32px 28px',
+    padding: '32px 24px',
     maxWidth: '440px',
     width: '100%',
     border: '1px solid rgba(255,255,255,0.06)',
     boxShadow: '0 12px 48px rgba(0,0,0,0.5)',
+    boxSizing: 'border-box',
 };
 const centerRow = {
     display: 'flex',
@@ -200,16 +288,36 @@ const centerRow = {
     fontSize: 14,
     padding: '20px 0',
 };
+const fieldRow = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '10px 12px',
+    borderRadius: '10px',
+    background: '#1e1e1e',
+    border: '1px solid rgba(255,255,255,0.08)',
+};
+const inputStyle = {
+    flex: 1,
+    background: 'transparent',
+    border: 'none',
+    color: '#eaeaea',
+    fontFamily: 'inherit',
+    fontSize: '14px',
+    outline: 'none',
+    width: '100%',
+    padding: 0,
+};
 const primaryBtnStyle = {
-    width: 'auto',
-    padding: '10px 20px',
+    width: '100%',
+    padding: '12px 20px',
     borderRadius: '10px',
     border: 'none',
     background: '#007bff',
     color: '#fff',
     fontFamily: 'inherit',
-    fontSize: '14px',
-    fontWeight: 600,
+    fontSize: '15px',
+    fontWeight: 700,
     cursor: 'pointer',
 };
 const ghostBtnStyle = {
@@ -223,4 +331,23 @@ const ghostBtnStyle = {
     fontSize: '14px',
     fontWeight: 600,
     cursor: 'pointer',
+};
+const linkBtn = {
+    width: '100%',
+    padding: '10px',
+    background: 'transparent',
+    border: 'none',
+    color: '#4ea3ff',
+    fontFamily: 'inherit',
+    fontSize: '13px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    textAlign: 'center',
+};
+const errorRowStyle = {
+    padding: '10px 12px',
+    background: 'rgba(240,71,71,0.12)',
+    color: '#ff8080',
+    borderRadius: '8px',
+    fontSize: '13px',
 };

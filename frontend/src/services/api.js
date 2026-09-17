@@ -1022,6 +1022,18 @@ export const agencyInvitesAPI = {
       method: 'POST',
       body: JSON.stringify({ token }),
     }),
+  // Public one-step accept — works for both brand-new invitees (needs
+  // username + password) and existing accounts (needs their password).
+  // Returns the newly-logged-in user on success.
+  complete: ({ token, password, username }) =>
+    apiRequest('/auth/agency-invites/complete/', {
+      method: 'POST',
+      body: JSON.stringify({
+        token,
+        password,
+        ...(username ? { username } : {}),
+      }),
+    }),
   // Agency moderation
   deleteTalentVideo: (videoId) =>
     apiRequest(`/auth/agency/talents/videos/${videoId}/`, { method: 'DELETE' }),
