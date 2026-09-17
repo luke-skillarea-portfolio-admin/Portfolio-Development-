@@ -101,36 +101,38 @@ export default function InviteTalent({ onBack }) {
   return (
     <div style={{
       position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
+      inset: 0,
       backgroundColor: '#000000',
       display: 'flex',
-      alignItems: 'center',
+      alignItems: 'stretch',
       justifyContent: 'center',
-      padding: '20px',
+      padding: 0,
+      overflow: 'hidden',
     }}>
+      {/* Phone-like column that fills the viewport height on mobile
+          and shows the pill silhouette on desktop. Content inside
+          scrolls independently instead of being clipped. */}
       <div style={{
         height: '100vh',
-        width: '390px',
-        maxWidth: '100%',
-        borderRadius: '30px',
+        width: '100%',
+        maxWidth: '440px',
         display: 'flex',
         flexDirection: 'column',
         background: '#1f1f1f',
+        borderRadius: 0,
         overflow: 'hidden',
+        boxSizing: 'border-box',
       }}>
         <div style={{
-          alignContent: 'center',
-          justifyContent: 'center',
+          flex: 1,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          padding: '24px 20px 120px',   // bottom padding clears any OS nav / device chrome
           display: 'flex',
           flexDirection: 'column',
-          padding: '40px 20px',
-          backgroundColor: '#1f1f1f',
-          borderRadius: '12px',
-          width: '90%',
-          maxWidth: '400px',
+          alignItems: 'stretch',
+          background: '#1f1f1f',
+          boxSizing: 'border-box',
         }}>
           <button
             onClick={onBack}
