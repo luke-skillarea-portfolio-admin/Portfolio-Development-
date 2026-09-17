@@ -275,31 +275,56 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
                     </div>
                 ) : (
                     <div className="content-section" style={{ padding: '0 16px 80px' }}>
-                        <div className="content-tabs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
-                            <div className="content-tab active">
-                                <FiGrid size={18} />
-                                <span>{viewMode === 'posts' ? 'Posts' : 'Folders'}</span>
-                            </div>
-                            <button 
-                                className="toggle-view-btn" 
-                                onClick={toggleViewMode}
+                        {/* Segmented view toggle: Posts (grid) | Folders — mirrors
+                            MainProfile so the two content grids feel the same. */}
+                        <div className="content-tabs" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '20px' }}>
+                            <div
+                                role="tablist"
+                                aria-label="Talent content view"
                                 style={{
-                                    background: 'rgba(74, 158, 255, 0.2)',
-                                    border: '1px solid rgba(74, 158, 255, 0.4)',
-                                    borderRadius: '12px',
-                                    padding: '4px',
-                                    cursor: 'pointer',
-                                    color: '#74a0ff',
-                                    transition: 'all 0.2s ease',
-                                    width: '50px',
-                                    height: '50px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center'
+                                    display: 'inline-flex',
+                                    background: 'rgba(255, 255, 255, 0.04)',
+                                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                                    borderRadius: '10px',
+                                    padding: '3px',
+                                    gap: '2px',
                                 }}
                             >
-                                <FiFolder size={16} />
-                            </button>
+                                {[
+                                    { key: 'posts', label: 'Posts', Icon: FiGrid },
+                                    { key: 'folders', label: 'Folders', Icon: FiFolder },
+                                ].map(({ key, label, Icon }) => {
+                                    const isActive = viewMode === key;
+                                    return (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isActive}
+                                            onClick={() => (viewMode === key ? null : toggleViewMode())}
+                                            style={{
+                                                width: 'auto',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '6px',
+                                                padding: '7px 14px',
+                                                borderRadius: '8px',
+                                                border: 'none',
+                                                fontSize: '13px',
+                                                fontWeight: 600,
+                                                cursor: isActive ? 'default' : 'pointer',
+                                                fontFamily: 'inherit',
+                                                background: isActive ? 'rgba(74, 158, 255, 0.22)' : 'transparent',
+                                                color: isActive ? '#74a0ff' : '#9aa3ad',
+                                                transition: 'background 0.15s, color 0.15s',
+                                            }}
+                                        >
+                                            <Icon size={15} />
+                                            <span>{label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
 
                         {viewMode === 'posts' ? (

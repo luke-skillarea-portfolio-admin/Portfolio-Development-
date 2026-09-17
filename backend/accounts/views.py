@@ -5833,13 +5833,17 @@ def agency_talent_content_view(request, talent_id):
     private_subfolders = Subfolder.objects.filter(user=talent, privacy_type='private')
     hidden_subfolders = Subfolder.objects.filter(user=talent, privacy_type='hidden')
 
-    # Get root videos/photos (not in any subfolder)
-    public_videos = Video.objects.filter(user=talent, privacy='public', subfolder__isnull=True)
-    private_videos = Video.objects.filter(user=talent, privacy='private', subfolder__isnull=True)
-    hidden_videos = Video.objects.filter(user=talent, privacy='hidden', subfolder__isnull=True)
-    public_photos = PhotoPost.objects.filter(user=talent, privacy='public', subfolder__isnull=True)
-    private_photos = PhotoPost.objects.filter(user=talent, privacy='private', subfolder__isnull=True)
-    hidden_photos = PhotoPost.objects.filter(user=talent, privacy='hidden', subfolder__isnull=True)
+    # Grab ALL of the talent's videos/photos regardless of which subfolder they
+    # belong to. Folder-required uploads mean posts always sit inside a
+    # subfolder now, and the frontend's Posts view is a flat grid across
+    # everything the talent has posted. Subfolders themselves are still
+    # returned separately below for the Folders view to enumerate.
+    public_videos = Video.objects.filter(user=talent, privacy='public')
+    private_videos = Video.objects.filter(user=talent, privacy='private')
+    hidden_videos = Video.objects.filter(user=talent, privacy='hidden')
+    public_photos = PhotoPost.objects.filter(user=talent, privacy='public')
+    private_photos = PhotoPost.objects.filter(user=talent, privacy='private')
+    hidden_photos = PhotoPost.objects.filter(user=talent, privacy='hidden')
 
     def serialize_subfolder(sf):
         return {
@@ -5867,7 +5871,12 @@ def agency_talent_content_view(request, talent_id):
             'description': p.description,
             'privacy': p.privacy,
             'created_at': p.created_at.isoformat(),
-            'images': [{'id': img.id, 'image_url': img.image_url} for img in p.photos.all()[:1]],
+            # First item only — matches the flat grid render. Include media_type
+            # so the frontend knows whether to render <img> or <video>.
+            'images': [
+                {'id': img.id, 'image_url': img.image_url, 'media_type': img.media_type}
+                for img in p.photos.all()[:1]
+            ],
         }
 
     return Response({
