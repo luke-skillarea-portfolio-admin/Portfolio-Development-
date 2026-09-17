@@ -1004,6 +1004,31 @@ export const favoritesAPI = {
   },
 };
 
+// Email-based agency-talent invites + agency post moderation
+export const agencyInvitesAPI = {
+  listInvites: () => apiRequest('/auth/agency/invites/'),
+  createInvite: (email, message = '') =>
+    apiRequest('/auth/agency/invites/', {
+      method: 'POST',
+      body: JSON.stringify({ email, message }),
+    }),
+  cancelInvite: (id) =>
+    apiRequest(`/auth/agency/invites/${id}/`, { method: 'DELETE' }),
+  // Public verify — used by the invite acceptance page before login/signup.
+  verifyToken: (token) =>
+    apiRequest(`/auth/agency-invites/verify/?token=${encodeURIComponent(token)}`),
+  acceptToken: (token) =>
+    apiRequest('/auth/agency-invites/accept/', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+  // Agency moderation
+  deleteTalentVideo: (videoId) =>
+    apiRequest(`/auth/agency/talents/videos/${videoId}/`, { method: 'DELETE' }),
+  deleteTalentPhotoPost: (postId) =>
+    apiRequest(`/auth/agency/talents/photo-posts/${postId}/`, { method: 'DELETE' }),
+};
+
 // Instagram-style Saved posts + Collections API
 export const savedAPI = {
   listCollections: () => apiRequest('/auth/saved/collections/'),

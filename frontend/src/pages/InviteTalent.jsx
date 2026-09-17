@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { settingsAPI } from '../services/api';
-import { FiArrowLeft, FiCopy, FiRefreshCw } from "react-icons/fi";
+import { settingsAPI, agencyInvitesAPI } from '../services/api';
+import { FiArrowLeft, FiCopy, FiRefreshCw, FiMail, FiTrash2, FiCheck, FiClock } from "react-icons/fi";
+import EmailInvitePanel from '../components/EmailInvitePanel';
 
 export default function InviteTalent({ onBack }) {
   const [inviteCode, setInviteCode] = useState('');
@@ -291,6 +292,11 @@ export default function InviteTalent({ onBack }) {
               <li>You'll be notified when someone joins using your code</li>
             </ul>
           </div>
+
+          {/* Email invites — the trusted channel: tied to a specific address,
+              single-use, expires in 7 days. Rendered as a sibling section so
+              the existing shareable-code UX stays intact. */}
+          <EmailInvitePanel />
         </div>
       </div>
     </div>

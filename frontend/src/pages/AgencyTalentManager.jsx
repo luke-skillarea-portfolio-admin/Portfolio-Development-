@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { agencyAPI, contentAPI, foldersAPI } from "../services/api";
+import { agencyAPI, contentAPI, foldersAPI, agencyInvitesAPI } from "../services/api";
 import {
     FiArrowLeft, FiGlobe, FiLock, FiEyeOff, FiLoader, FiChevronRight,
-    FiFolder, FiVideo, FiImage, FiCheck, FiGrid, FiPlus, FiX
+    FiFolder, FiVideo, FiImage, FiCheck, FiGrid, FiPlus, FiX, FiTrash2
 } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import FolderPopup from "../components/FolderPopup";
 import FolderOptionsModal from "../components/FolderOptionsModal";
+import ConfirmDialog from "../components/ConfirmDialog";
 import "../styles/AgencyTalentManager.css";
 
 export default function AgencyTalentManager({ talentId, talentUsername, onBack, onNavigate }) {
@@ -25,6 +26,35 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
     const [selectedFolder, setSelectedFolder] = useState(null);
     const [selectedFolderContent, setSelectedFolderContent] = useState({ videos: [], photos: [] });
     const [selectedVideo, setSelectedVideo] = useState(null);
+    // Agency-side post moderation: agencies can hard-delete their talents' posts.
+    // pendingDelete = { kind: 'video' | 'photo', id, preview } or null.
+    const [pendingDelete, setPendingDelete] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const [modBanner, setModBanner] = useState('');
+
+    const requestDeleteTalentPost = (kind, id, preview) => {
+        setPendingDelete({ kind, id, preview });
+    };
+
+    const performDeleteTalentPost = async () => {
+        if (!pendingDelete) return;
+        setDeleting(true);
+        try {
+            if (pendingDelete.kind === 'video') {
+                await agencyInvitesAPI.deleteTalentVideo(pendingDelete.id);
+            } else {
+                await agencyInvitesAPI.deleteTalentPhotoPost(pendingDelete.id);
+            }
+            setPendingDelete(null);
+            setModBanner('Post deleted. The talent has been notified.');
+            setTimeout(() => setModBanner(''), 3000);
+            await fetchTalentContent();
+        } catch (err) {
+            setModBanner(err?.message || 'Failed to delete post.');
+        } finally {
+            setDeleting(false);
+        }
+    };
     const [showCreateFolder, setShowCreateFolder] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
     const [newFolderParent, setNewFolderParent] = useState('root');
@@ -281,53 +311,48 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
                                 ) : (
                                     <>
                                         {myVideos.map((video) => (
-                                            <button
-                                                key={`video-${video.id}`}
-                                                type="button"
-                                                className="content-item"
-                                                onClick={() => setSelectedVideo(video)}
-                                                style={{
-                                                    position: 'relative',
-                                                    aspectRatio: '1',
-                                                    border: 'none',
-                                                    padding: 0,
-                                                    background: '#000',
-                                                    cursor: 'pointer',
-                                                    overflow: 'hidden'
-                                                }}
-                                            >
-                                                <video
-                                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                                    src={video.stream_url || video.video_url}
-                                                    muted
-                                                    playsInline
-                                                    preload="metadata"
-                                                />
-                                                <div style={{
-                                                    position: 'absolute',
-                                                    top: 0,
-                                                    left: 0,
-                                                    right: 0,
-                                                    bottom: 0,
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    background: 'rgba(0,0,0,0.2)',
-                                                    color: 'white',
-                                                    fontSize: '24px'
-                                                }}>▶</div>
-                                            </button>
+                                            <div key={`video-${video.id}`} className="content-item" style={{ position: 'relative', aspectRatio: '1', overflow: 'hidden', background: '#000' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedVideo(video)}
+                                                    style={{
+                                                        width: '100%', height: '100%',
+                                                        border: 'none', padding: 0,
+                                                        background: 'transparent', cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    <video
+                                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                        src={video.stream_url || video.video_url}
+                                                        muted
+                                                        playsInline
+                                                        preload="metadata"
+                                                    />
+                                                    <div style={{
+                                                        position: 'absolute',
+                                                        top: 0, left: 0, right: 0, bottom: 0,
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                        background: 'rgba(0,0,0,0.2)',
+                                                        color: 'white', fontSize: '24px',
+                                                        pointerEvents: 'none',
+                                                    }}>▶</div>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); requestDeleteTalentPost('video', video.id, (video.description || '').slice(0, 40)); }}
+                                                    aria-label="Delete video"
+                                                    title="Delete video"
+                                                    style={tileDeleteBtn}
+                                                >
+                                                    <FiTrash2 size={13} />
+                                                </button>
+                                            </div>
                                         ))}
                                         {myPhotos.map((post) => (
-                                            <div 
-                                                key={`photo-${post.id}`} 
+                                            <div
+                                                key={`photo-${post.id}`}
                                                 className="content-item"
-                                                style={{
-                                                    position: 'relative',
-                                                    aspectRatio: '1',
-                                                    background: '#000',
-                                                    overflow: 'hidden'
-                                                }}
+                                                style={{ position: 'relative', aspectRatio: '1', background: '#000', overflow: 'hidden' }}
                                             >
                                                 {post.images?.[0]?.media_type === 'video' ? (
                                                     <video
@@ -344,6 +369,15 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
                                                         alt="photo post"
                                                     />
                                                 )}
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); requestDeleteTalentPost('photo', post.id, (post.description || '').slice(0, 40)); }}
+                                                    aria-label="Delete post"
+                                                    title="Delete post"
+                                                    style={tileDeleteBtn}
+                                                >
+                                                    <FiTrash2 size={13} />
+                                                </button>
                                             </div>
                                         ))}
                                     </>
@@ -697,6 +731,48 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
 
                 <BottomNav onNavigate={onNavigate} />
             </div>
+
+            {/* Small toast for moderation actions */}
+            {modBanner && (
+                <div style={{
+                    position: 'fixed', bottom: '80px', left: '50%',
+                    transform: 'translateX(-50%)', background: 'rgba(20,20,20,0.94)',
+                    color: '#eaeaea', padding: '10px 16px', borderRadius: '10px',
+                    fontSize: '13px', zIndex: 1000,
+                    border: '1px solid rgba(255,255,255,0.08)',
+                }}>{modBanner}</div>
+            )}
+
+            <ConfirmDialog
+                open={!!pendingDelete}
+                title={pendingDelete?.kind === 'video' ? 'Delete this video?' : 'Delete this post?'}
+                message={
+                    'This will permanently remove the post from your talent\'s profile and notify them. This cannot be undone.'
+                    + (pendingDelete?.preview ? `\n\n"${pendingDelete.preview}${pendingDelete.preview.length >= 40 ? '…' : ''}"` : '')
+                }
+                confirmLabel="Delete"
+                busy={deleting}
+                onConfirm={performDeleteTalentPost}
+                onCancel={() => setPendingDelete(null)}
+            />
         </div>
     );
 }
+
+const tileDeleteBtn = {
+    position: 'absolute',
+    bottom: '6px',
+    right: '6px',
+    width: '26px',
+    height: '26px',
+    padding: 0,
+    borderRadius: '50%',
+    background: 'rgba(240,71,71,0.85)',
+    color: '#fff',
+    border: 'none',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+};

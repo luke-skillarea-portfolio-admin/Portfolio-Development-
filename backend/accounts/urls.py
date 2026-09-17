@@ -169,6 +169,13 @@ urlpatterns = [
     path('favorites/talents/toggle/', toggle_talent_favorite_view, name='toggle_talent_favorite'),
     path('favorites/talents/my/', my_favorite_talents_view, name='my_favorite_talents'),
     path('favorites/talents/check/<int:talent_id>/', check_talent_favorite_view, name='check_talent_favorite'),
+    # Email-based agency-talent invites + agency moderation
+    path('agency/invites/', views.agency_talent_invites_view, name='agency_talent_invites'),
+    path('agency/invites/<int:invite_id>/', views.agency_talent_invite_cancel_view, name='agency_talent_invite_cancel'),
+    path('agency-invites/verify/', views.agency_invite_verify_view, name='agency_invite_verify'),
+    path('agency-invites/accept/', views.agency_invite_accept_view, name='agency_invite_accept'),
+    path('agency/talents/videos/<int:video_id>/', views.agency_delete_talent_video_view, name='agency_delete_talent_video'),
+    path('agency/talents/photo-posts/<int:post_id>/', views.agency_delete_talent_photo_post_view, name='agency_delete_talent_photo_post'),
     # Instagram-style Saved posts + Collections
     path('saved/collections/', views.saved_collections_list_view, name='saved_collections_list'),
     path('saved/collections/create/', views.saved_collections_create_view, name='saved_collections_create'),

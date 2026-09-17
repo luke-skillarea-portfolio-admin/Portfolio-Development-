@@ -926,6 +926,66 @@ class FavoriteTalent(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# Email-based agency-talent invites
+# ---------------------------------------------------------------------------
+# Distinct from the shareable `agency_invite_code` on the User model: an
+# invite here is tied to a specific email address, single-use, and expires.
+# An agency creates one row per person they want to onboard as an
+# agency_talent. Accepting the invite either promotes the invited user's
+# existing account (auto-linked) or gates a fresh signup with that email.
+
+
+class AgencyTalentInvite(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('accepted', 'Accepted'),
+        ('canceled', 'Canceled'),
+    ]
+
+    agency = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='agency_talent_invites_sent',
+    )
+    email = models.EmailField(db_index=True)
+    # Opaque URL-safe token used in the invitation link and matched in the
+    # accept flow — never expose the primary key to the recipient.
+    token = models.CharField(max_length=64, unique=True, db_index=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    message = models.TextField(blank=True, default='')
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+
+    class Meta:
+        db_table = 'agency_talent_invites'
+        ordering = ['-created_at']
+        constraints = [
+            # Only one pending invite per (agency, email) at a time — resending
+            # cancels the old one instead of stacking up.
+            models.UniqueConstraint(
+                fields=['agency', 'email'],
+                condition=Q(status='pending'),
+                name='unique_pending_agency_talent_invite_per_email',
+            ),
+        ]
+
+    def is_expired(self):
+        from django.utils import timezone
+        return self.expires_at is not None and timezone.now() >= self.expires_at
+
+    def __str__(self):
+        return f"Invite {self.email} -> {self.agency.username} ({self.status})"
+
+
+# ---------------------------------------------------------------------------
 # Instagram-style Saved posts + Collections
 # ---------------------------------------------------------------------------
 # A SavedPost is created once per (user, post) pair — it represents "this user
@@ -1273,6 +1333,7 @@ class Notification(models.Model):
         ('group_invite', 'Group Invite'),
         ('group_join_request', 'Group Join Request'),
         ('agency_talent_linked', 'Agency Talent Linked'),
+        ('agency_talent_post_deleted', 'Agency Deleted Your Post'),
         ('referral_added', 'Referral Added'),
         ('post_suspended', 'Post Suspended'),
         ('new_message', 'New Message'),

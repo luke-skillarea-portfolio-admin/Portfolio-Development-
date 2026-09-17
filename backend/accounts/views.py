@@ -6515,3 +6515,298 @@ def saved_posts_check_view(request):
         'collection_ids': sorted(sp.collection_links.values_list('collection_id', flat=True)),
     })
 
+
+# ---------------------------------------------------------------------------
+# Email-based agency-talent invites
+# ---------------------------------------------------------------------------
+
+def _build_agency_invite_link(token):
+    """Build the absolute frontend URL the invitee clicks in the email."""
+    frontend = getattr(settings, 'FRONTEND_URL', '') or 'http://localhost:5173'
+    return f"{frontend.rstrip('/')}/agency-invite?token={token}"
+
+
+def _send_agency_invite_email(invite):
+    """Notify the invitee that an agency wants them to join.
+
+    Uses the branded template so the styling matches the rest of the app.
+    Never raises: a broken mailbox on the recipient side must NOT cause the
+    invite-create API call to fail (the invite row is still valid and the
+    agency can resend later).
+    """
+    agency_name = invite.agency.username
+    link = _build_agency_invite_link(invite.token)
+    paragraphs = [
+        f'<strong>{agency_name}</strong> has invited you to join their agency on Portf4olio as an agency talent.',
+    ]
+    if invite.message:
+        paragraphs.append(
+            f'<span style="display:block;padding:12px 14px;background:#f4f6fb;border-left:3px solid #0d6efd;'
+            f'border-radius:6px;color:#556377;font-style:italic;">{invite.message}</span>'
+        )
+    paragraphs.append('The invitation expires in 7 days.')
+
+    plain_lines = [
+        'Hi,',
+        '',
+        f'{agency_name} has invited you to join their agency on Portf4olio as an agency talent.',
+        '',
+    ]
+    if invite.message:
+        plain_lines += [f'"{invite.message}"', '']
+    plain_lines += [f'Accept the invitation: {link}', '', 'This link expires in 7 days.']
+
+    try:
+        _send_branded_email(
+            recipient_email=invite.email,
+            subject=f"{agency_name} has invited you to join their agency",
+            title='You have been invited',
+            greeting='Hi,',
+            body_paragraphs=paragraphs,
+            cta_url=link,
+            cta_text='Accept invitation',
+            plain_body="\n".join(plain_lines),
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception('Failed to send agency-talent invite email to %s', invite.email)
+
+
+def _serialize_invite(inv):
+    return {
+        'id': inv.id,
+        'email': inv.email,
+        'status': inv.status,
+        'is_expired': inv.is_expired(),
+        'expires_at': inv.expires_at,
+        'created_at': inv.created_at,
+        'accepted_at': inv.accepted_at,
+        'accepted_by_username': inv.accepted_by.username if inv.accepted_by_id else None,
+        'message': inv.message,
+    }
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def agency_talent_invites_view(request):
+    """GET: list the caller's invites (agency-only).
+    POST: create a new invite. Body: { email, message? }"""
+    from .models import AgencyTalentInvite
+
+    if request.user.account_type != 'agency':
+        return Response({'error': 'Only agency accounts can manage talent invites.'}, status=403)
+
+    if request.method == 'GET':
+        invites = AgencyTalentInvite.objects.filter(agency=request.user).order_by('-created_at')
+        return Response({'invites': [_serialize_invite(i) for i in invites]})
+
+    email = (request.data.get('email') or '').strip().lower()
+    message = (request.data.get('message') or '').strip()[:500]
+    if not email:
+        return Response({'error': 'Recipient email is required.'}, status=400)
+    if '@' not in email or '.' not in email.split('@')[-1]:
+        return Response({'error': 'Please enter a valid email address.'}, status=400)
+
+    already_linked = User.objects.filter(
+        email__iexact=email, account_type='agency_talent', agency=request.user,
+    ).exists()
+    if already_linked:
+        return Response({'error': 'This email is already an agency talent under your agency.'}, status=400)
+
+    # Cancel any prior pending invite for the same (agency, email) so the
+    # unique constraint doesn't collide, then create a fresh one.
+    AgencyTalentInvite.objects.filter(
+        agency=request.user, email=email, status='pending',
+    ).update(status='canceled')
+
+    import secrets
+    from datetime import timedelta as _td
+    from django.utils import timezone as _tz
+    invite = AgencyTalentInvite.objects.create(
+        agency=request.user,
+        email=email,
+        message=message,
+        token=secrets.token_urlsafe(32),
+        expires_at=_tz.now() + _td(days=7),
+    )
+    _send_agency_invite_email(invite)
+    return Response({'invite': _serialize_invite(invite)}, status=201)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def agency_talent_invite_cancel_view(request, invite_id):
+    """Agency cancels one of their pending invites."""
+    from .models import AgencyTalentInvite
+
+    if request.user.account_type != 'agency':
+        return Response({'error': 'Only agencies can cancel invites.'}, status=403)
+
+    try:
+        invite = AgencyTalentInvite.objects.get(id=invite_id, agency=request.user)
+    except AgencyTalentInvite.DoesNotExist:
+        return Response({'error': 'Invite not found.'}, status=404)
+
+    if invite.status != 'pending':
+        return Response({'error': f'Cannot cancel an invite in status "{invite.status}".'}, status=400)
+
+    invite.status = 'canceled'
+    invite.save(update_fields=['status'])
+    return Response(status=204)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def agency_invite_verify_view(request):
+    """Public: verify the token in an invite email. Returns the details the
+    accept page needs to render (agency name, invited email, expired state)."""
+    from .models import AgencyTalentInvite
+
+    token = request.query_params.get('token', '')
+    if not token:
+        return Response({'error': 'Missing token.'}, status=400)
+    try:
+        invite = AgencyTalentInvite.objects.select_related('agency').get(token=token)
+    except AgencyTalentInvite.DoesNotExist:
+        return Response({'error': 'Invite not found.'}, status=404)
+
+    return Response({
+        'agency_username': invite.agency.username,
+        'agency_email': invite.agency.email,
+        'invited_email': invite.email,
+        'status': invite.status,
+        'is_expired': invite.is_expired(),
+        'expires_at': invite.expires_at,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def agency_invite_accept_view(request):
+    """Accept an agency-talent invite. Caller must be logged in with the
+    same email the invite was sent to. Promotes their account to
+    agency_talent under the inviting agency."""
+    from .models import AgencyTalentInvite
+    from django.utils import timezone as _tz
+
+    token = request.data.get('token', '')
+    if not token:
+        return Response({'error': 'Missing token.'}, status=400)
+    try:
+        invite = AgencyTalentInvite.objects.select_related('agency').get(token=token)
+    except AgencyTalentInvite.DoesNotExist:
+        return Response({'error': 'Invite not found.'}, status=404)
+
+    if invite.status != 'pending':
+        return Response({'error': f'This invite is no longer valid (status: {invite.status}).'}, status=400)
+    if invite.is_expired():
+        invite.status = 'canceled'
+        invite.save(update_fields=['status'])
+        return Response({'error': 'This invite has expired.'}, status=400)
+
+    caller = request.user
+    if (caller.email or '').lower() != invite.email.lower():
+        return Response({
+            'error': f'This invite was sent to {invite.email}. Please log in with that email address.'
+        }, status=403)
+
+    if caller.account_type == 'agency':
+        return Response({'error': 'Agency accounts cannot be agency talents.'}, status=400)
+    if caller.account_type == 'agency_talent' and caller.agency_id and caller.agency_id != invite.agency_id:
+        return Response({
+            'error': 'You are already an agency talent under another agency. Leave that agency first.'
+        }, status=409)
+
+    caller.account_type = 'agency_talent'
+    caller.agency = invite.agency
+    if not caller.talent_date:
+        caller.talent_date = _tz.now()
+    caller.save(update_fields=['account_type', 'agency', 'talent_date'])
+
+    invite.status = 'accepted'
+    invite.accepted_at = _tz.now()
+    invite.accepted_by = caller
+    invite.save(update_fields=['status', 'accepted_at', 'accepted_by'])
+
+    Notification.create_notification(
+        recipient=invite.agency,
+        notification_type='agency_talent_linked',
+        message=f'{caller.username} accepted your invitation and joined your agency.',
+        actor=caller,
+        related_object_type='user',
+        related_object_id=caller.id,
+    )
+    return Response({
+        'message': 'You have joined the agency.',
+        'user': UserSerializer(caller).data,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Agency deleting a talent's post
+# ---------------------------------------------------------------------------
+
+def _agency_can_moderate(caller, target_user):
+    """True when `caller` is an agency and `target_user` is one of their
+    linked agency_talents."""
+    return (
+        getattr(caller, 'account_type', None) == 'agency'
+        and getattr(target_user, 'account_type', None) == 'agency_talent'
+        and getattr(target_user, 'agency_id', None) == caller.id
+    )
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def agency_delete_talent_video_view(request, video_id):
+    """Agency deletes a video posted by one of their agency talents."""
+    try:
+        video = Video.objects.select_related('user').get(id=video_id)
+    except Video.DoesNotExist:
+        return Response({'error': 'Video not found.'}, status=404)
+    if not _agency_can_moderate(request.user, video.user):
+        return Response({'error': 'Not authorized to delete this post.'}, status=403)
+
+    owner = video.user
+    preview = (video.description or '')[:80]
+    video.delete()
+    Notification.create_notification(
+        recipient=owner,
+        notification_type='agency_talent_post_deleted',
+        message=(
+            f'Your agency ({request.user.username}) deleted your video'
+            + (f': "{preview}..."' if preview else '.')
+        ),
+        actor=request.user,
+        related_object_type='video',
+        related_object_id=video_id,
+    )
+    return Response(status=204)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def agency_delete_talent_photo_post_view(request, post_id):
+    """Agency deletes a photo post posted by one of their agency talents."""
+    try:
+        post = PhotoPost.objects.select_related('user').get(id=post_id)
+    except PhotoPost.DoesNotExist:
+        return Response({'error': 'Photo post not found.'}, status=404)
+    if not _agency_can_moderate(request.user, post.user):
+        return Response({'error': 'Not authorized to delete this post.'}, status=403)
+
+    owner = post.user
+    preview = (post.description or '')[:80]
+    post.delete()
+    Notification.create_notification(
+        recipient=owner,
+        notification_type='agency_talent_post_deleted',
+        message=(
+            f'Your agency ({request.user.username}) deleted your photo post'
+            + (f': "{preview}..."' if preview else '.')
+        ),
+        actor=request.user,
+        related_object_type='photo_post',
+        related_object_id=post_id,
+    )
+    return Response(status=204)
+

@@ -24,6 +24,7 @@ import PrivateFolderJoin from "../pages/PrivateFolderJoin";
 import JoinAgencyTalent from "../pages/JoinAgencyTalent";
 import InviteTalent from "../pages/InviteTalent";
 import BioEdit from "../pages/BioEdit";
+import AgencyInviteAccept from "../pages/AgencyInviteAccept";
 import AgencyTalentManager from "../pages/AgencyTalentManager";
 import NoticeDialog from "../components/NoticeDialog";
 import MessageToast from "../components/MessageToast";
@@ -79,6 +80,14 @@ function AppContent() {
                 } else {
                     setCurrentPage('adminLogin');
                 }
+            } else if (path === '/agency-invite') {
+                // Landing page for email-based agency-talent invitations.
+                // Persist the token so login/signup can bounce back to it.
+                const params = new URLSearchParams(window.location.search);
+                const token = params.get('token');
+                if (token) localStorage.setItem('pendingAgencyInviteToken', token);
+                setCurrentPage('agencyInviteAccept');
+                window.history.replaceState({}, '', '/agency-invite');
             } else {
                 const pendingGroupInvite = localStorage.getItem('pendingGroupInvite');
                 const pendingPrivateFolderInvite = localStorage.getItem('pendingPrivateFolderInvite');
@@ -349,6 +358,18 @@ function AppContent() {
             <BioEdit
                 onNavigateToMainProfile={() => setCurrentPage("mainProfile")}
                 onNavigate={handleNavigation}
+            />
+        );
+    }
+
+    if (currentPage === "agencyInviteAccept") {
+        return (
+            <AgencyInviteAccept
+                onDone={() => {
+                    localStorage.removeItem('pendingAgencyInviteToken');
+                    setCurrentPage(user ? 'feed' : 'auth');
+                }}
+                onNavigateToAuth={() => setCurrentPage('auth')}
             />
         );
     }
