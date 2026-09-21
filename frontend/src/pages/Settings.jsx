@@ -13,19 +13,21 @@ import {
 } from "../utils/browserNotifications";
 
 export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin, onNavigateToBio }) {
-    const { user, logout, deleteAccount, applyUserUpdate } = useAuth();
+    const { user, logout, deleteAccount, applyUserUpdate, checkAuth } = useAuth();
 
     const isAdmin = user?.account_type === 'admin';
 
-    // Inline edit for Name / Email. Only one field can be in edit mode at a
-    // time so users can't accidentally leave half-typed drafts around.
-    const [editingField, setEditingField] = useState(null); // 'name' | 'email' | null
+    // Inline edit for Username / Name / Email. Only one field can be in edit
+    // mode at a time so users can't accidentally leave half-typed drafts around.
+    const [editingField, setEditingField] = useState(null); // 'username' | 'name' | 'email' | null
     const [draftValue, setDraftValue] = useState('');
     const [profileSaving, setProfileSaving] = useState(false);
     const [profileError, setProfileError] = useState('');
+    const [profileSuccess, setProfileSuccess] = useState('');
 
     const startEditProfile = (field) => {
         setProfileError('');
+        setProfileSuccess('');
         setEditingField(field);
         const current = { username: user?.username, name: user?.name, email: user?.email }[field];
         setDraftValue(current || '');
@@ -35,22 +37,28 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
         setEditingField(null);
         setDraftValue('');
         setProfileError('');
+        setProfileSuccess('');
     };
 
     const saveEditProfile = async () => {
         if (!editingField) return;
         setProfileSaving(true);
         setProfileError('');
+        setProfileSuccess('');
+        const field = editingField;
+        const nextValue = draftValue.trim();
         try {
-            const payload = { [editingField]: draftValue.trim() };
-            const response = await authAPI.updateProfile(payload);
-            // Backend echoes the fresh user object — apply it directly so the
-            // UI reflects the change without a second /me/ round-trip.
+            const response = await authAPI.updateProfile({ [field]: nextValue });
+            // Prefer the object echoed by PATCH; fall back to a /me/ refresh in
+            // case something upstream (e.g. a proxy) stripped the body.
             if (response?.user) {
                 applyUserUpdate(response.user);
+            } else {
+                await checkAuth();
             }
             setEditingField(null);
             setDraftValue('');
+            setProfileSuccess(`${field[0].toUpperCase()}${field.slice(1)} updated.`);
         } catch (err) {
             setProfileError(err?.message || 'Failed to update profile');
         } finally {
@@ -272,6 +280,11 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                         {profileError && (
                             <div className="password-message error" style={{ marginTop: 8 }}>
                                 {profileError}
+                            </div>
+                        )}
+                        {profileSuccess && (
+                            <div className="password-message success" style={{ marginTop: 8 }}>
+                                {profileSuccess}
                             </div>
                         )}
 
