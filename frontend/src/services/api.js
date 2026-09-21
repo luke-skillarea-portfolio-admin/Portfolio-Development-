@@ -379,8 +379,9 @@ export const authAPI = {
     });
   },
 
-  updateProfile: async ({ name, email } = {}) => {
+  updateProfile: async ({ username, name, email } = {}) => {
     const body = {};
+    if (username !== undefined) body.username = username;
     if (name !== undefined) body.name = name;
     if (email !== undefined) body.email = email;
     return apiRequest('/auth/me/profile/', {
