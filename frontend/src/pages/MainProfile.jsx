@@ -6,6 +6,7 @@ import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privac
 import ConfirmDialog from "../components/ConfirmDialog";
 import { MdHandshake } from "react-icons/md";
 import FolderOptionsModal from "../components/FolderOptionsModal";
+import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 import { sanitizeBioHtml } from "../utils/bio";
@@ -35,6 +36,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [showCreateFolder, setShowCreateFolder] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
     const [newFolderParent, setNewFolderParent] = useState('root');
+    // Parent for the new focused subfolder create flow. When set, opens the
+    // themed SubfolderCreateModal with the parent name shown as context.
+    const [subfolderParent, setSubfolderParent] = useState(null); // { id, name }
     const [newFolderPrivacy, setNewFolderPrivacy] = useState('public');
     const [creatingFolder, setCreatingFolder] = useState(false);
     const [folderCreateError, setFolderCreateError] = useState('');
@@ -191,6 +195,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         }
     };
 
+    // Top-level "Create New Folder" form. Only ever creates root folders now —
+    // the parent-selection dropdown was removed to unblock the confusing
+    // subfolder flow. Subfolders are created via SubfolderCreateModal opened
+    // from a folder's "+ Add subfolder" button.
     const handleCreateFolder = async () => {
         if (!newFolderName.trim()) {
             setFolderCreateError('Please enter a folder name');
@@ -201,22 +209,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         setFolderCreateError('');
 
         try {
-            let folderName = newFolderName.trim();
-            
-            // If creating a subfolder, prefix with parent name
-            if (newFolderParent !== 'root') {
-                const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || []), ...(contentData.hidden?.subfolders || [])];
-                const parentFolder = allFolders.find(f => f.id.toString() === newFolderParent);
-                if (parentFolder) {
-                    folderName = `${parentFolder.name} > ${folderName}`;
-                }
-            }
-            
-            await contentAPI.createSubfolder(folderName, newFolderPrivacy);
-            
-            // Reload content
+            await contentAPI.createSubfolder(newFolderName.trim(), newFolderPrivacy);
             await loadContent();
-            
+
             // Reset form
             setNewFolderName('');
             setNewFolderPrivacy('public');
@@ -227,6 +222,20 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         } finally {
             setCreatingFolder(false);
         }
+    };
+
+    // Focused subfolder create — parent is known from context so all the
+    // user has to supply is a name + privacy. Mirrors handleCreateFolder's
+    // naming convention (parent > child) so the backend / listings behave
+    // exactly the same.
+    const createSubfolderInParent = async ({ name, privacy }) => {
+        if (!subfolderParent?.name) {
+            throw new Error('No parent folder selected.');
+        }
+        const parentBase = subfolderParent.name.split(' > ')[0]; // strip any inherited prefix
+        const fullName = `${parentBase} > ${name}`;
+        await contentAPI.createSubfolder(fullName, privacy);
+        await loadContent();
     };
 
     const cancelCreateFolder = () => {
@@ -1100,34 +1109,12 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                     <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '600', color: 'rgba(255, 255, 255, 0.9)' }}>
                                                         Create New Folder
                                                     </h4>
-                                                    <select
-                                                        value={newFolderParent}
-                                                        onChange={(e) => setNewFolderParent(e.target.value)}
-                                                        style={{
-                                                            width: '100%',
-                                                            padding: '8px 12px',
-                                                            marginBottom: '12px',
-                                                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                                                            borderRadius: '4px',
-                                                            fontSize: '14px',
-                                                            backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                                                            color: 'rgba(255, 255, 255, 0.9)',
-                                                            boxSizing: 'border-box'
-                                                        }}
-                                                    >
-                                                        <option value="root" style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>Root (New Folder)</option>
-                                                        {[...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || []), ...(contentData.hidden?.subfolders || [])]
-                                                            .filter(folder => !folder.name.includes(' > ')) // Only show root folders
-                                                            .map((folder) => (
-                                                                <option key={folder.id} value={folder.id.toString()} style={{ backgroundColor: '#2a2a2a', color: 'rgba(255, 255, 255, 0.9)' }}>
-                                                                    {folder.name} (Create Subfolder)
-                                                                </option>
-                                                            ))
-                                                        }
-                                                    </select>
+                                                    <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: 'rgba(255,255,255,0.5)' }}>
+                                                        Add subfolders by opening a folder and clicking the "+ Add subfolder" button in its header.
+                                                    </p>
                                                     <input
                                                         type="text"
-                                                        placeholder={newFolderParent === 'root' ? 'Folder name' : 'Subfolder name'}
+                                                        placeholder="Folder name"
                                                         value={newFolderName}
                                                         onChange={(e) => setNewFolderName(e.target.value)}
                                                         style={{
@@ -1181,7 +1168,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                                 opacity: creatingFolder ? 0.6 : 1
                                                             }}
                                                         >
-                                                            {creatingFolder ? 'Creating...' : (newFolderParent === 'root' ? 'Create Folder' : 'Create Subfolder')}
+                                                            {creatingFolder ? 'Creating...' : 'Create Folder'}
                                                         </button>
                                                         <button
                                                             onClick={cancelCreateFolder}
@@ -1241,6 +1228,42 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                             </p>
                                                         </div>
                                                     </div>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    {/* "+" opens the new focused subfolder create popup. Only shown
+                                                        for top-level folders — subfolders can't nest further. */}
+                                                    {!selectedFolder.isSubfolder && selectedFolder.name !== 'Default' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSubfolderParent({ id: selectedFolder.id, name: selectedFolder.name })}
+                                                            aria-label="Add subfolder"
+                                                            title="Add subfolder"
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '6px',
+                                                                background: 'rgba(74, 158, 255, 0.14)',
+                                                                border: '1px solid rgba(74, 158, 255, 0.35)',
+                                                                borderRadius: '9999px',
+                                                                width: 'auto',
+                                                                padding: '6px 12px',
+                                                                cursor: 'pointer',
+                                                                color: '#74a0ff',
+                                                                fontFamily: 'inherit',
+                                                                fontSize: '12px',
+                                                                fontWeight: 600,
+                                                                transition: 'background 0.15s, border-color 0.15s',
+                                                            }}
+                                                            onMouseEnter={(e) => {
+                                                                e.currentTarget.style.background = 'rgba(74, 158, 255, 0.22)';
+                                                            }}
+                                                            onMouseLeave={(e) => {
+                                                                e.currentTarget.style.background = 'rgba(74, 158, 255, 0.14)';
+                                                            }}
+                                                        >
+                                                            <FiPlus size={14} />
+                                                            <span>Add subfolder</span>
+                                                        </button>
+                                                    )}
                                                     <button
                                                         onClick={() => setSelectedFolder(null)}
                                                         style={{
@@ -1268,6 +1291,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                     >
                                                         <FiX size={16} style={{ display: 'block', transform: 'translateY(0.5px)' }} />
                                                     </button>
+                                                    </div>
                                                 </div>
 
                                                 {loadingFolderContent ? (
@@ -1493,6 +1517,13 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         onDelete={handleDeleteFolder}
                     />
                 )}
+
+                <SubfolderCreateModal
+                    open={!!subfolderParent}
+                    parentFolder={subfolderParent}
+                    onCreate={createSubfolderInParent}
+                    onClose={() => setSubfolderParent(null)}
+                />
 
                 <ConfirmDialog
                     open={!!pendingDeletePost}
