@@ -349,9 +349,9 @@
     visibility: visible;
     pointer-events: auto;
 }
-.message-actions-trigger:hover {
-    background: rgba(0, 0, 0, 0.45);
-}
+/* No :hover on the trigger itself - the parent message hover already reveals
+   it; adding another visual state on top of that made the icon feel like it
+   "popped" bigger on hover. Keep it uniformly styled once it's visible. */
 /* On touch devices, no hover — always show the trigger faintly. */
 @media (hover: none) {
     .message-actions-trigger {

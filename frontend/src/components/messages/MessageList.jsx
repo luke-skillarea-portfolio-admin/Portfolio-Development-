@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { messageReportsAPI, messagesAPI } from '../../services/api';
 import { X, MoreVertical } from 'lucide-react';
 import MessageActionsMenu from './MessageActionsMenu';
+import ConfirmDialog from '../ConfirmDialog';
 import '../../styles/Messages.css';
 
 const REPORT_REASONS = [
@@ -20,6 +21,10 @@ export default function MessageList({ messages, currentUser, onReply, onMessageD
     const [selectedReason, setSelectedReason] = useState('');
     const [reportNote, setReportNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    // Themed delete confirm — replaces window.confirm so the popup matches
+    // the rest of the app's dialogs.
+    const [deletePrompt, setDeletePrompt] = useState(null); // { message }
+    const [deleting, setDeleting] = useState(false);
 
     const formatTime = (dateString) => {
         if (!dateString) return '';
@@ -64,13 +69,23 @@ export default function MessageList({ messages, currentUser, onReply, onMessageD
         setReportNote('');
     };
 
-    const handleDeleteSelected = async (message) => {
-        if (!window.confirm('Delete this message? This cannot be undone.')) return;
+    // Opens the themed confirm dialog. The actual delete runs from the
+    // dialog's onConfirm below so the same code path handles busy state.
+    const handleDeleteSelected = (message) => {
+        setDeletePrompt({ message });
+    };
+
+    const performDelete = async () => {
+        if (!deletePrompt) return;
+        setDeleting(true);
         try {
-            await messagesAPI.deleteMessage(message.id);
-            if (onMessageDeleted) onMessageDeleted(message.id);
+            await messagesAPI.deleteMessage(deletePrompt.message.id);
+            if (onMessageDeleted) onMessageDeleted(deletePrompt.message.id);
+            setDeletePrompt(null);
         } catch (err) {
             alert(err?.message || 'Failed to delete message.');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -248,6 +263,17 @@ export default function MessageList({ messages, currentUser, onReply, onMessageD
                     onClose={() => setActionMenu(null)}
                 />
             )}
+
+            {/* Themed delete confirmation — replaces the native browser popup. */}
+            <ConfirmDialog
+                open={!!deletePrompt}
+                title="Delete this message?"
+                message="This can't be undone."
+                confirmLabel="Delete"
+                busy={deleting}
+                onConfirm={performDelete}
+                onCancel={() => setDeletePrompt(null)}
+            />
 
             {/* Report Modal */}
             {reportModal && (

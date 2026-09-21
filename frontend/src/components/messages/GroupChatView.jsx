@@ -3,6 +3,7 @@ import { groupsAPI, messagesAPI, messageReportsAPI } from '../../services/api';
 import { ArrowLeft, Send, Settings, Users, Link, UserPlus, LogOut, Image, X, Loader } from 'lucide-react';
 import MediaCaptionModal from './MediaCaptionModal';
 import MessageActionsMenu from './MessageActionsMenu';
+import ConfirmDialog from '../ConfirmDialog';
 import { MoreVertical } from 'lucide-react';
 import '../../styles/Messages.css';
 
@@ -39,6 +40,9 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     const [expandedMedia, setExpandedMedia] = useState(null);
     // Anchored actions menu: { message, anchorRect } while open.
     const [actionMenu, setActionMenu] = useState(null);
+    // Themed delete confirm — mirrors the DM flow.
+    const [deletePrompt, setDeletePrompt] = useState(null);
+    const [deletingMsg, setDeletingMsg] = useState(false);
     const [reportModal, setReportModal] = useState({ show: false, message: null });
     const [selectedReason, setSelectedReason] = useState('');
     const [reportNote, setReportNote] = useState('');
@@ -246,13 +250,21 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
         setSelectedReason('');
         setReportNote('');
     };
-    const handleDeleteSelected = async (message) => {
-        if (!window.confirm('Delete this message? This cannot be undone.')) return;
+    const handleDeleteSelected = (message) => {
+        setDeletePrompt({ message });
+    };
+
+    const performDeleteMessage = async () => {
+        if (!deletePrompt) return;
+        setDeletingMsg(true);
         try {
-            await groupsAPI.deleteGroupMessage(group.id, message.id);
-            setMessages((prev) => prev.filter((m) => m.id !== message.id));
+            await groupsAPI.deleteGroupMessage(group.id, deletePrompt.message.id);
+            setMessages((prev) => prev.filter((m) => m.id !== deletePrompt.message.id));
+            setDeletePrompt(null);
         } catch (err) {
             alert(err?.message || 'Failed to delete message.');
+        } finally {
+            setDeletingMsg(false);
         }
     };
 
@@ -611,6 +623,17 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                     onClose={() => setActionMenu(null)}
                 />
             )}
+
+            {/* Themed delete confirm - replaces the native browser popup. */}
+            <ConfirmDialog
+                open={!!deletePrompt}
+                title="Delete this message?"
+                message="This can't be undone."
+                confirmLabel="Delete"
+                busy={deletingMsg}
+                onConfirm={performDeleteMessage}
+                onCancel={() => setDeletePrompt(null)}
+            />
 
             {/* Report Modal */}
             {reportModal.show && (
