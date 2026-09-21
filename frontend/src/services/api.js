@@ -379,6 +379,16 @@ export const authAPI = {
     });
   },
 
+  updateProfile: async ({ name, email } = {}) => {
+    const body = {};
+    if (name !== undefined) body.name = name;
+    if (email !== undefined) body.email = email;
+    return apiRequest('/auth/me/profile/', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
+
   upgradeAccount: async (accountType, agencyTier = null) => {
     const body = { account_type: accountType };
     if (agencyTier) {

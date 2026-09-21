@@ -13,9 +13,45 @@ import {
 } from "../utils/browserNotifications";
 
 export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin, onNavigateToBio }) {
-    const { user, logout, deleteAccount } = useAuth();
+    const { user, logout, deleteAccount, checkAuth } = useAuth();
 
     const isAdmin = user?.account_type === 'admin';
+
+    // Inline edit for Name / Email. Only one field can be in edit mode at a
+    // time so users can't accidentally leave half-typed drafts around.
+    const [editingField, setEditingField] = useState(null); // 'name' | 'email' | null
+    const [draftValue, setDraftValue] = useState('');
+    const [profileSaving, setProfileSaving] = useState(false);
+    const [profileError, setProfileError] = useState('');
+
+    const startEditProfile = (field) => {
+        setProfileError('');
+        setEditingField(field);
+        setDraftValue(field === 'name' ? (user?.name || '') : (user?.email || ''));
+    };
+
+    const cancelEditProfile = () => {
+        setEditingField(null);
+        setDraftValue('');
+        setProfileError('');
+    };
+
+    const saveEditProfile = async () => {
+        if (!editingField) return;
+        setProfileSaving(true);
+        setProfileError('');
+        try {
+            const payload = { [editingField]: draftValue.trim() };
+            await authAPI.updateProfile(payload);
+            await checkAuth(); // pull refreshed user into context
+            setEditingField(null);
+            setDraftValue('');
+        } catch (err) {
+            setProfileError(err?.message || 'Failed to update profile');
+        } finally {
+            setProfileSaving(false);
+        }
+    };
 
     // Account delete state
     const [showDeleteSection, setShowDeleteSection] = useState(false);
@@ -187,17 +223,50 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                             <span className="user-info-label">Username</span>
                             <span className="user-info-value">{user?.username || "N/A"}</span>
                         </div>
-                        <div className="user-info-item">
-                            <span className="user-info-label">Email</span>
-                            <span className="user-info-value">{user?.email || "N/A"}</span>
-                        </div>
+
+                        <EditableInfoRow
+                            label="Name"
+                            value={user?.name}
+                            placeholder="Add your name"
+                            isEditing={editingField === 'name'}
+                            draft={draftValue}
+                            setDraft={setDraftValue}
+                            onStart={() => startEditProfile('name')}
+                            onCancel={cancelEditProfile}
+                            onSave={saveEditProfile}
+                            saving={profileSaving}
+                            inputType="text"
+                            maxLength={150}
+                        />
+
+                        <EditableInfoRow
+                            label="Email"
+                            value={user?.email}
+                            placeholder="you@example.com"
+                            isEditing={editingField === 'email'}
+                            draft={draftValue}
+                            setDraft={setDraftValue}
+                            onStart={() => startEditProfile('email')}
+                            onCancel={cancelEditProfile}
+                            onSave={saveEditProfile}
+                            saving={profileSaving}
+                            inputType="email"
+                            maxLength={254}
+                        />
+
+                        {profileError && (
+                            <div className="password-message error" style={{ marginTop: 8 }}>
+                                {profileError}
+                            </div>
+                        )}
+
                         <div className="user-info-item">
                             <span className="user-info-label">Account Type</span>
                             <span className="user-info-value">{getAccountTypeDisplay()}</span>
                         </div>
                         <div className="user-info-item">
                             <span className="user-info-label">Bio</span>
-                            <button 
+                            <button
                             className="edit-bio-button"
                             onClick={onNavigateToBio}
                             >
@@ -442,6 +511,78 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                 />
             </SettingsLayout>
             <BottomNav onNavigate={onNavigate} />
+        </div>
+    );
+}
+
+/**
+ * One row inside the Account Information card. Renders either the current
+ * value with an Edit button, or an input with Save / Cancel when the parent
+ * has flagged this row as being edited. The parent owns the draft + saving
+ * state so only one row can be in edit mode at a time.
+ */
+function EditableInfoRow({
+    label,
+    value,
+    placeholder,
+    isEditing,
+    draft,
+    setDraft,
+    onStart,
+    onCancel,
+    onSave,
+    saving,
+    inputType = 'text',
+    maxLength,
+}) {
+    return (
+        <div className="user-info-item">
+            <span className="user-info-label">{label}</span>
+            {isEditing ? (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, marginLeft: 12, flexWrap: 'wrap' }}>
+                    <input
+                        type={inputType}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        placeholder={placeholder}
+                        maxLength={maxLength}
+                        disabled={saving}
+                        autoFocus
+                        style={{
+                            flex: 1,
+                            minWidth: 160,
+                            padding: '6px 10px',
+                            background: '#1e1e1e',
+                            color: '#e0e0e0',
+                            border: '1px solid #444',
+                            borderRadius: 6,
+                            fontSize: 14,
+                        }}
+                    />
+                    <button
+                        className="edit-bio-button"
+                        onClick={onSave}
+                        disabled={saving}
+                    >
+                        {saving ? 'Saving…' : 'Save'}
+                    </button>
+                    <button
+                        className="edit-bio-button"
+                        onClick={onCancel}
+                        disabled={saving}
+                        style={{ background: 'transparent', color: '#999', border: '1px solid #555' }}
+                    >
+                        Cancel
+                    </button>
+                </div>
+            ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="user-info-value" style={{ color: value ? undefined : '#666' }}>
+                        {value || placeholder}
+                    </span>
+                    <button className="edit-bio-button" onClick={onStart}>Edit</button>
+                </div>
+            )}
         </div>
     );
 }

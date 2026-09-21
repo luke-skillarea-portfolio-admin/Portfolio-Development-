@@ -2615,6 +2615,71 @@ def update_bio_view(request):
 
 
 @csrf_exempt
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_profile_view(request):
+    """Edit the caller's display name and/or email.
+
+    Accepts a partial payload: any subset of {'name', 'email'} may be omitted
+    to leave that field untouched. Email changes respect the per-(email,
+    account_type) unique constraint so a second user can't collide with an
+    account of the same type. On email change we also flip
+    is_email_verified back to False — the user will need to re-verify the
+    new address on their next verification-gated action.
+    """
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    user = request.user
+    update_fields = []
+
+    if 'name' in request.data:
+        name = request.data.get('name') or ''
+        if not isinstance(name, str):
+            return Response({'error': 'name must be a string.'}, status=status.HTTP_400_BAD_REQUEST)
+        name = name.strip()
+        if len(name) > 150:
+            return Response(
+                {'error': 'Name too long (max 150 characters).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if user.first_name != name:
+            user.first_name = name
+            update_fields.append('first_name')
+
+    if 'email' in request.data:
+        raw_email = request.data.get('email') or ''
+        if not isinstance(raw_email, str):
+            return Response({'error': 'email must be a string.'}, status=status.HTTP_400_BAD_REQUEST)
+        new_email = raw_email.strip()
+        if not new_email:
+            return Response({'error': 'Email cannot be empty.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_email(new_email)
+        except ValidationError:
+            return Response({'error': 'Invalid email address.'}, status=status.HTTP_400_BAD_REQUEST)
+        if new_email.lower() != (user.email or '').lower():
+            # A different account with same email + same account_type would
+            # trip the per-type unique constraint — reject cleanly.
+            conflict = User.objects.filter(
+                email__iexact=new_email, account_type=user.account_type,
+            ).exclude(pk=user.pk).exists()
+            if conflict:
+                return Response(
+                    {'error': 'This email is already used by another account of the same type.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            user.email = new_email
+            user.is_email_verified = False
+            update_fields.extend(['email', 'is_email_verified'])
+
+    if update_fields:
+        user.save(update_fields=update_fields)
+
+    return Response({'user': UserSerializer(user).data}, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def change_password_view(request):

@@ -185,6 +185,10 @@ class UserSerializer(serializers.ModelSerializer):
     agency_tier_display = serializers.CharField(source='get_agency_tier_display', read_only=True)
     can_switch_account = serializers.SerializerMethodField()
     switchable_account_type = serializers.SerializerMethodField()
+    # Display name — surfaced as `name` in the API. Backed by AbstractUser's
+    # `first_name` so no migration is needed and the auth framework keeps
+    # populating it on signup where applicable.
+    name = serializers.CharField(source='first_name', required=False, allow_blank=True, max_length=150)
     # Live count, overriding the drift-prone denormalized `collaboration_count`
     # column. Both /me/ and profile responses stay in sync with reality.
     collaboration_count = serializers.SerializerMethodField()
@@ -194,7 +198,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'profile_picture', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'collaboration_count', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
+        fields = ['id', 'username', 'name', 'email', 'account_type', 'account_type_display', 'agency_tier', 'agency_tier_display', 'bio', 'genre', 'privacy_setting', 'profile_picture', 'date_joined', 'created_at', 'can_switch_account', 'switchable_account_type', 'collaboration_count', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
         read_only_fields = ['id', 'date_joined', 'created_at', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status', 'subscription_current_period_end', 'upgraded_at']
 
     def get_can_switch_account(self, obj):
