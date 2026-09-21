@@ -411,14 +411,14 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                                 <span className="message-sender-name">{msg.sender_data?.username}</span>
                                             )}
                                             <div className="message-bubble" style={{ position: 'relative' }}>
-                                                <button
+                                                <div
                                                     type="button"
                                                     className="message-actions-trigger"
                                                     aria-label="Message actions"
                                                     onClick={(e) => { e.stopPropagation(); openActionMenu(msg, e.currentTarget); }}
                                                 >
                                                     <MoreVertical size={14} />
-                                                </button>
+                                                </div>
                                                 {/* Reply Preview */}
                                                 {replyData && (
                                                     <div

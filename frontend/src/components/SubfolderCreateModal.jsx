@@ -70,7 +70,7 @@ export default function SubfolderCreateModal({ open, parentFolder, onCreate, onC
                         <FiFolder size={20} color="#74a0ff" />
                         <div style={{ minWidth: 0 }}>
                             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#eaeaea' }}>
-                                New subfolder
+                                {parentFolder?.name ? 'New subfolder' : 'New folder'}
                             </h3>
                             {parentFolder?.name && (
                                 <div style={{ fontSize: '12px', color: '#8a8a8a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -124,7 +124,9 @@ export default function SubfolderCreateModal({ open, parentFolder, onCreate, onC
                         Cancel
                     </button>
                     <button type="submit" disabled={creating || !name.trim()} style={primaryBtn}>
-                        {creating ? (<><FiLoader className="spin" size={14} /> Creating…</>) : 'Create subfolder'}
+                        {creating
+                            ? (<><FiLoader className="spin" size={14} /> Creating…</>)
+                            : (parentFolder?.name ? 'Create subfolder' : 'Create folder')}
                     </button>
                 </div>
             </form>
