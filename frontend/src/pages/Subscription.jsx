@@ -160,6 +160,25 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
     const isUser = user?.account_type === 'user';
     const hasActiveSubscription = user?.subscription_status === 'active';
 
+    // Plans other than the caller's current one — powers the "Change Plan"
+    // section for talent/agency users. Talent → offer Agency Tier1/Tier2.
+    // Agency Tier1 → offer Talent + Agency Tier2. Etc.
+    const alternatePlans = (() => {
+        if (isUser) return [];
+        const currentKey = user?.account_type === 'agency'
+            ? `agency_${user?.agency_tier || 'tier1'}`
+            : 'talent';
+        return Object.entries(SUBSCRIPTIONS)
+            .filter(([key]) => key !== currentKey)
+            .map(([key, plan]) => ({
+                key,
+                plan,
+                accountType: key.startsWith('agency_') ? 'agency' : 'talent',
+                agencyTier: key.startsWith('agency_') ? key.replace('agency_', '') : null,
+                loadingKey: key.startsWith('agency_') ? `agency-${key.replace('agency_', '')}` : 'talent',
+            }));
+    })();
+
     return (
         <div className="appShell">
             <SettingsLayout onNavigateToMainProfile={onNavigateToMainProfile}>
@@ -553,8 +572,8 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     </>
                                 )}
                                 
-                                <p style={{ 
-                                    color: '#666', 
+                                <p style={{
+                                    color: '#666',
                                     fontSize: '12px',
                                     marginTop: '12px',
                                     textAlign: 'center'
@@ -563,6 +582,66 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                 </p>
                             </div>
                         </div>
+
+                        {/* Change Plan — one-click switch to a different tier. Stripe
+                            takes over for payment; the webhook cancels the old
+                            subscription and swaps account_type after payment succeeds. */}
+                        {alternatePlans.length > 0 && (
+                            <div className="settings-section">
+                                <h2 className="settings-section-title">Change Plan</h2>
+                                <p style={{ color: '#999', marginBottom: '16px', fontSize: '14px' }}>
+                                    Switching cancels your current subscription and starts the new one. Unused time on the old plan is credited to your account by Stripe.
+                                </p>
+
+                                {alternatePlans.map(({ key, plan, accountType, agencyTier, loadingKey }) => (
+                                    <div key={key} style={{
+                                        backgroundColor: '#2a2a2a',
+                                        borderRadius: '12px',
+                                        padding: '20px',
+                                        marginBottom: '16px',
+                                        border: '1px solid #3a3a3a',
+                                    }}>
+                                        <div style={{ marginBottom: '12px' }}>
+                                            <h3 style={{
+                                                color: '#e0e0e0',
+                                                fontSize: '18px',
+                                                marginBottom: '4px',
+                                                fontWeight: '600'
+                                            }}>
+                                                {plan.name}
+                                            </h3>
+                                            <p style={{
+                                                color: '#007bff',
+                                                fontSize: '24px',
+                                                fontWeight: 'bold',
+                                                marginBottom: '8px'
+                                            }}>
+                                                {plan.price}
+                                                <span style={{ fontSize: '14px', color: '#999' }}> / month</span>
+                                            </p>
+                                        </div>
+                                        <button
+                                            onClick={() => handleUpgrade(accountType, agencyTier)}
+                                            disabled={!!loadingPlan}
+                                            style={{
+                                                width: '100%',
+                                                padding: '12px',
+                                                backgroundColor: loadingPlan ? '#555' : '#007bff',
+                                                color: '#fff',
+                                                border: 'none',
+                                                borderRadius: '8px',
+                                                fontSize: '16px',
+                                                fontWeight: '600',
+                                                cursor: loadingPlan ? 'not-allowed' : 'pointer',
+                                                transition: 'background-color 0.2s',
+                                            }}
+                                        >
+                                            {loadingPlan === loadingKey ? 'Redirecting to Stripe…' : `Switch to ${plan.name}`}
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </>
                 )}
             </SettingsLayout>

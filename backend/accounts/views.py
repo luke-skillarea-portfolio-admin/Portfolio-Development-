@@ -5704,6 +5704,19 @@ def handle_checkout_session_completed(session):
     # Record the Stripe-side subscription state so the app can display it.
     subscription_id = session.get('subscription')
     if subscription_id:
+        # Plan switch: if the user already had a different active Stripe
+        # subscription, cancel it immediately so they aren't double-billed.
+        # Unused time becomes proration credit on the Stripe customer, which
+        # Stripe applies to future invoices.
+        previous_sub_id = user.stripe_subscription_id
+        if previous_sub_id and previous_sub_id != subscription_id:
+            try:
+                stripe.Subscription.cancel(previous_sub_id)
+            except Exception:  # noqa: BLE001 — old sub may already be gone / canceled
+                logger.exception(
+                    'Failed to cancel previous subscription %s for user_id=%s during plan switch',
+                    previous_sub_id, user_id,
+                )
         try:
             subscription = stripe.Subscription.retrieve(subscription_id)
             user.stripe_subscription_id = subscription_id
@@ -5714,15 +5727,25 @@ def handle_checkout_session_completed(session):
         except Exception:  # noqa: BLE001 — never let a broken Stripe read block the role flip
             logger.exception('Failed to hydrate subscription details for user_id=%s', user_id)
 
-    # Now that money moved, promote the account to the paid role. Defensive
-    # conflict check mirrors the pre-checkout guard, so a race on the email
-    # constraint doesn't blow up the whole webhook.
-    if desired_role in ('talent', 'agency', 'agency_talent') and user.account_type != desired_role:
-        collides = User.objects.filter(
+    # Now that money moved, promote the account to the paid role. Also handles
+    # tier switches within the agency plan (tier1 <-> tier2), which the outer
+    # role check alone would miss. Defensive conflict check mirrors the
+    # pre-checkout guard so a race on the email constraint can't 500 the
+    # webhook.
+    role_change = desired_role in ('talent', 'agency', 'agency_talent') and user.account_type != desired_role
+    tier_change = (
+        desired_role == 'agency'
+        and user.account_type == 'agency'
+        and desired_tier in ('tier1', 'tier2')
+        and user.agency_tier != desired_tier
+    )
+    if role_change or tier_change:
+        collides = role_change and User.objects.filter(
             email__iexact=user.email, account_type=desired_role,
         ).exclude(pk=user.pk).exists()
         if not collides:
-            user.account_type = desired_role
+            if role_change:
+                user.account_type = desired_role
             if desired_role == 'agency':
                 if desired_tier in ('tier1', 'tier2'):
                     user.agency_tier = desired_tier
