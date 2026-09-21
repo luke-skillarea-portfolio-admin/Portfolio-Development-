@@ -1,19 +1,17 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
-import { FiArrowLeft, FiCheck, FiCreditCard } from "react-icons/fi";
+import { FiCheck } from "react-icons/fi";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
 import { paymentsAPI } from "../services/api";
 
 export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
-    const { user, checkAuth } = useAuth();
-    const [loading, setLoading] = useState(false);
+    const { user } = useAuth();
     const [loadingPlan, setLoadingPlan] = useState(null); // 'talent' | 'agency-tier1' | 'agency-tier2'
     const [paymentLoading, setPaymentLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
-    const [subscriptionStatus, setSubscriptionStatus] = useState(null);
 
     // Define subscription plans
     const SUBSCRIPTIONS = {
@@ -31,22 +29,6 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
             name: "Agency Subscription - Tier 2",
             price: "$69.99 CAD",
             pricePerMonth: 69.99,
-        }
-    };
-
-    // Load subscription status on mount
-    useEffect(() => {
-        if (!isUser && user) {
-            loadSubscriptionStatus();
-        }
-    }, [user]);
-
-    const loadSubscriptionStatus = async () => {
-        try {
-            const status = await paymentsAPI.getSubscriptionStatus();
-            setSubscriptionStatus(status);
-        } catch (err) {
-            console.error('Failed to load subscription status:', err);
         }
     };
 
@@ -70,28 +52,6 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         }
     };
 
-    // Used by the "Pay Now with Stripe" button on the "Payment & Billing" card
-    // for grandfathered talent/agency users - their role was already flipped
-    // by the legacy flow, so we tell Stripe to bill for the plan they already
-    // hold. Backend falls back to the current account_type when we omit args.
-    const handlePayment = async () => {
-        if (paymentLoading) return;
-
-        setError('');
-        setPaymentLoading(true);
-
-        try {
-            const response = await paymentsAPI.createCheckoutSession(
-                user?.account_type,
-                user?.agency_tier || null,
-            );
-            window.location.href = response.checkout_url;
-        } catch (err) {
-            setError(err?.message || 'Failed to initiate payment');
-            setPaymentLoading(false);
-        }
-    };
-
     const handleCancelSubscription = async () => {
         if (!window.confirm('Are you sure you want to cancel your subscription? It will remain active until the end of the current billing period.')) {
             return;
@@ -103,22 +63,11 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         try {
             await paymentsAPI.cancelSubscription();
             setSuccess('Subscription will be canceled at the end of the current billing period.');
-            await loadSubscriptionStatus();
         } catch (err) {
             setError(err?.message || 'Failed to cancel subscription');
         } finally {
             setPaymentLoading(false);
         }
-    };
-
-    const getAccountTypeDisplay = (accountType) => {
-        const typeMap = {
-            "user": "User",
-            "talent": "Talent",
-            "agency": "Agency",
-            "agency_talent": "Agency Talent",
-        };
-        return typeMap[accountType] || accountType;
     };
 
     const getCurrentSubscription = () => {
@@ -129,12 +78,6 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
             return SUBSCRIPTIONS[`agency_${tier}`];
         }
         return null;
-    };
-
-    const formatDate = (timestamp) => {
-        if (!timestamp) return 'N/A';
-        const date = new Date(timestamp * 1000);
-        return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     };
 
     const getStatusColor = (status) => {
@@ -379,199 +322,89 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                     </div>
                 )}
 
-                {/* Non-User Account - Show Current Subscription */}
+                {/* Paid Account — single card summarising the current plan, plus
+                    Change Plan below for one-click switching. */}
                 {!isUser && currentSubscription && (
                     <>
                         <div className="settings-section">
-                            <h2 className="settings-section-title">Current Subscription</h2>
-                            
+                            <h2 className="settings-section-title">Your Subscription</h2>
+
                             <div style={{
                                 backgroundColor: '#2a2a2a',
                                 borderRadius: '12px',
                                 padding: '20px',
                                 border: '2px solid #007bff',
                             }}>
-                                <div style={{ 
-                                    display: 'flex', 
-                                    alignItems: 'center', 
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
                                     marginBottom: '12px',
                                     gap: '8px'
                                 }}>
                                     <FiCheck size={24} color="#6bff6b" />
-                                    <h3 style={{ 
-                                        color: '#e0e0e0', 
-                                        fontSize: '18px', 
+                                    <h3 style={{
+                                        color: '#e0e0e0',
+                                        fontSize: '18px',
                                         fontWeight: '600',
                                         margin: 0
                                     }}>
                                         {currentSubscription.name}
                                     </h3>
                                 </div>
-                                
-                                <p style={{ 
-                                    color: '#007bff', 
-                                    fontSize: '28px', 
+
+                                <p style={{
+                                    color: '#007bff',
+                                    fontSize: '28px',
                                     fontWeight: 'bold',
-                                    marginBottom: '4px'
+                                    marginBottom: '12px'
                                 }}>
                                     {currentSubscription.price}
                                     <span style={{ fontSize: '14px', color: '#999' }}> / month</span>
                                 </p>
-                                
+
                                 <div style={{
                                     color: '#b0b0b0',
                                     fontSize: '14px',
-                                    marginTop: '12px'
+                                    marginBottom: '16px'
                                 }}>
-                                    <p style={{ margin: '4px 0' }}>
-                                        <strong>Account Type:</strong> {getAccountTypeDisplay(user?.account_type)}
-                                    </p>
                                     <p style={{ margin: '4px 0' }}>
                                         <strong>Status:</strong>{' '}
                                         <span style={{ color: getStatusColor(user?.subscription_status) }}>
                                             {getStatusDisplay(user?.subscription_status)}
                                         </span>
                                     </p>
-                                    {!hasActiveSubscription && (
-                                        <p style={{ margin: '10px 0 0', color: '#ffa500', fontSize: '13px' }}>
-                                            Your account type is set but no payment has been made yet. Complete payment below to activate your subscription.
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="settings-section">
-                            <h2 className="settings-section-title">Payment & Billing</h2>
-                            
-                            <div style={{
-                                backgroundColor: '#2a2a2a',
-                                borderRadius: '12px',
-                                padding: '20px',
-                                border: '1px solid #3a3a3a',
-                            }}>
-                                <div style={{ 
-                                    display: 'flex', 
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                    marginBottom: '16px'
-                                }}>
-                                    <div>
-                                        <p style={{ 
-                                            color: '#b0b0b0', 
-                                            fontSize: '14px',
-                                            margin: '0 0 4px 0'
-                                        }}>
-                                            Monthly Amount
-                                        </p>
-                                        <p style={{ 
-                                            color: '#e0e0e0', 
-                                            fontSize: '32px', 
-                                            fontWeight: 'bold',
-                                            margin: 0
-                                        }}>
-                                            {currentSubscription.price}
-                                        </p>
-                                    </div>
-                                    <FiCreditCard size={40} color="#007bff" />
-                                </div>
-                                
-                                <div style={{ 
-                                    color: '#b0b0b0', 
-                                    fontSize: '14px',
-                                    marginBottom: '16px'
-                                }}>
-                                    <p style={{ margin: '4px 0' }}>
-                                        <strong>Subscription Status:</strong>{' '}
-                                        <span style={{ color: getStatusColor(user?.subscription_status) }}>
-                                            {getStatusDisplay(user?.subscription_status)}
-                                        </span>
-                                    </p>
-                                    {user?.subscription_current_period_end && (
+                                    {hasActiveSubscription && user?.subscription_current_period_end && (
                                         <p style={{ margin: '4px 0' }}>
                                             <strong>Next Billing Date:</strong>{' '}
-                                            {new Date(user.subscription_current_period_end).toLocaleDateString('en-US', { 
-                                                year: 'numeric', 
-                                                month: 'long', 
-                                                day: 'numeric' 
+                                            {new Date(user.subscription_current_period_end).toLocaleDateString('en-US', {
+                                                year: 'numeric',
+                                                month: 'long',
+                                                day: 'numeric'
                                             })}
                                         </p>
                                     )}
                                 </div>
-                                
-                                {!hasActiveSubscription ? (
+
+                                {hasActiveSubscription && (
                                     <button
-                                        onClick={handlePayment}
+                                        onClick={handleCancelSubscription}
                                         disabled={paymentLoading}
                                         style={{
                                             width: '100%',
                                             padding: '12px',
-                                            backgroundColor: paymentLoading ? '#555' : '#28a745',
-                                            color: '#fff',
-                                            border: 'none',
+                                            backgroundColor: 'transparent',
+                                            color: '#ff6b6b',
+                                            border: '1px solid #ff6b6b',
                                             borderRadius: '8px',
-                                            fontSize: '16px',
+                                            fontSize: '14px',
                                             fontWeight: '600',
                                             cursor: paymentLoading ? 'not-allowed' : 'pointer',
-                                            transition: 'background-color 0.2s',
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            if (!paymentLoading) e.target.style.backgroundColor = '#218838';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            if (!paymentLoading) e.target.style.backgroundColor = '#28a745';
                                         }}
                                     >
-                                        {paymentLoading ? 'Processing...' : 'Pay Now with Stripe'}
+                                        {paymentLoading ? 'Processing…' : 'Cancel Subscription'}
                                     </button>
-                                ) : (
-                                    <>
-                                        <button
-                                            onClick={handlePayment}
-                                            disabled={paymentLoading}
-                                            style={{
-                                                width: '100%',
-                                                padding: '12px',
-                                                backgroundColor: paymentLoading ? '#555' : '#007bff',
-                                                color: '#fff',
-                                                border: 'none',
-                                                borderRadius: '8px',
-                                                fontSize: '16px',
-                                                fontWeight: '600',
-                                                cursor: paymentLoading ? 'not-allowed' : 'pointer',
-                                                transition: 'background-color 0.2s',
-                                                marginBottom: '12px'
-                                            }}
-                                            onMouseEnter={(e) => {
-                                                if (!paymentLoading) e.target.style.backgroundColor = '#0056b3';
-                                            }}
-                                            onMouseLeave={(e) => {
-                                                if (!paymentLoading) e.target.style.backgroundColor = '#007bff';
-                                            }}
-                                        >
-                                            {paymentLoading ? 'Processing...' : 'Update Payment Method'}
-                                        </button>
-                                        
-                                        <button
-                                            onClick={handleCancelSubscription}
-                                            disabled={paymentLoading}
-                                            style={{
-                                                width: '100%',
-                                                padding: '12px',
-                                                backgroundColor: 'transparent',
-                                                color: '#ff6b6b',
-                                                border: '1px solid #ff6b6b',
-                                                borderRadius: '8px',
-                                                fontSize: '14px',
-                                                fontWeight: '600',
-                                                cursor: paymentLoading ? 'not-allowed' : 'pointer',
-                                            }}
-                                        >
-                                            Cancel Subscription
-                                        </button>
-                                    </>
                                 )}
-                                
+
                                 <p style={{
                                     color: '#666',
                                     fontSize: '12px',

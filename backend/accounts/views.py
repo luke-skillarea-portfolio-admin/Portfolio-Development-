@@ -5764,64 +5764,90 @@ def handle_checkout_session_completed(session):
     user.save()
 
 
+def _matches_current_subscription(user, subscription_id):
+    """Only process webhook events for the user's *current* Stripe subscription.
+
+    During a plan switch we cancel the old sub, which makes Stripe fire
+    `customer.subscription.deleted` / `.updated` for it. Without this guard
+    those events would clobber the fresh subscription state we just wrote.
+    """
+    return bool(subscription_id) and user.stripe_subscription_id == subscription_id
+
+
 def handle_subscription_updated(subscription):
-    """Handle subscription updates"""
+    """Handle subscription updates — only for the user's current subscription."""
     customer_id = subscription['customer']
-    
+    subscription_id = subscription.get('id')
     try:
         user = User.objects.get(stripe_customer_id=customer_id)
-        user.subscription_status = subscription['status']
+    except User.DoesNotExist:
+        return
+    if not _matches_current_subscription(user, subscription_id):
+        return  # stale event for a swapped-out subscription — ignore
+    user.subscription_status = subscription['status']
+    if subscription.get('current_period_end'):
         user.subscription_current_period_end = timezone.datetime.fromtimestamp(
             subscription['current_period_end'], tz=timezone.utc
         )
-        user.save()
-    except User.DoesNotExist:
-        pass
+    user.save()
 
 
 def handle_subscription_deleted(subscription):
-    """Handle subscription deletion"""
+    """Handle subscription deletion.
+
+    Only downgrades the account when the deleted subscription is the user's
+    current one — otherwise this fires during a plan switch (old sub being
+    torn down) and would wipe out the freshly-purchased new sub.
+    """
     customer_id = subscription['customer']
-    
+    subscription_id = subscription.get('id')
     try:
         user = User.objects.get(stripe_customer_id=customer_id)
-        user.stripe_subscription_id = None
-        user.subscription_status = 'canceled'
-        user.subscription_current_period_end = None
-        user.save()
     except User.DoesNotExist:
-        pass
+        return
+    if not _matches_current_subscription(user, subscription_id):
+        return  # old subscription being cleaned up during a plan switch
+    user.stripe_subscription_id = None
+    user.subscription_status = 'canceled'
+    user.subscription_current_period_end = None
+    # Truly out of coverage — revert paid role back to plain user so the
+    # plan picker reappears on their next Subscription page visit.
+    if user.account_type in ('talent', 'agency', 'agency_talent'):
+        user.account_type = 'user'
+        user.agency_tier = None
+    user.save()
 
 
 def handle_invoice_payment_succeeded(invoice):
-    """Handle successful invoice payment"""
+    """Handle successful invoice payment for the current subscription."""
     customer_id = invoice['customer']
-    
+    invoice_sub_id = invoice.get('subscription')
     try:
         user = User.objects.get(stripe_customer_id=customer_id)
-        # Update subscription status
-        if user.stripe_subscription_id:
-            subscription = stripe.Subscription.retrieve(user.stripe_subscription_id)
-            user.subscription_status = subscription.status
-            user.subscription_current_period_end = timezone.datetime.fromtimestamp(
-                subscription.current_period_end, tz=timezone.utc
-            )
-            user.save()
     except User.DoesNotExist:
-        pass
+        return
+    if not _matches_current_subscription(user, invoice_sub_id):
+        return
+    subscription = stripe.Subscription.retrieve(user.stripe_subscription_id)
+    user.subscription_status = subscription.status
+    user.subscription_current_period_end = timezone.datetime.fromtimestamp(
+        subscription.current_period_end, tz=timezone.utc
+    )
+    user.save()
 
 
 def handle_invoice_payment_failed(invoice):
-    """Handle failed invoice payment"""
+    """Mark past_due only when the invoice belongs to the current subscription."""
     customer_id = invoice['customer']
-
+    invoice_sub_id = invoice.get('subscription')
     try:
         user = User.objects.get(stripe_customer_id=customer_id)
-        user.subscription_status = 'past_due'
-        user.save()
-        # Here you could send an email notification to the user
     except User.DoesNotExist:
-        pass
+        return
+    if not _matches_current_subscription(user, invoice_sub_id):
+        return
+    user.subscription_status = 'past_due'
+    user.save()
 
 
 # ============================================
