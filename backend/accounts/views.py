@@ -5430,79 +5430,21 @@ def search_posts_view(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def upgrade_account_view(request):
-    """Upgrade a user account to talent or agency"""
-    user = request.user
-    
-    # Only allow user accounts to upgrade
-    if user.account_type != 'user':
-        return Response({
-            'error': 'Only user accounts can be upgraded. Your current account type is already set.'
-        }, status=status.HTTP_400_BAD_REQUEST)
-    
-    # Get the new account type from request
-    new_account_type = request.data.get('account_type')
-    agency_tier = request.data.get('agency_tier', None)
-    
-    if new_account_type not in ['talent', 'agency']:
-        return Response({
-            'error': 'Invalid account type. Choose either "talent" or "agency".'
-        }, status=status.HTTP_400_BAD_REQUEST)
-    
-    # Validate agency tier if upgrading to agency
-    if new_account_type == 'agency':
-        if not agency_tier or agency_tier not in ['tier1', 'tier2']:
-            return Response({
-                'error': 'Invalid or missing agency tier. Choose either "tier1" or "tier2".'
-            }, status=status.HTTP_400_BAD_REQUEST)
-    
-    # Reject upgrades that would collide with the per-email/per-account-type
-    # unique constraints. Without this check the DB would raise IntegrityError
-    # and Django would return a 500 HTML page.
-    conflict = User.objects.filter(
-        email__iexact=user.email,
-        account_type=new_account_type,
-    ).exclude(pk=user.pk).exists()
-    if conflict:
-        return Response({
-            'error': (
-                f'Another account with this email is already a {new_account_type}. '
-                'Please sign in to that account instead, or use a different email.'
-            )
-        }, status=status.HTTP_409_CONFLICT)
+    """Legacy no-op — role changes must go through Stripe Checkout.
 
-    # Update account type
-    user.account_type = new_account_type
-
-    # Set the upgrade date
-    from django.utils import timezone
-    user.upgraded_at = timezone.now()
-
-    if new_account_type == 'talent':
-        user.agency_tier = None  # Clear agency tier for talent accounts
-    elif new_account_type == 'agency':
-        user.agency_tier = agency_tier
-        # Generate agency invite code
-        if not user.agency_invite_code:
-            user.agency_invite_code = uuid.uuid4().hex[:32]
-
-    # Safety net — races between the check above and save could still trigger
-    # the unique constraint. Convert to a clean 409 instead of a 500.
-    from django.db import IntegrityError
-    try:
-        user.save()
-    except IntegrityError:
-        logger.exception('Account upgrade IntegrityError for user_id=%s', user.pk)
-        return Response({
-            'error': (
-                f'Another account with this email is already a {new_account_type}. '
-                'Please sign in to that account instead, or use a different email.'
-            )
-        }, status=status.HTTP_409_CONFLICT)
-
+    Historically this endpoint flipped account_type synchronously, which let
+    unpaid clients grant themselves paid roles. It's kept here so any old
+    client still hitting `/auth/account/upgrade/` gets a clear 410 pointing at
+    the payment flow rather than silently succeeding.
+    """
     return Response({
-        'message': f'Account successfully upgraded to {new_account_type}',
-        'user': UserSerializer(user).data
-    }, status=status.HTTP_200_OK)
+        'error': (
+            'This endpoint is retired. Paid roles are granted only after a '
+            'successful Stripe payment. Start a checkout session via '
+            'POST /auth/payments/create-checkout-session/ instead.'
+        ),
+        'next': '/auth/payments/create-checkout-session/',
+    }, status=status.HTTP_410_GONE)
 
 
 # ===== Stripe Payment Views =====
