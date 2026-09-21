@@ -2629,9 +2629,33 @@ def update_profile_view(request):
     """
     from django.core.exceptions import ValidationError
     from django.core.validators import validate_email
+    import re
 
     user = request.user
     update_fields = []
+
+    if 'username' in request.data:
+        raw_username = request.data.get('username') or ''
+        if not isinstance(raw_username, str):
+            return Response({'error': 'username must be a string.'}, status=status.HTTP_400_BAD_REQUEST)
+        new_username = raw_username.strip()
+        # Same shape rules signup uses: 3-30 chars, alphanumerics plus . _ -
+        if not re.fullmatch(r'[A-Za-z0-9._-]{3,30}', new_username):
+            return Response(
+                {'error': 'Username must be 3–30 characters and use only letters, numbers, dots, underscores, or hyphens.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if new_username.lower() != (user.username or '').lower():
+            # Uniqueness is case-insensitive here to prevent lookalike squatting
+            # even though the DB constraint on `username` is case-sensitive.
+            conflict = User.objects.filter(username__iexact=new_username).exclude(pk=user.pk).exists()
+            if conflict:
+                return Response(
+                    {'error': 'This username is already taken.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            user.username = new_username
+            update_fields.append('username')
 
     if 'name' in request.data:
         name = request.data.get('name') or ''

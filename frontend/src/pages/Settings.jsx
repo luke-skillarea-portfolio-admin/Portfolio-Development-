@@ -27,7 +27,8 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
     const startEditProfile = (field) => {
         setProfileError('');
         setEditingField(field);
-        setDraftValue(field === 'name' ? (user?.name || '') : (user?.email || ''));
+        const current = { username: user?.username, name: user?.name, email: user?.email }[field];
+        setDraftValue(current || '');
     };
 
     const cancelEditProfile = () => {
@@ -219,10 +220,20 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                 <div className="settings-section">
                     <h2 className="settings-section-title">Account Information</h2>
                     <div className="user-info-card">
-                        <div className="user-info-item">
-                            <span className="user-info-label">Username</span>
-                            <span className="user-info-value">{user?.username || "N/A"}</span>
-                        </div>
+                        <EditableInfoRow
+                            label="Username"
+                            value={user?.username}
+                            placeholder="pick a username"
+                            isEditing={editingField === 'username'}
+                            draft={draftValue}
+                            setDraft={setDraftValue}
+                            onStart={() => startEditProfile('username')}
+                            onCancel={cancelEditProfile}
+                            onSave={saveEditProfile}
+                            saving={profileSaving}
+                            inputType="text"
+                            maxLength={30}
+                        />
 
                         <EditableInfoRow
                             label="Name"
