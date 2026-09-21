@@ -584,6 +584,10 @@ export const messagesAPI = {
   getUnreadSummary: async () => {
     return apiRequest('/auth/messages/unread-summary/');
   },
+
+  // Delete one of the caller's own DM messages. Backend rejects non-senders.
+  deleteMessage: async (messageId) =>
+    apiRequest(`/auth/messages/messages/${messageId}/`, { method: 'DELETE' }),
 };
 
 // Videos API functions
@@ -1144,6 +1148,10 @@ export const groupsAPI = {
       }),
     });
   },
+
+  // Delete one of the caller's own group messages. Only the sender.
+  deleteGroupMessage: async (groupId, messageId) =>
+    apiRequest(`/auth/groups/${groupId}/messages/${messageId}/`, { method: 'DELETE' }),
 
   // Get invite link (admin only)
   getInviteLink: async (groupId) => {

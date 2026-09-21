@@ -3834,6 +3834,41 @@ def send_message_view(request, conversation_id):
 
 
 @csrf_exempt
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_message_view(request, message_id):
+    """Delete a DM message. Only the sender can delete their own message.
+
+    Attachment blobs on R2 are intentionally left behind — cheap enough at
+    R2 pricing and cleaning them up on delete introduces failure modes
+    (partial deletes, replay-in-flight, etc.) we don't need right now.
+    """
+    try:
+        message = Message.objects.select_related('sender').get(id=message_id)
+    except Message.DoesNotExist:
+        return Response({'error': 'Message not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if message.sender_id != request.user.id:
+        return Response({'error': 'You can only delete your own messages.'}, status=status.HTTP_403_FORBIDDEN)
+    message.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@csrf_exempt
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_group_message_view(request, group_id, message_id):
+    """Delete a group message. Only the sender can delete their own message."""
+    try:
+        message = GroupMessage.objects.select_related('sender', 'group').get(id=message_id, group_id=group_id)
+    except GroupMessage.DoesNotExist:
+        return Response({'error': 'Message not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if message.sender_id != request.user.id:
+        return Response({'error': 'You can only delete your own messages.'}, status=status.HTTP_403_FORBIDDEN)
+    message.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@csrf_exempt
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
 def mark_message_read_view(request, message_id):

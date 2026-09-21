@@ -214,6 +214,7 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                             messages={messages}
                             currentUser={currentUser}
                             onReply={handleReply}
+                            onMessageDeleted={(id) => setMessages((prev) => prev.filter((m) => m.id !== id))}
                             messageRefs={messageRefs}
                         />
                         <div ref={messagesEndRef} />

@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
-import { messageReportsAPI } from '../../services/api';
-import { X, Reply, Flag } from 'lucide-react';
+import { useState } from 'react';
+import { messageReportsAPI, messagesAPI } from '../../services/api';
+import { X, MoreVertical } from 'lucide-react';
+import MessageActionsMenu from './MessageActionsMenu';
 import '../../styles/Messages.css';
 
 const REPORT_REASONS = [
@@ -10,17 +11,15 @@ const REPORT_REASONS = [
     { value: 'impersonation', label: 'Impersonation' },
 ];
 
-const LONG_PRESS_DURATION = 500;
-
-export default function MessageList({ messages, currentUser, onReply, messageRefs }) {
+export default function MessageList({ messages, currentUser, onReply, onMessageDeleted, messageRefs }) {
     const [expandedMedia, setExpandedMedia] = useState(null);
-    const [optionsModal, setOptionsModal] = useState(null); // New: options modal (Reply/Report)
+    // Anchored actions menu (three-dots click). `anchorRect` positions the
+    // popover relative to the icon that was clicked.
+    const [actionMenu, setActionMenu] = useState(null); // { message, anchorRect }
     const [reportModal, setReportModal] = useState(null);
     const [selectedReason, setSelectedReason] = useState('');
     const [reportNote, setReportNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
-    const longPressTimer = useRef(null);
-    const longPressTriggered = useRef(false);
 
     const formatTime = (dateString) => {
         if (!dateString) return '';
@@ -32,44 +31,46 @@ export default function MessageList({ messages, currentUser, onReply, messageRef
         return `${displayHours}:${minutes.toString().padStart(2, '0')} ${ampm}`;
     };
 
-    const handleLongPressStart = (message) => {
-        longPressTriggered.current = false;
-        longPressTimer.current = setTimeout(() => {
-            longPressTriggered.current = true;
-            // Show options modal instead of report modal directly
-            setOptionsModal({
-                message: message,
-                canReport: message.sender_id !== currentUser.id, // Can't report your own messages
-            });
-        }, LONG_PRESS_DURATION);
+    // Three-dots click: open the anchored actions menu at the icon's position.
+    const openActionMenu = (message, iconEl) => {
+        const rect = iconEl?.getBoundingClientRect();
+        if (!rect) return;
+        setActionMenu({ message, anchorRect: rect });
     };
 
-    const handleLongPressEnd = () => {
-        if (longPressTimer.current) {
-            clearTimeout(longPressTimer.current);
-            longPressTimer.current = null;
+    // Copy is meaningful only when there's textual content — for attachment-
+    // only messages we grey the item out in the menu.
+    const canCopyMessage = (m) => !!(m?.content && m.content.trim());
+
+    const handleCopy = async (message) => {
+        try {
+            await navigator.clipboard.writeText(message.content || '');
+        } catch {
+            // Older browsers / non-secure contexts — best-effort fallback.
+            const ta = document.createElement('textarea');
+            ta.value = message.content || '';
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch { /* noop */ }
+            document.body.removeChild(ta);
         }
     };
 
-    const handleContextMenu = (e) => {
-        e.preventDefault();
+    const handleReportSelected = (message) => {
+        setReportModal({ messageId: message.id, senderUsername: message.sender_username });
+        setSelectedReason('');
+        setReportNote('');
     };
 
-    const handleOptionSelect = (option) => {
-        const message = optionsModal?.message;
-        setOptionsModal(null);
-
-        if (option === 'reply' && message) {
-            if (onReply) {
-                onReply(message);
-            }
-        } else if (option === 'report' && message) {
-            setReportModal({
-                messageId: message.id,
-                senderUsername: message.sender_username,
-            });
-            setSelectedReason('');
-            setReportNote('');
+    const handleDeleteSelected = async (message) => {
+        if (!window.confirm('Delete this message? This cannot be undone.')) return;
+        try {
+            await messagesAPI.deleteMessage(message.id);
+            if (onMessageDeleted) onMessageDeleted(message.id);
+        } catch (err) {
+            alert(err?.message || 'Failed to delete message.');
         }
     };
 
@@ -131,14 +132,15 @@ export default function MessageList({ messages, currentUser, onReply, messageRef
                                 }
                             }}
                             className={`message-item ${isOwnMessage ? 'own-message' : 'other-message'}`}
-                            onTouchStart={() => handleLongPressStart(message)}
-                            onTouchEnd={handleLongPressEnd}
-                            onTouchCancel={handleLongPressEnd}
-                            onMouseDown={() => handleLongPressStart(message)}
-                            onMouseUp={handleLongPressEnd}
-                            onMouseLeave={handleLongPressEnd}
-                            onContextMenu={handleContextMenu}
                         >
+                            <button
+                                type="button"
+                                className="message-actions-trigger"
+                                aria-label="Message actions"
+                                onClick={(e) => { e.stopPropagation(); openActionMenu(message, e.currentTarget); }}
+                            >
+                                <MoreVertical size={16} />
+                            </button>
                             <div className="message-content">
                                 {/* Reply Preview */}
                                 {replyData && (
@@ -233,34 +235,18 @@ export default function MessageList({ messages, currentUser, onReply, messageRef
                 </div>
             )}
 
-            {/* Options Modal (Reply/Report) */}
-            {optionsModal && (
-                <div className="message-options-overlay" onClick={() => setOptionsModal(null)}>
-                    <div className="message-options-modal" onClick={(e) => e.stopPropagation()}>
-                        <button
-                            className="message-option-btn"
-                            onClick={() => handleOptionSelect('reply')}
-                        >
-                            <Reply size={20} />
-                            <span>Reply</span>
-                        </button>
-                        {optionsModal.canReport && (
-                            <button
-                                className="message-option-btn message-option-report"
-                                onClick={() => handleOptionSelect('report')}
-                            >
-                                <Flag size={20} />
-                                <span>Report</span>
-                            </button>
-                        )}
-                        <button
-                            className="message-option-btn message-option-cancel"
-                            onClick={() => setOptionsModal(null)}
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                </div>
+            {/* Anchored actions menu — three-dots click. */}
+            {actionMenu && (
+                <MessageActionsMenu
+                    anchorRect={actionMenu.anchorRect}
+                    isOwnMessage={actionMenu.message.sender_id === currentUser.id}
+                    canCopy={canCopyMessage(actionMenu.message)}
+                    onReply={() => onReply && onReply(actionMenu.message)}
+                    onCopy={() => handleCopy(actionMenu.message)}
+                    onReport={() => handleReportSelected(actionMenu.message)}
+                    onDelete={() => handleDeleteSelected(actionMenu.message)}
+                    onClose={() => setActionMenu(null)}
+                />
             )}
 
             {/* Report Modal */}

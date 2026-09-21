@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { groupsAPI, messagesAPI, messageReportsAPI } from '../../services/api';
-import { ArrowLeft, Send, Settings, Users, Link, UserPlus, LogOut, Image, X, Loader, Reply, Flag } from 'lucide-react';
+import { ArrowLeft, Send, Settings, Users, Link, UserPlus, LogOut, Image, X, Loader } from 'lucide-react';
 import MediaCaptionModal from './MediaCaptionModal';
+import MessageActionsMenu from './MessageActionsMenu';
+import { MoreVertical } from 'lucide-react';
 import '../../styles/Messages.css';
 
 const REPORT_REASONS = [
@@ -35,7 +37,8 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     const [uploading, setUploading] = useState(false);
     const [pendingBatch, setPendingBatch] = useState(null);
     const [expandedMedia, setExpandedMedia] = useState(null);
-    const [optionsModal, setOptionsModal] = useState(null); // New: options modal (Reply/Report)
+    // Anchored actions menu: { message, anchorRect } while open.
+    const [actionMenu, setActionMenu] = useState(null);
     const [reportModal, setReportModal] = useState({ show: false, message: null });
     const [selectedReason, setSelectedReason] = useState('');
     const [reportNote, setReportNote] = useState('');
@@ -45,8 +48,6 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
     const messageRefs = useRef({});
     const inputRef = useRef(null);
     const fileInputRef = useRef(null);
-    const longPressTimer = useRef(null);
-    const longPressTriggered = useRef(false);
 
     const isAdmin = group.my_role === 'admin';
 
@@ -220,40 +221,38 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
         }
     };
 
-    const handleLongPressStart = (msg) => {
-        longPressTriggered.current = false;
-        longPressTimer.current = setTimeout(() => {
-            longPressTriggered.current = true;
-            // Show options modal instead of report modal directly
-            setOptionsModal({
-                message: msg,
-                canReport: msg.sender !== currentUser.id,
-            });
-        }, LONG_PRESS_DURATION);
+    // Anchored actions menu — triggered by the three-dots icon on each message.
+    const openActionMenu = (msg, iconEl) => {
+        const rect = iconEl?.getBoundingClientRect();
+        if (!rect) return;
+        setActionMenu({ message: msg, anchorRect: rect });
     };
-
-    const handleLongPressEnd = () => {
-        if (longPressTimer.current) {
-            clearTimeout(longPressTimer.current);
-            longPressTimer.current = null;
+    const canCopyMessage = (m) => !!(m?.content && m.content.trim());
+    const handleCopy = async (message) => {
+        try {
+            await navigator.clipboard.writeText(message.content || '');
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = message.content || '';
+            ta.style.position = 'fixed'; ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch { /* noop */ }
+            document.body.removeChild(ta);
         }
     };
-
-    const handleContextMenu = (e) => {
-        e.preventDefault();
+    const handleReportSelected = (message) => {
+        setReportModal({ show: true, message });
+        setSelectedReason('');
+        setReportNote('');
     };
-
-    const handleOptionSelect = (option) => {
-        const message = optionsModal?.message;
-        setOptionsModal(null);
-
-        if (option === 'reply' && message) {
-            setReplyingTo(message);
-            inputRef.current?.focus();
-        } else if (option === 'report' && message) {
-            setReportModal({ show: true, message });
-            setSelectedReason('');
-            setReportNote('');
+    const handleDeleteSelected = async (message) => {
+        if (!window.confirm('Delete this message? This cannot be undone.')) return;
+        try {
+            await groupsAPI.deleteGroupMessage(group.id, message.id);
+            setMessages((prev) => prev.filter((m) => m.id !== message.id));
+        } catch (err) {
+            alert(err?.message || 'Failed to delete message.');
         }
     };
 
@@ -381,13 +380,6 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                         key={msg.id}
                                         ref={(el) => { messageRefs.current[msg.id] = el; }}
                                         className={`message ${isOwnMessage ? 'message-sent' : 'message-received'} ${!isOwnMessage ? 'message-with-avatar' : ''}`}
-                                        onTouchStart={() => handleLongPressStart(msg)}
-                                        onTouchEnd={handleLongPressEnd}
-                                        onTouchCancel={handleLongPressEnd}
-                                        onMouseDown={() => handleLongPressStart(msg)}
-                                        onMouseUp={handleLongPressEnd}
-                                        onMouseLeave={handleLongPressEnd}
-                                        onContextMenu={handleContextMenu}
                                     >
                                         {!isOwnMessage && (
                                             <div className={`message-avatar-container ${!showAvatar ? 'avatar-placeholder' : ''}`}>
@@ -402,10 +394,18 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                                 )}
                                             </div>
                                         )}
-                                        <div className="message-content-wrapper">
+                                        <div className="message-content-wrapper" style={{ position: 'relative' }}>
                                             {showName && (
                                                 <span className="message-sender-name">{msg.sender_data?.username}</span>
                                             )}
+                                            <button
+                                                type="button"
+                                                className="message-actions-trigger group-actions-trigger"
+                                                aria-label="Message actions"
+                                                onClick={(e) => { e.stopPropagation(); openActionMenu(msg, e.currentTarget); }}
+                                            >
+                                                <MoreVertical size={16} />
+                                            </button>
                                             <div className="message-bubble">
                                                 {/* Reply Preview */}
                                                 {replyData && (
@@ -598,34 +598,18 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                 </div>
             )}
 
-            {/* Options Modal (Reply/Report) */}
-            {optionsModal && (
-                <div className="message-options-overlay" onClick={() => setOptionsModal(null)}>
-                    <div className="message-options-modal" onClick={(e) => e.stopPropagation()}>
-                        <button
-                            className="message-option-btn"
-                            onClick={() => handleOptionSelect('reply')}
-                        >
-                            <Reply size={20} />
-                            <span>Reply</span>
-                        </button>
-                        {optionsModal.canReport && (
-                            <button
-                                className="message-option-btn message-option-report"
-                                onClick={() => handleOptionSelect('report')}
-                            >
-                                <Flag size={20} />
-                                <span>Report</span>
-                            </button>
-                        )}
-                        <button
-                            className="message-option-btn message-option-cancel"
-                            onClick={() => setOptionsModal(null)}
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                </div>
+            {/* Anchored actions menu — three-dots click. */}
+            {actionMenu && (
+                <MessageActionsMenu
+                    anchorRect={actionMenu.anchorRect}
+                    isOwnMessage={actionMenu.message.sender === currentUser.id}
+                    canCopy={canCopyMessage(actionMenu.message)}
+                    onReply={() => { setReplyingTo(actionMenu.message); inputRef.current?.focus(); }}
+                    onCopy={() => handleCopy(actionMenu.message)}
+                    onReport={() => handleReportSelected(actionMenu.message)}
+                    onDelete={() => handleDeleteSelected(actionMenu.message)}
+                    onClose={() => setActionMenu(null)}
+                />
             )}
 
             {/* Report Modal */}
