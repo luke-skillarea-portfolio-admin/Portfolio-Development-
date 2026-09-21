@@ -1470,15 +1470,19 @@ class PostFolder(models.Model):
         return posts_folder
 
 
-# Signal to create default folders for new users
-from django.db.models.signals import post_save
-from django.dispatch import receiver
-
-@receiver(post_save, sender=User)
-def create_default_folders_for_new_user(sender, instance, created, **kwargs):
-    """Create default folder structure when a new user is created"""
-    if created:
-        PostFolder.create_default_structure(instance)
+# The old PostFolder "Default" bucket ('Posts / Videos / Images') is no
+# longer surfaced anywhere in the app - the live folder system uses
+# Subfolder, and orphan posts were migrated to an 'Uncategorized' subfolder
+# by migration 0049. Disabling the auto-create signal so new users no
+# longer get dead PostFolder rows on signup.
+#
+# from django.db.models.signals import post_save
+# from django.dispatch import receiver
+#
+# @receiver(post_save, sender=User)
+# def create_default_folders_for_new_user(sender, instance, created, **kwargs):
+#     if created:
+#         PostFolder.create_default_structure(instance)
         
 # -----------------------------------------------------------------------------
 # Collaboration count — live-computed. The denormalized `User.collaboration_count`
