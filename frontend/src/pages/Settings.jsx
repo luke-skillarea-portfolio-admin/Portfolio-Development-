@@ -13,7 +13,7 @@ import {
 } from "../utils/browserNotifications";
 
 export default function Settings({ onNavigate, onNavigateToMainProfile, onNavigateToAdmin, onNavigateToBio }) {
-    const { user, logout, deleteAccount, checkAuth } = useAuth();
+    const { user, logout, deleteAccount, applyUserUpdate } = useAuth();
 
     const isAdmin = user?.account_type === 'admin';
 
@@ -43,8 +43,12 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
         setProfileError('');
         try {
             const payload = { [editingField]: draftValue.trim() };
-            await authAPI.updateProfile(payload);
-            await checkAuth(); // pull refreshed user into context
+            const response = await authAPI.updateProfile(payload);
+            // Backend echoes the fresh user object — apply it directly so the
+            // UI reflects the change without a second /me/ round-trip.
+            if (response?.user) {
+                applyUserUpdate(response.user);
+            }
             setEditingField(null);
             setDraftValue('');
         } catch (err) {

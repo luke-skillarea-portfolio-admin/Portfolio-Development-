@@ -178,6 +178,13 @@ export function AuthProvider({ children }) {
     }
   };
 
+  // Apply a fresh user snapshot (e.g. the object returned from a PATCH
+  // endpoint) directly into context, bypassing an extra /me/ round-trip.
+  // Callers should treat this as the authoritative view of the user.
+  const applyUserUpdate = (nextUser) => {
+    if (nextUser) setUser(nextUser);
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -187,6 +194,7 @@ export function AuthProvider({ children }) {
       register,
       logout,
       checkAuth,
+      applyUserUpdate,
       verifyEmail,
       resendVerification,
       passwordResetRequest,
