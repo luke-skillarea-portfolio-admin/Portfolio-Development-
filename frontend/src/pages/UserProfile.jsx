@@ -540,39 +540,56 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
 
                     {/* Content Grid */}
                     <div className="content-section">
-                        <div className="content-tabs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginTop: '20px' }}>
-                            <div className="content-tab active">
-                                <FiGrid size={18} />
-                                <span>{viewMode === 'posts' ? 'Posts' : 'Folders'}</span>
-                            </div>
-                            <button 
-                                className="toggle-view-btn" 
-                                onClick={toggleViewMode}
+                        {/* Segmented view toggle: Posts (grid) | Folders - mirrors MainProfile
+                            so viewing someone else's profile feels like your own. */}
+                        <div className="content-tabs" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '20px' }}>
+                            <div
+                                role="tablist"
+                                aria-label="Profile content view"
                                 style={{
-                                    background: 'rgba(74, 158, 255, 0.2)',
-                                    border: '1px solid rgba(74, 158, 255, 0.4)',
-                                    borderRadius: '12px',
-                                    padding: '4px',
-                                    cursor: 'pointer',
-                                    color: '#74a0ff',
-                                    transition: 'all 0.2s ease',
-                                    width: '50px',
-                                    height: '50px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center'
-                                }}
-                                onMouseEnter={(e) => {
-                                    e.target.style.backgroundColor = 'rgba(74, 158, 255, 0.3)';
-                                    e.target.style.borderColor = 'rgba(74, 158, 255, 0.6)';
-                                }}
-                                onMouseLeave={(e) => {
-                                    e.target.style.backgroundColor = 'rgba(74, 158, 255, 0.2)';
-                                    e.target.style.borderColor = 'rgba(74, 158, 255, 0.4)';
+                                    display: 'inline-flex',
+                                    background: 'rgba(255, 255, 255, 0.04)',
+                                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                                    borderRadius: '10px',
+                                    padding: '3px',
+                                    gap: '2px',
                                 }}
                             >
-                                <FiFolder size={16} />
-                            </button>
+                                {[
+                                    { key: 'posts', label: 'Posts', Icon: FiGrid },
+                                    { key: 'folders', label: 'Folders', Icon: FiFolder },
+                                ].map(({ key, label, Icon }) => {
+                                    const isActive = viewMode === key;
+                                    return (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isActive}
+                                            onClick={() => (viewMode === key ? null : toggleViewMode())}
+                                            style={{
+                                                width: 'auto',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '6px',
+                                                padding: '7px 14px',
+                                                borderRadius: '8px',
+                                                border: 'none',
+                                                fontSize: '13px',
+                                                fontWeight: 600,
+                                                cursor: isActive ? 'default' : 'pointer',
+                                                fontFamily: 'inherit',
+                                                background: isActive ? 'rgba(74, 158, 255, 0.22)' : 'transparent',
+                                                color: isActive ? '#74a0ff' : '#9aa3ad',
+                                                transition: 'background 0.15s, color 0.15s',
+                                            }}
+                                        >
+                                            <Icon size={15} />
+                                            <span>{label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
 
                         {viewMode === 'posts' ? (
@@ -732,39 +749,9 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                 </div>
                             ) : (
                                 <div className="folders-view">
-                                    {/* Default Folder */}
-                                    <div className="folder-main-section" style={{
-                                        marginBottom: '20px',
-                                        padding: '16px',
-                                        border: '1px solid rgba(116, 116, 116, 0.2)',
-                                        borderRadius: '8px',
-                                        backgroundColor: 'rgba(116, 116, 116, 0.05)'
-                                    }}>
-                                        <button
-                                            className="folder-main-button"
-                                            onClick={() => handleFolderClick({ name: 'Default', type: 'public' }, false)}
-                                            style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                width: '100%',
-                                                background: 'none',
-                                                border: 'none',
-                                                color: 'rgba(255, 255, 255, 0.9)',
-                                                cursor: 'pointer',
-                                                padding: '8px 0'
-                                            }}
-                                        >
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <FiFolder size={18} color="#747474" />
-                                                <span style={{ fontSize: '16px', fontWeight: '600' }}>Default</span>
-                                                <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
-                                                    ({(contentData.public?.videos?.length || 0) + (contentData.public?.photo_posts?.length || 0)} items)
-                                                </span>
-                                            </div>
-                                            <FiFolder size={16} />
-                                        </button>
-                                    </div>
+                                    {/* Legacy "Default" tile removed - orphan posts were migrated to
+                                        an "Uncategorized" subfolder by backend migration 0049 and
+                                        surface as a regular folder in the grid below. */}
 
                                     {/* All Folders with their Subfolders */}
                                     <div className="all-folders" style={{ marginBottom: '20px' }}>

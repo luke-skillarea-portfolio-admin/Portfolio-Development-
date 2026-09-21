@@ -410,40 +410,9 @@ export default function AgencyTalentManager({ talentId, talentUsername, onBack, 
                             </div>
                         ) : (
                             <div className="folders-view">
-                                {/* Default Folder */}
-                                <div className="folder-main-section" style={{
-                                    marginTop: '16px',
-                                    marginBottom: '20px',
-                                    padding: '16px',
-                                    border: '1px solid rgba(116, 116, 116, 0.2)',
-                                    borderRadius: '8px',
-                                    backgroundColor: 'rgba(116, 116, 116, 0.05)'
-                                }}>
-                                    <button
-                                        className="folder-main-button"
-                                        onClick={() => handleFolderClick({ name: 'Default', type: 'public' }, false)}
-                                        style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            width: '100%',
-                                            background: 'none',
-                                            border: 'none',
-                                            color: 'rgba(255, 255, 255, 0.9)',
-                                            cursor: 'pointer',
-                                            padding: '8px 0'
-                                        }}
-                                    >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <FiFolder size={18} color="#747474" />
-                                            <span style={{ fontSize: '16px', fontWeight: '600' }}>Default</span>
-                                            <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
-                                                ({(contentData.public?.videos?.length || 0) + (contentData.public?.photo_posts?.length || 0)} items)
-                                            </span>
-                                        </div>
-                                        <FiFolder size={16} />
-                                    </button>
-                                </div>
+                                {/* Legacy "Default" tile removed - orphan posts were migrated to
+                                    an "Uncategorized" subfolder by backend migration 0049 and
+                                    surface as a regular folder in the grid below. */}
 
                                 {/* All Folders with their Subfolders */}
                                 <div className="all-folders" style={{ marginBottom: '20px' }}>
