@@ -30,7 +30,7 @@ class User(AbstractUser):
     account_type = models.CharField(
         max_length=20,
         choices=ACCOUNT_TYPE_CHOICES,
-        default='talent'
+        default='user'
     )
     privacy_setting = models.CharField(
         max_length=10,
