@@ -133,15 +133,15 @@ export default function MessageList({ messages, currentUser, onReply, onMessageD
                             }}
                             className={`message-item ${isOwnMessage ? 'own-message' : 'other-message'}`}
                         >
-                            <button
-                                type="button"
-                                className="message-actions-trigger"
-                                aria-label="Message actions"
-                                onClick={(e) => { e.stopPropagation(); openActionMenu(message, e.currentTarget); }}
-                            >
-                                <MoreVertical size={16} />
-                            </button>
                             <div className="message-content">
+                                <button
+                                    type="button"
+                                    className="message-actions-trigger"
+                                    aria-label="Message actions"
+                                    onClick={(e) => { e.stopPropagation(); openActionMenu(message, e.currentTarget); }}
+                                >
+                                    <MoreVertical size={14} />
+                                </button>
                                 {/* Reply Preview */}
                                 {replyData && (
                                     <div

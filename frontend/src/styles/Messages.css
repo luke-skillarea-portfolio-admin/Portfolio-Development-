@@ -308,68 +308,57 @@
     max-width: 75%;
     min-width: 0;
     width: fit-content;
-    align-items: center;
-    gap: 4px;
-    position: relative;
 }
 
 .message-item.own-message {
     align-self: flex-end;
-    /* own messages: bubble first, trigger after (looks right of bubble) */
-    flex-direction: row-reverse;
 }
 
 .message-item.other-message {
     align-self: flex-start;
 }
 
-/* Three-dots trigger sits beside the bubble. Faint by default, fully visible
-   on hover so it doesn't compete with the message content. */
+/* Three-dots trigger sits inside the bubble at the top-right corner. Kept
+   absolute so revealing it never changes layout — that avoids the horizontal
+   scroll jiggle we hit when the trigger lived beside the bubble. */
 .message-actions-trigger {
-    width: 26px;
-    height: 26px;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: transparent;
+    background: rgba(0, 0, 0, 0.28);
     border: none;
-    color: rgba(255, 255, 255, 0.35);
+    color: rgba(255, 255, 255, 0.85);
     border-radius: 50%;
     cursor: pointer;
-    flex-shrink: 0;
     opacity: 0;
-    transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+    visibility: hidden;                    /* keeps it truly non-interactive */
+    pointer-events: none;
+    transition: opacity 0.15s ease, background 0.15s ease;
+    z-index: 2;
 }
 .message-item:hover .message-actions-trigger,
+.message:hover .message-actions-trigger,
 .message-actions-trigger:focus-visible {
     opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
 }
 .message-actions-trigger:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.9);
+    background: rgba(0, 0, 0, 0.45);
 }
-/* On touch devices there's no hover — keep the trigger always visible. */
+/* On touch devices, no hover — always show the trigger faintly. */
 @media (hover: none) {
-    .message-actions-trigger { opacity: 0.6; }
-    .message-actions-trigger:hover { opacity: 1; }
-}
-
-/* Group chat: the three-dots is anchored inside the .message-content-wrapper
-   (own on the left of the bubble, others on the right), floating just outside
-   the bubble edge so it doesn't overlap avatars. */
-.group-actions-trigger {
-    position: absolute;
-    top: 6px;
-    right: -30px;
-}
-.message-sent .group-actions-trigger {
-    left: -30px;
-    right: auto;
-}
-.message:hover .group-actions-trigger,
-.group-actions-trigger:focus-visible {
-    opacity: 1;
+    .message-actions-trigger {
+        opacity: 0.7;
+        visibility: visible;
+        pointer-events: auto;
+    }
 }
 
 .message-content {

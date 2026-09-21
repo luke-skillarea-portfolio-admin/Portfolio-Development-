@@ -394,19 +394,19 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                                 )}
                                             </div>
                                         )}
-                                        <div className="message-content-wrapper" style={{ position: 'relative' }}>
+                                        <div className="message-content-wrapper">
                                             {showName && (
                                                 <span className="message-sender-name">{msg.sender_data?.username}</span>
                                             )}
-                                            <button
-                                                type="button"
-                                                className="message-actions-trigger group-actions-trigger"
-                                                aria-label="Message actions"
-                                                onClick={(e) => { e.stopPropagation(); openActionMenu(msg, e.currentTarget); }}
-                                            >
-                                                <MoreVertical size={16} />
-                                            </button>
-                                            <div className="message-bubble">
+                                            <div className="message-bubble" style={{ position: 'relative' }}>
+                                                <button
+                                                    type="button"
+                                                    className="message-actions-trigger"
+                                                    aria-label="Message actions"
+                                                    onClick={(e) => { e.stopPropagation(); openActionMenu(msg, e.currentTarget); }}
+                                                >
+                                                    <MoreVertical size={14} />
+                                                </button>
                                                 {/* Reply Preview */}
                                                 {replyData && (
                                                     <div
