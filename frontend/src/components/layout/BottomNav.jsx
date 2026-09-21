@@ -1,7 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import "../../styles/BottomNav.css";
 import { BOTTOM_NAV_ITEMS } from "../../constants/navigation";
 import { messagesAPI, notificationsAPI } from "../../services/api";
+import { useAuth } from "../../hooks/useAuth";
+import { canPost } from "../../utils/permissions";
 import {
     maybeShowBrowserNotification,
     playNotificationBeep,
@@ -19,6 +21,15 @@ import {
 const BADGE_KEYS = { notifications: 'notifications', messages: 'messages' };
 
 export default function BottomNav({ onNavigate }) {
+    const { user } = useAuth();
+    // Hide the Post tab entirely for accounts that aren't allowed to post
+    // (user / admin / superadmin). Backed by the same allowlist the backend
+    // upload views enforce, so what the UI shows always matches server rules.
+    const visibleNavItems = useMemo(
+        () => BOTTOM_NAV_ITEMS.filter((item) => (item.key === 'post' ? canPost(user) : true)),
+        [user],
+    );
+
     const [counts, setCounts] = useState({ notifications: 0, messages: 0 });
     // Tracks the previous message count so we can detect a jump and fire a
     // browser notification. `null` on the first refresh so we don't notify
@@ -96,7 +107,7 @@ export default function BottomNav({ onNavigate }) {
 
     return (
         <nav className="bottomNav">
-            {BOTTOM_NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const badge = badgeFor(item.key);
 

@@ -147,16 +147,13 @@ class VideoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Only allow talent and agency_talent to post (not admin, agency, or user).
-        # Check account_type explicitly rather than _is_admin(): an admin who
-        # has impersonated a talent role for testing should be able to post
-        # as that talent, and their is_staff/is_superuser flags stay set.
-        if getattr(request.user, 'account_type', None) in ('admin', 'superadmin'):
-            return Response({'error': 'Admin accounts cannot post content.'}, status=403)
-
+        # Role restriction: only talent, agency_talent, and agency accounts
+        # can post. Everyone else (user, admin, superadmin) is blocked. We
+        # check account_type explicitly so an admin who has impersonated a
+        # posting role for testing can still upload as that role.
         acct = getattr(request.user, 'account_type', None)
-        if acct not in ('talent', 'agency_talent'):
-            return Response({'error': 'Only Talent and Agency Talent accounts can post videos.'}, status=403)
+        if acct not in ('talent', 'agency_talent', 'agency'):
+            return Response({'error': 'Only Talent, Agency Talent, and Agency accounts can post.'}, status=403)
 
         file_obj = request.FILES.get('video')
         folder_id = request.data.get('folder_id', None)
@@ -234,16 +231,13 @@ class PhotoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Only allow talent and agency_talent to post (not admin, agency, or user).
-        # Check account_type explicitly rather than _is_admin(): an admin who
-        # has impersonated a talent role for testing should be able to post
-        # as that talent, and their is_staff/is_superuser flags stay set.
-        if getattr(request.user, 'account_type', None) in ('admin', 'superadmin'):
-            return Response({'error': 'Admin accounts cannot post content.'}, status=403)
-
+        # Role restriction: only talent, agency_talent, and agency accounts
+        # can post. Everyone else (user, admin, superadmin) is blocked. We
+        # check account_type explicitly so an admin who has impersonated a
+        # posting role for testing can still upload as that role.
         acct = getattr(request.user, 'account_type', None)
-        if acct not in ('talent', 'agency_talent'):
-            return Response({'error': 'Only Talent and Agency Talent accounts can post photos.'}, status=403)
+        if acct not in ('talent', 'agency_talent', 'agency'):
+            return Response({'error': 'Only Talent, Agency Talent, and Agency accounts can post.'}, status=403)
 
         # New clients send `media` (mixed types); older clients send `images`.
         files = request.FILES.getlist('media') or request.FILES.getlist('images')
@@ -5523,30 +5517,61 @@ stripe.api_key = settings.STRIPE_SECRET_KEY
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_checkout_session_view(request):
-    """Create a Stripe Checkout Session for subscription payment"""
+    """Create a Stripe Checkout Session for a subscription plan.
+
+    Body:
+        account_type : 'talent' | 'agency' | 'agency_talent'   (desired role)
+        agency_tier  : 'tier1' | 'tier2'                       (required when account_type='agency')
+
+    Any authenticated user (including plain `user` accounts) can hit this — the
+    account_type flip happens in `handle_checkout_session_completed` AFTER
+    payment succeeds. If body params are omitted, we fall back to the caller's
+    current role/tier so already-subscribed users can create a portal-style
+    "update payment method" session for their existing plan.
+    """
     user = request.user
-    
-    # Only allow talent, agency, and agency_talent accounts to create checkout sessions
-    if user.account_type not in ['talent', 'agency', 'agency_talent']:
+
+    # Desired plan — from body if the client provided it, otherwise infer from
+    # the current account for renewals / payment-method updates.
+    desired_role = (request.data.get('account_type') or user.account_type or '').strip().lower()
+    desired_tier = (request.data.get('agency_tier') or (user.agency_tier or '')).strip().lower() or None
+
+    if desired_role not in ('talent', 'agency', 'agency_talent'):
         return Response({
-            'error': 'Only talent, agency, and agency_talent accounts can create checkout sessions.'
+            'error': 'Choose a plan: talent, agency, or agency_talent.'
         }, status=status.HTTP_400_BAD_REQUEST)
-    
+    if desired_role == 'agency' and desired_tier not in ('tier1', 'tier2'):
+        return Response({
+            'error': 'Agency plans require a tier (tier1 or tier2).'
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    # Reject checkouts that couldn't ever succeed — someone else with this
+    # email already claims the target role. Better to fail here than after
+    # the customer types their card in.
+    if desired_role != user.account_type:
+        conflict = User.objects.filter(
+            email__iexact=user.email, account_type=desired_role,
+        ).exclude(pk=user.pk).exists()
+        if conflict:
+            return Response({
+                'error': (
+                    f'Another account with this email is already a {desired_role}. '
+                    'Please sign in to that account instead, or use a different email.'
+                )
+            }, status=status.HTTP_409_CONFLICT)
+
     try:
-        # Determine price based on account type and tier
-        if user.account_type == 'talent' or user.account_type == 'agency_talent':
-            # Talent subscription: $10.99 CAD
-            price_amount = 1099  # in cents
+        # Compute price from the DESIRED plan, not the caller's current role.
+        if desired_role in ('talent', 'agency_talent'):
+            price_amount = 1099  # $10.99 CAD
             subscription_name = 'Talent Subscription'
-        elif user.account_type == 'agency':
-            tier = user.agency_tier or 'tier1'
-            if tier == 'tier1':
-                price_amount = 3999  # $39.99 CAD in cents
-                subscription_name = 'Agency Subscription - Tier 1'
-            else:  # tier2
-                price_amount = 6999  # $69.99 CAD in cents
-                subscription_name = 'Agency Subscription - Tier 2'
-        
+        elif desired_tier == 'tier1':
+            price_amount = 3999  # $39.99 CAD
+            subscription_name = 'Agency Subscription - Tier 1'
+        else:  # agency + tier2
+            price_amount = 6999  # $69.99 CAD
+            subscription_name = 'Agency Subscription - Tier 2'
+
         # Create or retrieve Stripe customer
         if user.stripe_customer_id:
             customer_id = user.stripe_customer_id
@@ -5562,13 +5587,14 @@ def create_checkout_session_view(request):
             user.stripe_customer_id = customer.id
             user.save()
             customer_id = customer.id
-        
+
         # Get the frontend URL for success/cancel redirects. Prefer the
         # request Origin (matches whatever domain the user is on), fall back
         # to settings.FRONTEND_URL so server-to-server retries still work.
         frontend_url = request.headers.get('Origin') or getattr(settings, 'FRONTEND_URL', '') or 'http://localhost:5173'
-        
-        # Create Checkout Session
+
+        # Create Checkout Session. `desired_role` + `desired_tier` in metadata
+        # is what the webhook uses to promote the account after payment.
         checkout_session = stripe.checkout.Session.create(
             customer=customer_id,
             payment_method_types=['card'],
@@ -5580,9 +5606,7 @@ def create_checkout_session_view(request):
                         'description': f'Monthly subscription for {user.username}',
                     },
                     'unit_amount': price_amount,
-                    'recurring': {
-                        'interval': 'month',
-                    },
+                    'recurring': {'interval': 'month'},
                 },
                 'quantity': 1,
             }],
@@ -5591,16 +5615,16 @@ def create_checkout_session_view(request):
             cancel_url=f'{frontend_url}/?payment=canceled',
             metadata={
                 'user_id': user.id,
-                'account_type': user.account_type,
-                'agency_tier': user.agency_tier if user.account_type == 'agency' else '',
+                'desired_role': desired_role,
+                'desired_tier': desired_tier or '',
             }
         )
-        
+
         return Response({
             'checkout_url': checkout_session.url,
             'session_id': checkout_session.id
         }, status=status.HTTP_200_OK)
-        
+
     except Exception as e:
         return Response({
             'error': f'Failed to create checkout session: {str(e)}'
@@ -5716,28 +5740,63 @@ def stripe_webhook_view(request):
 
 
 def handle_checkout_session_completed(session):
-    """Handle successful checkout session completion"""
-    user_id = session['metadata'].get('user_id')
+    """Payment succeeded — record the subscription and promote the account.
+
+    The metadata carried through Stripe from `create_checkout_session_view` is
+    the source of truth for which role the user paid for. We only flip
+    account_type here (never at plan-select time) so unpaid pickers can't
+    grant themselves talent / agency access.
+    """
+    metadata = session.get('metadata') or {}
+    user_id = metadata.get('user_id')
+    desired_role = (metadata.get('desired_role') or '').strip().lower()
+    desired_tier = (metadata.get('desired_tier') or '').strip().lower() or None
     if not user_id:
         return
 
     try:
         user = User.objects.get(id=user_id)
-        subscription_id = session.get('subscription')
+    except User.DoesNotExist:
+        return
 
-        if subscription_id:
+    # Record the Stripe-side subscription state so the app can display it.
+    subscription_id = session.get('subscription')
+    if subscription_id:
+        try:
             subscription = stripe.Subscription.retrieve(subscription_id)
             user.stripe_subscription_id = subscription_id
             user.subscription_status = subscription.status
             user.subscription_current_period_end = timezone.datetime.fromtimestamp(
                 subscription.current_period_end, tz=timezone.utc
             )
-            # Set upgraded_at if not already set (first subscription)
-            if not user.upgraded_at:
-                user.upgraded_at = timezone.now()
-            user.save()
-    except User.DoesNotExist:
-        pass
+        except Exception:  # noqa: BLE001 — never let a broken Stripe read block the role flip
+            logger.exception('Failed to hydrate subscription details for user_id=%s', user_id)
+
+    # Now that money moved, promote the account to the paid role. Defensive
+    # conflict check mirrors the pre-checkout guard, so a race on the email
+    # constraint doesn't blow up the whole webhook.
+    if desired_role in ('talent', 'agency', 'agency_talent') and user.account_type != desired_role:
+        collides = User.objects.filter(
+            email__iexact=user.email, account_type=desired_role,
+        ).exclude(pk=user.pk).exists()
+        if not collides:
+            user.account_type = desired_role
+            if desired_role == 'agency':
+                if desired_tier in ('tier1', 'tier2'):
+                    user.agency_tier = desired_tier
+                if not user.agency_invite_code:
+                    user.agency_invite_code = uuid.uuid4().hex[:32]
+            else:
+                user.agency_tier = None
+            if not user.talent_date and desired_role in ('talent', 'agency_talent'):
+                user.talent_date = timezone.now()
+            if not user.agency_date and desired_role == 'agency':
+                user.agency_date = timezone.now()
+
+    if not user.upgraded_at:
+        user.upgraded_at = timezone.now()
+
+    user.save()
 
 
 def handle_subscription_updated(subscription):

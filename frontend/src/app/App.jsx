@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
+import { canPost } from "../utils/permissions";
 import Feed from "../pages/Feed";
 import Post from "../pages/Post";
 import AdminAnalytics from "../pages/AdminAnalytics";
@@ -186,6 +187,12 @@ function AppContent() {
         } else if (key === "post") {
             if (!user) {
                 setCurrentPage("auth");
+            } else if (!canPost(user)) {
+                // Silently bounce non-posting roles back to feed. The Post
+                // tab is already hidden from the nav for these accounts —
+                // this catches deep-links or stale state that would otherwise
+                // land on the upload page and hit a backend 403.
+                setCurrentPage("feed");
             } else {
                 setCurrentPage("post");
             }

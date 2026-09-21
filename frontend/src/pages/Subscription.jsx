@@ -4,7 +4,7 @@ import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { FiArrowLeft, FiCheck, FiCreditCard } from "react-icons/fi";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
-import { authAPI, paymentsAPI } from "../services/api";
+import { paymentsAPI } from "../services/api";
 
 export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
     const { user, checkAuth } = useAuth();
@@ -50,28 +50,30 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         }
     };
 
+    // Clicking a plan tile no longer flips the account_type up front. Instead
+    // we go straight to Stripe Checkout with the desired role in metadata,
+    // and the backend webhook promotes the account only after payment
+    // succeeds. If the user cancels on Stripe, nothing changes on their
+    // account — they stay on their current role.
     const handleUpgrade = async (accountType, agencyTier = null) => {
         if (loadingPlan) return;
-
         const planKey = accountType === 'agency' ? `agency-${agencyTier}` : accountType;
         setError('');
         setSuccess('');
         setLoadingPlan(planKey);
-
         try {
-            await authAPI.upgradeAccount(accountType, agencyTier);
-            await checkAuth(); // Refresh user data
-            const subscriptionName = accountType === 'agency'
-                ? SUBSCRIPTIONS[`agency_${agencyTier}`].name
-                : SUBSCRIPTIONS[accountType].name;
-            setSuccess(`Successfully upgraded to ${subscriptionName}! You can now proceed to payment.`);
+            const response = await paymentsAPI.createCheckoutSession(accountType, agencyTier);
+            window.location.href = response.checkout_url;
         } catch (err) {
-            setError(err?.message || 'Failed to upgrade account');
-        } finally {
+            setError(err?.message || 'Failed to start checkout. Please try again.');
             setLoadingPlan(null);
         }
     };
 
+    // Used by the "Pay Now with Stripe" button on the "Payment & Billing" card
+    // for grandfathered talent/agency users - their role was already flipped
+    // by the legacy flow, so we tell Stripe to bill for the plan they already
+    // hold. Backend falls back to the current account_type when we omit args.
     const handlePayment = async () => {
         if (paymentLoading) return;
 
@@ -79,8 +81,10 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
         setPaymentLoading(true);
 
         try {
-            const response = await paymentsAPI.createCheckoutSession();
-            // Redirect to Stripe Checkout
+            const response = await paymentsAPI.createCheckoutSession(
+                user?.account_type,
+                user?.agency_tier || null,
+            );
             window.location.href = response.checkout_url;
         } catch (err) {
             setError(err?.message || 'Failed to initiate payment');
@@ -245,7 +249,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     if (!loadingPlan) e.target.style.backgroundColor = '#007bff';
                                 }}
                             >
-                                {loadingPlan === 'talent' ? 'Processing...' : 'Select Talent Subscription'}
+                                {loadingPlan === 'talent' ? 'Redirecting to Stripe…' : 'Select Talent Subscription'}
                             </button>
                         </div>
 
@@ -298,7 +302,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     if (!loadingPlan) e.target.style.backgroundColor = '#007bff';
                                 }}
                             >
-                                {loadingPlan === 'agency-tier1' ? 'Processing...' : 'Select Agency Tier 1'}
+                                {loadingPlan === 'agency-tier1' ? 'Redirecting to Stripe…' : 'Select Agency Tier 1'}
                             </button>
                         </div>
 
@@ -350,7 +354,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                                     if (!loadingPlan) e.target.style.backgroundColor = '#28a745';
                                 }}
                             >
-                                {loadingPlan === 'agency-tier2' ? 'Processing...' : 'Select Agency Tier 2'}
+                                {loadingPlan === 'agency-tier2' ? 'Redirecting to Stripe…' : 'Select Agency Tier 2'}
                             </button>
                         </div>
                     </div>

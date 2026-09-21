@@ -409,9 +409,25 @@ export const authAPI = {
 
 // Payment API functions
 export const paymentsAPI = {
-  createCheckoutSession: async () => {
+  /**
+   * Kick off a Stripe Checkout session for a subscription plan.
+   *
+   * When creating a NEW subscription from the plan picker, pass the desired
+   * role + tier — the account_type flip happens on the backend AFTER Stripe
+   * confirms payment, so callers never accidentally grant themselves a paid
+   * role without paying.
+   *
+   * For an already-subscribed user creating an "update payment method"
+   * session, both args can be omitted — the backend falls back to the
+   * caller's current role.
+   */
+  createCheckoutSession: async (accountType = null, agencyTier = null) => {
+    const body = {};
+    if (accountType) body.account_type = accountType;
+    if (agencyTier) body.agency_tier = agencyTier;
     return apiRequest('/auth/payments/create-checkout-session/', {
       method: 'POST',
+      body: JSON.stringify(body),
     });
   },
 
