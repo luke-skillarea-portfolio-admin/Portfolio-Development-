@@ -465,12 +465,12 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             onChange={handleProfilePictureChange}
                             style={{ display: 'none' }}
                         />
-                        <h1 
-                            className="profile-display-name" 
+                        <h1
+                            className="profile-display-name"
                             onClick={() => onProfileClick && onProfileClick(user)}
                             style={{ cursor: onProfileClick ? 'pointer' : undefined }}
                         >
-                            {user.username}
+                            {user.name || user.username}
                         </h1>
                         {user.genre ? <span className="profile-genre">{user.genre}</span> : null}
                         {/* Click-to-edit bio. When empty we show a subtle "Add bio" affordance

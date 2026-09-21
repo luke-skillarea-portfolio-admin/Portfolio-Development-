@@ -243,6 +243,8 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                             onCancel={cancelEditProfile}
                             onSave={saveEditProfile}
                             saving={profileSaving}
+                            error={editingField === 'username' ? profileError : ''}
+                            hint="Letters, numbers, dot, underscore, hyphen. No spaces."
                             inputType="text"
                             maxLength={30}
                         />
@@ -258,6 +260,7 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                             onCancel={cancelEditProfile}
                             onSave={saveEditProfile}
                             saving={profileSaving}
+                            error={editingField === 'name' ? profileError : ''}
                             inputType="text"
                             maxLength={150}
                         />
@@ -273,15 +276,11 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                             onCancel={cancelEditProfile}
                             onSave={saveEditProfile}
                             saving={profileSaving}
+                            error={editingField === 'email' ? profileError : ''}
                             inputType="email"
                             maxLength={254}
                         />
 
-                        {profileError && (
-                            <div className="password-message error" style={{ marginTop: 8 }}>
-                                {profileError}
-                            </div>
-                        )}
                         {profileSuccess && (
                             <div className="password-message success" style={{ marginTop: 8 }}>
                                 {profileSuccess}
@@ -560,56 +559,64 @@ function EditableInfoRow({
     onCancel,
     onSave,
     saving,
+    error,
+    hint,
     inputType = 'text',
     maxLength,
 }) {
     return (
-        <div className="user-info-item">
-            <span className="user-info-label">{label}</span>
-            {isEditing ? (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, marginLeft: 12, flexWrap: 'wrap' }}>
-                    <input
-                        type={inputType}
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        placeholder={placeholder}
-                        maxLength={maxLength}
-                        disabled={saving}
-                        autoFocus
-                        style={{
-                            flex: 1,
-                            minWidth: 160,
-                            padding: '6px 10px',
-                            background: '#1e1e1e',
-                            color: '#e0e0e0',
-                            border: '1px solid #444',
-                            borderRadius: 6,
-                            fontSize: 14,
-                        }}
-                    />
-                    <button
-                        className="edit-bio-button"
-                        onClick={onSave}
-                        disabled={saving}
-                    >
-                        {saving ? 'Saving…' : 'Save'}
-                    </button>
-                    <button
-                        className="edit-bio-button"
-                        onClick={onCancel}
-                        disabled={saving}
-                        style={{ background: 'transparent', color: '#999', border: '1px solid #555' }}
-                    >
-                        Cancel
-                    </button>
+        <div className="user-info-item" style={{ flexDirection: isEditing ? 'column' : undefined, alignItems: isEditing ? 'stretch' : undefined, gap: isEditing ? 8 : undefined }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 8 }}>
+                <span className="user-info-label">{label}</span>
+                {isEditing ? (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, marginLeft: 12, flexWrap: 'wrap' }}>
+                        <input
+                            type={inputType}
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            placeholder={placeholder}
+                            maxLength={maxLength}
+                            disabled={saving}
+                            autoFocus
+                            style={{
+                                flex: 1,
+                                minWidth: 160,
+                                padding: '6px 10px',
+                                background: '#1e1e1e',
+                                color: '#e0e0e0',
+                                border: `1px solid ${error ? '#c0392b' : '#444'}`,
+                                borderRadius: 6,
+                                fontSize: 14,
+                            }}
+                        />
+                        <button className="edit-bio-button" onClick={onSave} disabled={saving}>
+                            {saving ? 'Saving…' : 'Save'}
+                        </button>
+                        <button
+                            className="edit-bio-button"
+                            onClick={onCancel}
+                            disabled={saving}
+                            style={{ background: 'transparent', color: '#999', border: '1px solid #555' }}
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className="user-info-value" style={{ color: value ? undefined : '#666' }}>
+                            {value || placeholder}
+                        </span>
+                        <button className="edit-bio-button" onClick={onStart}>Edit</button>
+                    </div>
+                )}
+            </div>
+            {isEditing && error && (
+                <div style={{ color: '#ff6b6b', fontSize: 13, background: '#3a1a1a', padding: '6px 10px', borderRadius: 6 }}>
+                    {error}
                 </div>
-            ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className="user-info-value" style={{ color: value ? undefined : '#666' }}>
-                        {value || placeholder}
-                    </span>
-                    <button className="edit-bio-button" onClick={onStart}>Edit</button>
-                </div>
+            )}
+            {isEditing && !error && hint && (
+                <div style={{ color: '#888', fontSize: 12 }}>{hint}</div>
             )}
         </div>
     );
