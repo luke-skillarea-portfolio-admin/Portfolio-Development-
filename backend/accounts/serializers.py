@@ -1126,7 +1126,9 @@ class CreateMessageReportSerializer(serializers.Serializer):
     message_id = serializers.IntegerField(required=False)
     group_message_id = serializers.IntegerField(required=False)
     reason = serializers.CharField()
-    note = serializers.CharField(required=False, allow_blank=True)
+    # allow_null so an older client sending `note: null` (rather than "") for
+    # an empty textarea doesn't get rejected with "This field may not be null."
+    note = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     def validate(self, attrs):
         message_id = attrs.get('message_id')

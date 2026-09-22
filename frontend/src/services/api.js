@@ -970,14 +970,15 @@ export const postReportsAPI = {
 
 // Message Reports API functions
 export const messageReportsAPI = {
-  // Submit a message report (DM)
+  // Submit a message report (DM). Backend note field is a CharField that
+  // rejects null — coerce nullish/whitespace-only notes to an empty string.
   submitReport: async (messageId, reason, note = null) => {
     return apiRequest('/auth/message-reports/', {
       method: 'POST',
       body: JSON.stringify({
         message_id: messageId,
         reason,
-        note,
+        note: (note || '').toString(),
       }),
     });
   },
@@ -989,7 +990,7 @@ export const messageReportsAPI = {
       body: JSON.stringify({
         group_message_id: groupMessageId,
         reason,
-        note,
+        note: (note || '').toString(),
       }),
     });
   },
