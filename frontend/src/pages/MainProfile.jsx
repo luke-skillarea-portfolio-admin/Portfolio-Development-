@@ -57,6 +57,28 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [agencyTalents, setAgencyTalents] = useState([]);
     const [agencyTalentsLoading, setAgencyTalentsLoading] = useState(false);
 
+    // Profile views analytics — only fetched for paid roles (talent, agency,
+    // agency_talent). Free/admin accounts get `eligible: false` and skip render.
+    const [profileViewsStats, setProfileViewsStats] = useState(null);
+    const [showViewsBreakdown, setShowViewsBreakdown] = useState(false);
+    const analyticsEligibleRoles = ['talent', 'agency', 'agency_talent'];
+    const isAnalyticsEligible = user && analyticsEligibleRoles.includes(user.account_type);
+
+    useEffect(() => {
+        if (!isAnalyticsEligible) {
+            setProfileViewsStats(null);
+            return;
+        }
+        let cancelled = false;
+        (async () => {
+            try {
+                const data = await authAPI.getProfileViews();
+                if (!cancelled && data?.eligible) setProfileViewsStats(data);
+            } catch { /* analytics failure is non-blocking */ }
+        })();
+        return () => { cancelled = true; };
+    }, [isAnalyticsEligible]);
+
     // Sidebar state
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -108,6 +130,12 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
             return (num / 1000).toFixed(1) + "K";
         }
         return num;
+    };
+
+    // "2026-09" → "Sep". Used by the profile-views trend breakdown.
+    const formatShortMonth = (yyyyMm) => {
+        const [y, m] = yyyyMm.split('-').map(Number);
+        return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
     };
 
     // Long-press handlers for folders
@@ -538,7 +566,46 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 <span className="stat-label">Talents</span>
                             </div>
                         )}
+                        {isAnalyticsEligible && profileViewsStats?.current_month && (
+                            <div
+                                className="stat-item"
+                                onClick={() => setShowViewsBreakdown(v => !v)}
+                                style={{ cursor: 'pointer' }}
+                                title="Tap to see the last 6 months"
+                            >
+                                <span className="stat-value">
+                                    {formatNumber(profileViewsStats.current_month.views)}
+                                </span>
+                                <span className="stat-label">Views this month</span>
+                            </div>
+                        )}
                     </div>
+
+                    {/* Views trend — expanded on tap of the "Views this month" stat.
+                        Only rendered for eligible roles that have loaded stats. */}
+                    {isAnalyticsEligible && showViewsBreakdown && profileViewsStats?.previous_months?.length > 0 && (
+                        <div style={{
+                            margin: '8px 16px 12px',
+                            padding: '10px 12px',
+                            background: 'rgba(255,255,255,0.04)',
+                            borderRadius: 10,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            overflowX: 'auto',
+                        }}>
+                            {[...profileViewsStats.previous_months].reverse().map(({ month, views }) => (
+                                <div key={month} style={{ textAlign: 'center', minWidth: 44 }}>
+                                    <div style={{ fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>
+                                        {formatNumber(views)}
+                                    </div>
+                                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
+                                        {formatShortMonth(month)}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
 
                     {/* Agency Talents Section (only for agency accounts) */}
                     {user?.account_type === 'agency' && (

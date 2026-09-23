@@ -379,6 +379,10 @@ export const authAPI = {
     });
   },
 
+  getProfileViews: async () => {
+    return apiRequest('/auth/me/profile-views/');
+  },
+
   updateProfile: async ({ username, name, email } = {}) => {
     const body = {};
     if (username !== undefined) body.username = username;

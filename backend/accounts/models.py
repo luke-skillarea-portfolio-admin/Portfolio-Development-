@@ -925,6 +925,44 @@ class FavoriteTalent(models.Model):
         return f"{self.user.username} favorited {self.talent.username}"
 
 
+class ProfileView(models.Model):
+    """One row per (viewer, profile owner, calendar day).
+
+    Deduped at day granularity so refreshing a profile a hundred times only
+    counts once. Only recorded when the owner is on a paid role (talent /
+    agency / agency_talent) and the viewer is not the owner themselves —
+    the recording call in `user_profile_view` enforces both.
+    """
+    viewer = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='profile_views_made',
+    )
+    profile_owner = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='profile_views_received',
+    )
+    viewed_on = models.DateField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'profile_views'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['viewer', 'profile_owner', 'viewed_on'],
+                name='unique_profile_view_per_day',
+            ),
+        ]
+        indexes = [
+            # Owner-side monthly aggregations hit this index directly.
+            models.Index(fields=['profile_owner', 'viewed_on']),
+        ]
+
+    def __str__(self):
+        return f'{self.viewer.username} viewed {self.profile_owner.username} on {self.viewed_on}'
+
+
 # ---------------------------------------------------------------------------
 # Email-based agency-talent invites
 # ---------------------------------------------------------------------------

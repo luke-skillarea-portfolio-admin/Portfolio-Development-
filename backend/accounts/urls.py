@@ -78,6 +78,7 @@ urlpatterns = [
     path('change-password/', views.change_password_view, name='change_password'),
     path('me/bio/', views.update_bio_view, name='update_bio'),
     path('me/profile/', views.update_profile_view, name='update_profile'),
+    path('me/profile-views/', views.my_profile_views_view, name='my_profile_views'),
     path('me/delete-account/', views.delete_account_view, name='delete_account'),
     # DEV-ONLY (gated on settings.DEBUG in the view)
     path('_debug/otp/<str:email>/', views._debug_pending_otp_view, name='_debug_pending_otp'),

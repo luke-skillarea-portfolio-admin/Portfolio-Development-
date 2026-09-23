@@ -20,7 +20,7 @@ from .models import (
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
     Subfolder, SubfolderAccessPermission, SubfolderAccessRequest,
     PrivateFolderAccess, PrivateFolderAccessRequest, Notification,
-    ProfileAccess, ProfileAccessRequest
+    ProfileAccess, ProfileAccessRequest, ProfileView
 )
 from .serializers import (
     UserRegisterSerializer,
@@ -3671,8 +3671,98 @@ def user_profile_view(request, username):
     profile_data['is_private'] = user.privacy_setting == 'private'
     profile_data['has_access'] = True
 
+    _record_profile_view(viewing_user, user)
+
     return Response({
         'profile': profile_data
+    }, status=status.HTTP_200_OK)
+
+
+# Paid roles get analytics — anything else has no dashboard to show views on.
+_PROFILE_VIEW_TRACKED_ROLES = ('talent', 'agency', 'agency_talent')
+
+
+def _record_profile_view(viewer, profile_owner):
+    """Log a profile view, deduped to at most one row per viewer per day.
+
+    Skipped entirely for anonymous viewers, self-views, and profile owners
+    on free/admin roles (they have no view dashboard to show). Uses
+    get_or_create so refreshing the profile page in the same day is a no-op.
+    """
+    if viewer is None or viewer.id == profile_owner.id:
+        return
+    if profile_owner.account_type not in _PROFILE_VIEW_TRACKED_ROLES:
+        return
+    try:
+        ProfileView.objects.get_or_create(
+            viewer=viewer,
+            profile_owner=profile_owner,
+            viewed_on=timezone.now().date(),
+        )
+    except Exception:  # noqa: BLE001 — analytics must never break the profile response
+        logger.exception('Failed to record profile view for owner_id=%s', profile_owner.id)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_profile_views_view(request):
+    """Return the caller's profile-view stats.
+
+    Only meaningful for paid-role owners (see `_PROFILE_VIEW_TRACKED_ROLES`).
+    Returns the current month's total plus a breakdown for the previous six
+    months so the frontend can render a small trend indicator.
+    """
+    from django.db.models.functions import TruncMonth
+    from django.db.models import Count
+    from datetime import date
+
+    user = request.user
+    if user.account_type not in _PROFILE_VIEW_TRACKED_ROLES:
+        return Response({
+            'eligible': False,
+            'current_month': None,
+            'previous_months': [],
+        }, status=status.HTTP_200_OK)
+
+    today = timezone.now().date()
+    # 6 previous months + current month = a 7-slot window. Start at the
+    # first day of the month six months back to keep the aggregation bounded.
+    year = today.year
+    month = today.month - 6
+    while month <= 0:
+        month += 12
+        year -= 1
+    window_start = date(year, month, 1)
+
+    rows = (
+        ProfileView.objects
+        .filter(profile_owner=user, viewed_on__gte=window_start)
+        .annotate(bucket=TruncMonth('viewed_on'))
+        .values('bucket')
+        .annotate(views=Count('id'))
+        .order_by('bucket')
+    )
+    by_month = {r['bucket'].strftime('%Y-%m'): r['views'] for r in rows}
+
+    current_key = today.strftime('%Y-%m')
+    current_month = {'month': current_key, 'views': by_month.get(current_key, 0)}
+
+    # Build the previous 6 slots in reverse-chronological order, filling
+    # zeros for months with no traffic so the client always gets 6 rows.
+    previous_months = []
+    y, m = today.year, today.month
+    for _ in range(6):
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+        key = f'{y:04d}-{m:02d}'
+        previous_months.append({'month': key, 'views': by_month.get(key, 0)})
+
+    return Response({
+        'eligible': True,
+        'current_month': current_month,
+        'previous_months': previous_months,
     }, status=status.HTTP_200_OK)
 
 
