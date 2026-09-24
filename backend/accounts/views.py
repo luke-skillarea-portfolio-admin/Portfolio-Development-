@@ -2408,10 +2408,12 @@ def verify_email_view(request):
     )
 
 
-# Bio rich-text: only Bold/Italic/Underline plus <br> for line breaks are allowed.
+# Bio rich-text: Bold/Italic/Underline, line breaks, paragraphs and lists.
 # Bleach is applied on save so what's stored is already safe; DOMPurify is a
-# second belt on the client, not a substitute.
-BIO_ALLOWED_TAGS = ['b', 'strong', 'i', 'em', 'u', 'br']
+# second belt on the client, not a substitute. <div> is allowed because
+# contentEditable in most browsers wraps Enter presses in <div> even when
+# lists aren't active — sanitizing it out would destroy line breaks on save.
+BIO_ALLOWED_TAGS = ['b', 'strong', 'i', 'em', 'u', 'br', 'p', 'div', 'ul', 'ol', 'li']
 BIO_MAX_LENGTH = 2000  # counted on the raw HTML string, before rendering.
 
 

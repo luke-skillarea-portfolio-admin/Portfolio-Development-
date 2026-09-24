@@ -144,11 +144,23 @@
 
 .profile-bio {
     font-size: 14px;
-    color: rgba(255, 255, 255, 0.65);
-    text-align: center;
+    color: rgba(255, 255, 255, 0.75);
     margin: 0;
-    max-width: 280px;
+    line-height: 1.55;
+    word-break: break-word;
 }
+/* Text alignment: centered when short (single line), left-aligned once it
+   wraps or contains lists — centered lists look broken. */
+.profile-bio .bio-rendered { text-align: center; }
+.profile-bio .bio-rendered:has(ul),
+.profile-bio .bio-rendered:has(ol),
+.profile-bio .bio-rendered:has(p + p),
+.profile-bio .bio-rendered:has(br) { text-align: left; }
+.profile-bio p { margin: 0 0 6px 0; }
+.profile-bio p:last-child { margin-bottom: 0; }
+.profile-bio ul,
+.profile-bio ol { margin: 4px 0 6px 0; padding-left: 22px; text-align: left; }
+.profile-bio li { margin: 2px 0; }
 
 .profile-stats {
     display: flex;

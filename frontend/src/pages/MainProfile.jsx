@@ -9,7 +9,7 @@ import FolderOptionsModal from "../components/FolderOptionsModal";
 import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
-import { sanitizeBioHtml } from "../utils/bio";
+import BioDisplay from "../components/BioDisplay";
 
 export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onNavigateToBio, onProfileClick, onAgencyTalentClick }) {
     //main profile shows the logged in user's profile
@@ -503,54 +503,68 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         {user.genre ? <span className="profile-genre">{user.genre}</span> : null}
                         {/* Click-to-edit bio. When empty we show a subtle "Add bio" affordance
                             so users don't have to hunt for it in Settings. */}
-                        {onNavigateToBio ? (
+                        {user.bio ? (
+                            <div
+                                style={{
+                                    maxWidth: '360px',
+                                    margin: '4px auto 0',
+                                    padding: '0 12px',
+                                    position: 'relative',
+                                }}
+                            >
+                                <BioDisplay html={user.bio} className="profile-bio" />
+                                {onNavigateToBio && (
+                                    <button
+                                        type="button"
+                                        onClick={onNavigateToBio}
+                                        aria-label="Edit bio"
+                                        title="Edit bio"
+                                        style={{
+                                            marginTop: 6,
+                                            padding: '4px 10px',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            background: 'transparent',
+                                            border: '1px solid rgba(255,255,255,0.12)',
+                                            borderRadius: 999,
+                                            color: 'rgba(255,255,255,0.7)',
+                                            fontSize: 12,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <FiEdit size={12} /> Edit bio
+                                    </button>
+                                )}
+                            </div>
+                        ) : onNavigateToBio ? (
                             <div
                                 role="button"
                                 tabIndex={0}
                                 onClick={onNavigateToBio}
                                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateToBio(); } }}
-                                title="Edit bio"
-                                aria-label={user.bio ? 'Edit bio' : 'Add bio'}
+                                title="Add bio"
+                                aria-label="Add bio"
                                 style={{
-                                    display: 'flex',
+                                    display: 'inline-flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                     gap: '6px',
                                     cursor: 'pointer',
-                                    marginTop: '2px',
-                                    padding: '4px 8px',
-                                    borderRadius: '8px',
-                                    transition: 'background 0.15s',
-                                    maxWidth: '320px',
-                                    marginLeft: 'auto',
-                                    marginRight: 'auto',
+                                    marginTop: '4px',
+                                    padding: '6px 12px',
+                                    borderRadius: '999px',
+                                    border: '1px dashed rgba(255,255,255,0.15)',
+                                    transition: 'background 0.15s, border-color 0.15s',
                                 }}
-                                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
-                                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.25)'; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.15)'; }}
                             >
-                                {user.bio ? (
-                                    <>
-                                        <p
-                                            className="profile-bio"
-                                            style={{ margin: 0, flex: 1, minWidth: 0 }}
-                                            dangerouslySetInnerHTML={{ __html: sanitizeBioHtml(user.bio) }}
-                                        />
-                                        <FiEdit size={13} style={{ color: 'rgba(255,255,255,0.4)', flexShrink: 0 }} />
-                                    </>
-                                ) : (
-                                    <>
-                                        <FiEdit size={13} style={{ color: 'rgba(255,255,255,0.4)' }} />
-                                        <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.45)' }}>
-                                            Add a bio
-                                        </span>
-                                    </>
-                                )}
+                                <FiEdit size={13} style={{ color: 'rgba(255,255,255,0.5)' }} />
+                                <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.55)' }}>
+                                    Add a bio
+                                </span>
                             </div>
-                        ) : user.bio ? (
-                            <p
-                                className="profile-bio"
-                                dangerouslySetInnerHTML={{ __html: sanitizeBioHtml(user.bio) }}
-                            />
                         ) : null}
                     </div>
 
