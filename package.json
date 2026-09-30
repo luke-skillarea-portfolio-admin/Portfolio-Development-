@@ -4,5 +4,8 @@
     "@capacitor/cli": "^8.0.2",
     "@capacitor/core": "^8.0.2",
     "@capacitor/ios": "^8.0.2"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .husky 2>/dev/null || true"
   }
 }
