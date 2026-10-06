@@ -5636,6 +5636,20 @@ from django.http import HttpResponse
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
 
+# Roles limited to one account per email (see User.Meta.constraints). Agency
+# is deliberately absent so any account can buy an Agency plan.
+EMAIL_UNIQUE_PAID_ROLES = ('talent', 'agency_talent')
+
+
+def _email_role_taken(user, role):
+    """True if another account with this user's email already holds `role`."""
+    if role not in EMAIL_UNIQUE_PAID_ROLES:
+        return False
+    return User.objects.filter(
+        email__iexact=user.email, account_type=role,
+    ).exclude(pk=user.pk).exists()
+
+
 @csrf_exempt
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -5671,17 +5685,13 @@ def create_checkout_session_view(request):
     # Reject checkouts that couldn't ever succeed — someone else with this
     # email already claims the target role. Better to fail here than after
     # the customer types their card in.
-    if desired_role != user.account_type:
-        conflict = User.objects.filter(
-            email__iexact=user.email, account_type=desired_role,
-        ).exclude(pk=user.pk).exists()
-        if conflict:
-            return Response({
-                'error': (
-                    f'Another account with this email is already a {desired_role}. '
-                    'Please sign in to that account instead, or use a different email.'
-                )
-            }, status=status.HTTP_409_CONFLICT)
+    if desired_role != user.account_type and _email_role_taken(user, desired_role):
+        return Response({
+            'error': (
+                f'Another account with this email is already a {desired_role}. '
+                'Please sign in to that account instead, or use a different email.'
+            )
+        }, status=status.HTTP_409_CONFLICT)
 
     try:
         # Compute price from the DESIRED plan, not the caller's current role.
@@ -5921,9 +5931,7 @@ def handle_checkout_session_completed(session):
         and user.agency_tier != desired_tier
     )
     if role_change or tier_change:
-        collides = role_change and User.objects.filter(
-            email__iexact=user.email, account_type=desired_role,
-        ).exclude(pk=user.pk).exists()
+        collides = role_change and _email_role_taken(user, desired_role)
         if not collides:
             if role_change:
                 user.account_type = desired_role

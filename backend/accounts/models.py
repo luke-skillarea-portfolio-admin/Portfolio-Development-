@@ -131,12 +131,8 @@ class User(AbstractUser):
                 condition=Q(account_type='user'),
                 name='unique_email_user',
             ),
-            # Each email can only have one agency account
-            models.UniqueConstraint(
-                fields=['email'],
-                condition=Q(account_type='agency'),
-                name='unique_email_agency',
-            ),
+            # No per-email limit on agency accounts: any account may buy an
+            # Agency plan, even if another account with this email already has one.
             # Each email can only have one talent account
             models.UniqueConstraint(
                 fields=['email'],
