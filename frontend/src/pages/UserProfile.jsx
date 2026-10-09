@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle, FiGlobe, FiAlertOctagon, FiUserX, FiUsers } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
@@ -6,6 +6,9 @@ import { usersAPI, talentFavoritesAPI, profileAccessAPI, adminPostsAPI } from ".
 import { useAuth } from "../hooks/useAuth";
 import "../styles/UserProfile.css";
 import BioDisplay from "../components/BioDisplay";
+import FolderTile from "../components/FolderTile";
+import FolderBrowserModal from "../components/FolderBrowserModal";
+import { isRootFolder } from "../utils/folders";
 
 const SUSPEND_ACCOUNT_REASON_OPTIONS = [
     { value: 'violation', label: 'Terms of Service Violation' },
@@ -31,8 +34,8 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
     // Folder functionality
     const [viewMode, setViewMode] = useState('posts'); // 'posts' or 'folders'
     const [contentData, setContentData] = useState({ public: {}, private: {} });
-    const [selectedFolder, setSelectedFolder] = useState(null);
-    const [selectedFolderContent, setSelectedFolderContent] = useState({ videos: [], photos: [] });
+    // Media Folders popup. null = closed, { folderId } = open at that folder.
+    const [folderBrowser, setFolderBrowser] = useState(null);
 
     // Admin suspend post functionality
     const [showSuspendModal, setShowSuspendModal] = useState(false);
@@ -83,24 +86,17 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
         fetchProfile();
     }, [username, currentUser]);
 
-    // Handle initial subfolder selection from feed
+    // Coming from a folder click in the feed: switch to the Folders view and
+    // open that subfolder in the Media Folders popup once folders have loaded
+    // (only once, so a later folder reload doesn't reopen it).
+    const openedFeedFolderRef = useRef(null);
     useEffect(() => {
-        if (initialSubfolder?.fromFeed && profile) {
-            // Auto-switch to folder view when coming from a feed folder click
-            setViewMode('folders');
-            
-            // Wait for contentData to load, then handle the folder click
-            if (contentData.public?.subfolders) {
-                if (initialSubfolder.type === 'subfolder') {
-                    const subfolder = contentData.public.subfolders.find(f => f.id === initialSubfolder.id);
-                    if (subfolder) {
-                        handleFolderClick(subfolder, true);
-                    }
-                } else {
-                    // For regular folders, we might need to handle them differently
-                    // For now, just switch to folder view which shows all folders
-                }
-            }
+        if (!initialSubfolder?.fromFeed || !profile) return;
+        setViewMode('folders');
+        if (initialSubfolder.type !== 'subfolder' || openedFeedFolderRef.current === initialSubfolder) return;
+        if (contentData.public?.subfolders?.some(f => f.id === initialSubfolder.id)) {
+            openedFeedFolderRef.current = initialSubfolder;
+            setFolderBrowser({ folderId: initialSubfolder.id });
         }
     }, [initialSubfolder, profile, contentData.public?.subfolders]);
 
@@ -238,35 +234,13 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
         }
     };
 
-    // Handle folder click
-    const handleFolderClick = async (folder, isSubfolder = false) => {
-        try {
-            if (isSubfolder) {
-                // For subfolders, filter posts by subfolder ID
-                const allPublicVideos = profile?.videos?.filter(v => v.privacy === 'public') || [];
-                const allPublicPhotos = profile?.photo_posts?.filter(p => p.privacy === 'public') || [];
-                
-                const folderVideos = allPublicVideos.filter(v => v.subfolder === folder.id);
-                const folderPhotos = allPublicPhotos.filter(p => p.subfolder === folder.id);
-                
-                setSelectedFolderContent({
-                    videos: folderVideos,
-                    photos: folderPhotos
-                });
-            } else {
-                // Default folder - combine all public content that's NOT in subfolders
-                const publicSection = contentData.public || {};
-                const folderContent = {
-                    videos: publicSection.videos || [],
-                    photos: publicSection.photo_posts || []
-                };
-                setSelectedFolderContent(folderContent);
-            }
-            setSelectedFolder(folder);
-        } catch (error) {
-            console.error('Failed to load folder content:', error);
-        }
-    };
+    const publicFolders = useMemo(() => contentData.public?.subfolders || [], [contentData]);
+
+    // Files of a folder: the profile's public posts filed under it.
+    const loadFolderContent = useCallback((folder) => ({
+        videos: (profile?.videos || []).filter(v => v.privacy === 'public' && v.subfolder === folder.id),
+        photos: (profile?.photo_posts || []).filter(p => p.privacy === 'public' && p.subfolder === folder.id),
+    }), [profile]);
 
     // Load content when view mode changes to folders
     useEffect(() => {
@@ -655,193 +629,38 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                 </div>
                             )
                         ) : (
-                            // Folders view like MainProfile
-                            selectedFolder ? (
-                                <div className="folder-content-view">
-                                    <div className="folder-header">
-                                        <button 
-                                            className="back-to-folders"
-                                            onClick={() => setSelectedFolder(null)}
-                                            style={{
-                                                background: 'rgba(255, 255, 255, 0.1)',
-                                                border: '1px solid rgba(255, 255, 255, 0.2)',
-                                                color: '#ffffff',
-                                                padding: '8px 12px',
-                                                borderRadius: '8px',
-                                                cursor: 'pointer',
-                                                fontSize: '14px'
-                                            }}
-                                        >
-                                            ← Back to Folders
-                                        </button>
-                                        <h3 className="folder-title" style={{
-                                            fontSize: '18px',
-                                            fontWeight: '600',
-                                            color: '#ffffff',
-                                            margin: '0',
-                                            textAlign: 'center',
-                                            flex: '1'
-                                        }}>{selectedFolder.name}</h3>
-                                        <div className="folder-item-count" style={{
-                                            fontSize: '12px',
-                                            color: 'rgba(255, 255, 255, 0.6)'
-                                        }}>
-                                            {(selectedFolderContent.videos?.length || 0) + (selectedFolderContent.photos?.length || 0)} items
-                                        </div>
+                            // Folders view: root folder tiles; each opens the Media Folders popup.
+                            <div className="folders-view">
+                                {publicFolders.length === 0 ? (
+                                    <div className="no-posts">
+                                        <p>No public folders yet</p>
                                     </div>
-                                    
-                                    {(selectedFolderContent.videos?.length || 0) + (selectedFolderContent.photos?.length || 0) > 0 ? (
-                                        <div className="content-grid">
-                                            {[
-                                                ...(selectedFolderContent.videos || []).map(v => ({ ...v, type: 'video' })),
-                                                ...(selectedFolderContent.photos || []).map(p => ({ ...p, type: 'photo' }))
-                                            ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map((post) => (
-                                                <button
-                                                    key={`${post.type}-${post.id}`}
-                                                    type="button"
-                                                    className="content-item content-item--button"
-                                                    onClick={() => openPost(post, post.type)}
-                                                    aria-label="View post"
-                                                >
-                                                    {post.type === 'video' ? (
-                                                        <>
-                                                            <video
-                                                                src={post.stream_url || post.video_url}
-                                                                muted
-                                                                loop
-                                                                className="content-thumbnail"
-                                                            />
-                                                            <div className="content-overlay">
-                                                                <FiPlay size={24} />
-                                                            </div>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            {post.images?.[0]?.media_type === 'video' ? (
-                                                                <video
-                                                                    src={post.images[0].image_url}
-                                                                    className="content-thumbnail"
-                                                                    muted
-                                                                    playsInline
-                                                                    preload="metadata"
-                                                                />
-                                                            ) : (
-                                                                <img
-                                                                    src={post.images?.[0]?.image_url}
-                                                                    alt={post.title || 'Photo post'}
-                                                                    className="content-thumbnail"
-                                                                />
-                                                            )}
-                                                            <div className="content-overlay">
-                                                                <FiImage size={24} />
-                                                            </div>
-                                                        </>
-                                                    )}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <div className="no-posts">
-                                            <p>This folder is empty</p>
-                                        </div>
-                                    )}
-                                </div>
-                            ) : (
-                                <div className="folders-view">
-                                    {/* Legacy "Default" tile removed - orphan posts were migrated to
-                                        an "Uncategorized" subfolder by backend migration 0049 and
-                                        surface as a regular folder in the grid below. */}
-
-                                    {/* All Folders with their Subfolders */}
-                                    <div className="all-folders" style={{ marginBottom: '20px' }}>
-                                        {(() => {
-                                            const allFolders = [...(contentData.public?.subfolders || [])];
-                                            const rootFolders = allFolders.filter(folder => !folder.name.includes(' > '));
-                                            
-                                            return rootFolders.map((folder) => {
-                                                const subfolders = allFolders.filter(subfolder => 
-                                                    subfolder.name.startsWith(folder.name + ' > ')
-                                                );
-                                                
-                                                return (
-                                                    <div key={`folder-group-${folder.id}`} className="folder-group" style={{ marginBottom: '16px' }}>
-                                                        {/* Root Folder */}
-                                                        <button
-                                                            className="main-folder-button"
-                                                            onClick={() => handleFolderClick(folder, true)}
-                                                            style={{
-                                                                display: 'flex',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'space-between',
-                                                                width: '100%',
-                                                                padding: '12px 16px',
-                                                                border: '1px solid rgba(116, 116, 116, 0.2)',
-                                                                borderRadius: '8px',
-                                                                backgroundColor: 'rgba(116, 116, 116, 0.05)',
-                                                                cursor: 'pointer',
-                                                                color: 'rgba(255, 255, 255, 0.9)',
-                                                                transition: 'all 0.2s ease'
-                                                            }}
-                                                        >
-                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                                <FiFolder size={16} color="#747474" />
-                                                                <span style={{ fontSize: '16px', fontWeight: '500' }}>{folder.name}</span>
-                                                                <span style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.6)' }}>
-                                                                    ({(folder.video_count || 0) + (folder.photo_post_count || 0)} items)
-                                                                </span>
-                                                            </div>
-                                                            <FiFolder size={14} color="#747474" />
-                                                        </button>
-                                                        
-                                                        {/* Subfolders */}
-                                                        {subfolders.map((subfolder) => (
-                                                            <button
-                                                                key={`subfolder-${subfolder.id}`}
-                                                                className="subfolder-button"
-                                                                onClick={() => handleFolderClick(subfolder, true)}
-                                                                style={{
-                                                                    display: 'flex',
-                                                                    alignItems: 'center',
-                                                                    justifyContent: 'space-between',
-                                                                    width: '100%',
-                                                                    padding: '8px 16px 8px 32px', // Indent for subfolder
-                                                                    marginTop: '4px',
-                                                                    border: '1px solid rgba(116, 116, 116, 0.1)',
-                                                                    borderRadius: '6px',
-                                                                    backgroundColor: 'rgba(116, 116, 116, 0.02)',
-                                                                    cursor: 'pointer',
-                                                                    color: 'rgba(255, 255, 255, 0.8)',
-                                                                    transition: 'all 0.2s ease'
-                                                                }}
-                                                            >
-                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                                    <FiFolder size={14} color="#999" />
-                                                                    <span style={{ fontSize: '14px', fontWeight: '400' }}>
-                                                                        {subfolder.name.split(' > ').pop()}
-                                                                    </span>
-                                                                    <span style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.5)' }}>
-                                                                        ({(subfolder.video_count || 0) + (subfolder.photo_post_count || 0)} items)
-                                                                    </span>
-                                                                </div>
-                                                                <FiFolder size={12} color="#999" />
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                );
-                                            })
-                                        })()}
-
-                                        {(contentData.public?.videos?.length || contentData.public?.photo_posts?.length || contentData.public?.subfolders?.length) === 0 && (
-                                            <div className="no-posts">
-                                                <p>No public content available</p>
-                                            </div>
-                                        )}
+                                ) : (
+                                    <div className="folder-grid">
+                                        {publicFolders.filter(isRootFolder).map((folder) => (
+                                            <FolderTile
+                                                key={folder.id}
+                                                folder={folder}
+                                                onOpen={() => setFolderBrowser({ folderId: folder.id })}
+                                            />
+                                        ))}
                                     </div>
-                                </div>
-                            )
+                                )}
+                            </div>
                         )}
                     </div>
                 </div>
+
+                {folderBrowser && (
+                    <FolderBrowserModal
+                        onClose={() => setFolderBrowser(null)}
+                        ownerName={profile.username}
+                        folders={publicFolders}
+                        initialFolderId={folderBrowser.folderId}
+                        loadFolderContent={loadFolderContent}
+                        onOpenPost={(kind, post) => openPost(post, kind)}
+                    />
+                )}
 
                 {/* Post View Modal */}
                 {selectedPost && (

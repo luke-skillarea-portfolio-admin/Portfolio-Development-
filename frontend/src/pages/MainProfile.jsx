@@ -1,12 +1,15 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
-import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff, FiTrash2, FiMoreVertical, FiShield } from "react-icons/fi";
+import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff, FiShield } from "react-icons/fi";
 import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privacyAPI, photosAPI } from "../services/api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { MdHandshake } from "react-icons/md";
 import FolderOptionsModal from "../components/FolderOptionsModal";
 import SubfolderCreateModal from "../components/SubfolderCreateModal";
+import FolderTile from "../components/FolderTile";
+import FolderBrowserModal from "../components/FolderBrowserModal";
+import { isRootFolder } from "../utils/folders";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 import BioDisplay from "../components/BioDisplay";
@@ -31,8 +34,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     // New folder structure state
     const [viewMode, setViewMode] = useState('posts'); // 'posts' or 'folders'
     const [contentData, setContentData] = useState({ public: {}, private: {}, hidden: {} });
-    const [selectedFolder, setSelectedFolder] = useState(null);
-    const [selectedFolderContent, setSelectedFolderContent] = useState({ videos: [], photos: [] });
+    // Media Folders popup. null = closed, { folderId } = open at that folder
+    // (folderId null = "All folders").
+    const [folderBrowser, setFolderBrowser] = useState(null);
     const [showCreateFolder, setShowCreateFolder] = useState(false);
     const [newFolderName, setNewFolderName] = useState('');
     const [newFolderParent, setNewFolderParent] = useState('root');
@@ -43,15 +47,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [newFolderPrivacy, setNewFolderPrivacy] = useState('public');
     const [creatingFolder, setCreatingFolder] = useState(false);
     const [folderCreateError, setFolderCreateError] = useState('');
-    
-    // Expandable folder tree state
-    const [loadingFolderContent, setLoadingFolderContent] = useState(false);
-    const [expandedRootId, setExpandedRootId] = useState(null);
 
     // Folder options modal state
     const [folderOptionsModal, setFolderOptionsModal] = useState(null);
-    const longPressTimerRef = useRef(null);
-    const longPressThreshold = 500; // 500ms for long press
 
     // Agency talents state (for agency accounts)
     const [agencyTalents, setAgencyTalents] = useState([]);
@@ -138,19 +136,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
     };
 
-    // Long-press handlers for folders
-    const handleFolderLongPressStart = (folder, isSubfolder) => {
-        longPressTimerRef.current = setTimeout(() => {
-            setFolderOptionsModal({ folder, isSubfolder });
-        }, longPressThreshold);
-    };
-
-    const handleFolderLongPressEnd = () => {
-        if (longPressTimerRef.current) {
-            clearTimeout(longPressTimerRef.current);
-            longPressTimerRef.current = null;
-        }
-    };
+    const openFolderOptions = (folder) => setFolderOptionsModal({ folder, isSubfolder: true });
 
     const handleUpdateFolderPrivacy = async (folderId, privacy, isSubfolder) => {
         if (isSubfolder) {
@@ -180,12 +166,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         } else {
             await foldersAPI.deleteFolder(folderId);
         }
-        // Reload content to reflect changes
+        // Reload content to reflect changes. If the folder browser had this
+        // folder open, it falls back to "All folders" on its own.
         await loadContent();
-        // Close folder view if it's open
-        if (selectedFolder && selectedFolder.id === folderId) {
-            setSelectedFolder(null);
-        }
     };
 
     // Post delete (video or photo) — invoked from the trash icon on each thumbnail.
@@ -202,19 +185,11 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         try {
             if (pendingDeletePost.kind === 'video') {
                 await videosAPI.deleteVideo(pendingDeletePost.id);
-                setSelectedFolderContent((prev) => ({
-                    videos: prev.videos.filter((v) => v.id !== pendingDeletePost.id),
-                    photos: prev.photos,
-                }));
             } else {
                 await photosAPI.deletePost(pendingDeletePost.id);
-                setSelectedFolderContent((prev) => ({
-                    videos: prev.videos,
-                    photos: prev.photos.filter((p) => p.id !== pendingDeletePost.id),
-                }));
             }
             setPendingDeletePost(null);
-            // Refresh folder counts so the tile badges update.
+            // Refresh folder counts; the open folder browser re-fetches its files.
             await loadContent();
         } catch (err) {
             console.error('Delete post failed:', err);
@@ -334,34 +309,33 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         }
     };
 
-    // No global tree expansion now; using expandedRootId per root tile
+    // Every folder the owner has, across privacy levels.
+    const allFolders = useMemo(() => [
+        ...(contentData.public?.subfolders || []),
+        ...(contentData.private?.subfolders || []),
+        ...(contentData.hidden?.subfolders || []),
+    ], [contentData]);
+    const rootFolders = allFolders.filter(isRootFolder);
 
-    // Handle folder click - load and display content below
-    const handleFolderClick = async (folder, isSubfolder = false) => {
-        setLoadingFolderContent(true);
-        try {
-            if (isSubfolder) {
-                // Load subfolder content
-                const data = await contentAPI.getSubfolderDetail(folder.id);
-                setSelectedFolderContent({
-                    videos: data.videos || [],
-                    photos: data.photo_posts || []
-                });
-            } else {
-                // Default folder - combine content from both public and private that's not in subfolders
-                const publicSection = contentData.public || {};
-                const privateSection = contentData.private || {};
-                setSelectedFolderContent({
-                    videos: [...(publicSection.videos || []), ...(privateSection.videos || [])],
-                    photos: [...(publicSection.photo_posts || []), ...(privateSection.photo_posts || [])]
-                });
-            }
-            setSelectedFolder({ ...folder, isSubfolder });
-        } catch (error) {
-            console.error('Failed to load folder content:', error);
-        } finally {
-            setLoadingFolderContent(false);
+    const loadFolderContent = useCallback(async (folder) => {
+        const data = await contentAPI.getSubfolderDetail(folder.id);
+        return { videos: data.videos || [], photos: data.photo_posts || [] };
+    }, []);
+
+    const openFolderPost = (kind, post) => {
+        if (kind === 'video') {
+            setSelectedVideo(post);
+        } else {
+            setSelectedPhotoIndex(0);
+            setSelectedPhotoPost(post);
         }
+    };
+
+    const deleteFolderPost = (kind, post) => {
+        const preview = kind === 'video'
+            ? (post.stream_url || post.video_url)
+            : post.images?.[0]?.image_url;
+        requestDeletePost(kind, post.id, preview);
     };
 
     const closeVideoModal = () => {
@@ -870,292 +844,21 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 Folders
                                             </div>
 
-                                            {/* Root Folders Grid (Finder-like) */}
-                                            {(() => {
-                                                const allFolders = [...(contentData.public?.subfolders || []), ...(contentData.private?.subfolders || []), ...(contentData.hidden?.subfolders || [])];
-                                                const rootFolders = allFolders.filter(f => !f.name.includes(' > '));
-                                                // The "Default" folder feature is deprecated — orphan posts were
-                                                // migrated to an "Uncategorized" subfolder via backend migration
-                                                // 0049. Only real subfolders are listed now.
-                                                const gridItems = rootFolders.map(f => ({ key: `root-${f.id}`, ...f, isDefault: false }));
-
-                                                const BlueFolderIcon = ({ size = 64 }) => (
-                                                    <svg width={size} height={Math.round(size*0.78)} viewBox="0 0 64 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                                        <path d="M4 12C4 9.79086 5.79086 8 8 8H26L30 14H56C58.2091 14 60 15.7909 60 18V42C60 44.2091 58.2091 46 56 46H8C5.79086 46 4 44.2091 4 42V12Z" fill="url(#blue-fold)" stroke="#5aa7ff" strokeWidth="1.2"/>
-                                                        <defs>
-                                                            <linearGradient id="blue-fold" x1="32" y1="8" x2="32" y2="46" gradientUnits="userSpaceOnUse">
-                                                                <stop stopColor="#6ec4ff"/>
-                                                                <stop offset="1" stopColor="#2f86ff"/>
-                                                            </linearGradient>
-                                                        </defs>
-                                                    </svg>
-                                                );
-
-                                                const getFolderPreviewImages = (item) => {
-                                                    if (item.isDefault) {
-                                                        const posts = [
-                                                            ...(contentData.public?.photo_posts || []),
-                                                            ...(contentData.private?.photo_posts || [])
-                                                        ];
-                                                        const urls = [];
-                                                        for (const post of posts) {
-                                                            if (post.images && post.images.length > 0) {
-                                                                urls.push(post.images[0].image_url);
-                                                                if (urls.length >= 3) break;
-                                                            }
-                                                        }
-                                                        return urls;
-                                                    }
-                                                    return item.preview_images || [];
-                                                };
-
-                                                return (
-                                                    <>
-                                                        <div className="folder-grid">
-                                                            {gridItems.map((item) => {
-                                                                const isSelected = item.isDefault
-                                                                    ? (selectedFolder?.name === 'Default' && !selectedFolder?.isSubfolder)
-                                                                    : (selectedFolder?.id === item.id && selectedFolder?.isSubfolder);
-                                                                const isExpanded = !item.isDefault && expandedRootId === item.id;
-                                                                const count = item.isDefault ? item.count : ((item.video_count || 0) + (item.photo_post_count || 0));
-
-                                                                const onClick = () => {
-                                                                    if (item.isDefault) {
-                                                                        handleFolderClick({ name: 'Default', type: 'public' }, false);
-                                                                        setExpandedRootId(null);
-                                                                    } else {
-                                                                        handleFolderClick(item, true);
-                                                                        setExpandedRootId(prev => prev === item.id ? null : item.id);
-                                                                    }
-                                                                };
-
-                                                                return (
-                                                                    <button
-                                                                        key={item.key}
-                                                                        className={`folder-tile ${isSelected ? 'folder-tile--selected' : ''}`}
-                                                                        onClick={onClick}
-                                                                        onContextMenu={(e) => {
-                                                                            if (!item.isDefault) {
-                                                                                e.preventDefault();
-                                                                                setFolderOptionsModal({ folder: item, isSubfolder: true });
-                                                                            }
-                                                                        }}
-                                                                        onMouseDown={() => { if (!item.isDefault) handleFolderLongPressStart(item, true); }}
-                                                                        onMouseUp={handleFolderLongPressEnd}
-                                                                        onTouchStart={() => { if (!item.isDefault) handleFolderLongPressStart(item, true); }}
-                                                                        onTouchEnd={handleFolderLongPressEnd}
-                                                                    >
-                                                                        <div className="folder-tile__preview">
-                                                                            {(() => {
-                                                                                const previewUrls = getFolderPreviewImages(item);
-                                                                                if (previewUrls.length === 0) {
-                                                                                    return (
-                                                                                        <div className="folder-tile__icon">
-                                                                                            <BlueFolderIcon size={64} />
-                                                                                        </div>
-                                                                                    );
-                                                                                }
-                                                                                return (
-                                                                                    <div className="folder-tile__thumbs">
-                                                                                        {previewUrls.slice(0, 3).map((url, i) => (
-                                                                                            <div key={i} className="folder-tile__thumb">
-                                                                                                <img src={url} alt="" loading="lazy" onError={(e) => { e.target.style.display = 'none'; }} />
-                                                                                            </div>
-                                                                                        ))}
-                                                                                    </div>
-                                                                                );
-                                                                            })()}
-                                                                        </div>
-                                                                        <div className="folder-tile__label">{item.name}</div>
-                                                                        <div className="folder-tile__count">{count}</div>
-                                                                        {!item.isDefault && (
-                                                                            <div className={`folder-tile__chev ${isExpanded ? 'open' : ''}`}>
-                                                                                <FiChevronRight size={16} />
-                                                                            </div>
-                                                                        )}
-                                                                        {!item.isDefault && (
-                                                                            <span
-                                                                                role="button"
-                                                                                tabIndex={0}
-                                                                                aria-label={`Folder options for ${item.name}`}
-                                                                                className="folder-tile__options"
-                                                                                onClick={(e) => {
-                                                                                    e.preventDefault();
-                                                                                    e.stopPropagation();
-                                                                                    setFolderOptionsModal({ folder: item, isSubfolder: true });
-                                                                                }}
-                                                                                onKeyDown={(e) => {
-                                                                                    if (e.key === 'Enter' || e.key === ' ') {
-                                                                                        e.preventDefault();
-                                                                                        e.stopPropagation();
-                                                                                        setFolderOptionsModal({ folder: item, isSubfolder: true });
-                                                                                    }
-                                                                                }}
-                                                                                onMouseDown={(e) => { e.stopPropagation(); }}
-                                                                                onTouchStart={(e) => { e.stopPropagation(); }}
-                                                                            >
-                                                                                <FiMoreVertical size={16} />
-                                                                            </span>
-                                                                        )}
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-
-                                                        {/* Expanded Root Subfolders Panel */}
-                                                        {rootFolders.map((root) => {
-                                                            if (expandedRootId !== root.id) return null;
-                                                            const subfolders = allFolders.filter(sf => sf.name.startsWith(root.name + ' > '));
-                                                            // if (!subfolders.length) return (
-                                                            //     <div key={`panel-${root.id}`} className="subfolder-panel empty">
-                                                            //         <div className="subfolder-panel__root">
-                                                            //             <BlueFolderIcon size={40} />
-                                                            //             <span>{root.name}</span>
-                                                            //         </div>
-                                                            //         <div className="subfolder-panel__empty">No subfolders yet</div>
-                                                            //     </div>
-                                                            // );
-
-                                                            return (
-                                                                // <div key={`panel-${root.id}`} className="subfolder-panel">
-                                                                //     <div className="subfolder-panel__root">
-                                                                //         <BlueFolderIcon size={40} />
-                                                                //         <span>{root.name}</span>
-                                                                //     </div>
-                                                                //     <div className="subfolder-panel__tree">
-                                                                //         <div className="subfolder-panel__line-vert" />
-                                                                //         <div className="subfolder-list">
-                                                                //             {subfolders.map((sf) => {
-                                                                //                 const isSubSelected = selectedFolder?.id === sf.id && selectedFolder?.isSubfolder;
-                                                                //                 return (
-                                                                //                     <div key={`sf-${sf.id}`} className="subfolder-list__item">
-                                                                //                         <div className="subfolder-panel__line-horz" />
-                                                                //                         <button
-                                                                //                             className={`subfolder-chip ${isSubSelected ? 'selected' : ''}`}
-                                                                //                             onClick={() => handleFolderClick(sf, true)}
-                                                                //                             onContextMenu={(e) => { e.preventDefault(); setFolderOptionsModal({ folder: sf, isSubfolder: true }); }}
-                                                                //                             onMouseDown={() => handleFolderLongPressStart(sf, true)}
-                                                                //                             onMouseUp={handleFolderLongPressEnd}
-                                                                //                             onTouchStart={() => handleFolderLongPressStart(sf, true)}
-                                                                //                             onTouchEnd={handleFolderLongPressEnd}
-                                                                //                         >
-                                                                //                             <span className="subfolder-chip__icon"/>
-                                                                //                             <span className="subfolder-chip__label">{sf.name.split(' > ').pop()}</span>
-                                                                //                             <span className="subfolder-chip__count">{(sf.video_count || 0) + (sf.photo_post_count || 0)}</span>
-                                                                //                         </button>
-                                                                //                     </div>
-                                                                //                 );
-                                                                //             })}
-                                                                //         </div>
-                                                                //     </div>
-                                                                // </div>
-                                                                <div key={`panel-${root.id}`} className="subfolder-grid-panel">
-                                                                <div className="subfolder-grid-panel__header">
-                                                                    <span className="subfolder-grid-panel__title">{root.name}</span>
-                                                                    <span className="subfolder-grid-panel__badge">{subfolders.length} subfolder{subfolders.length !== 1 ? 's' : ''}</span>
-                                                                </div>
-                                                                {subfolders.length === 0 ? (
-                                                                    // Empty state - clickable card that opens the popup
-                                                                    // pre-filled with this root folder as the parent.
-                                                                    <div className="subfolder-mini-grid">
-                                                                        <button
-                                                                            type="button"
-                                                                            className="subfolder-mini-card subfolder-mini-card--add"
-                                                                            onClick={() => setFolderCreateModal({ parent: { id: root.id, name: root.name } })}
-                                                                        >
-                                                                            <div className="subfolder-mini-card__icon" style={{ color: 'rgba(116, 160, 255, 0.9)' }}>
-                                                                                <FiPlus size={26} />
-                                                                            </div>
-                                                                            <span className="subfolder-mini-card__name">Add subfolder</span>
-                                                                            <span className="subfolder-mini-card__count">Tap to create</span>
-                                                                        </button>
-                                                                    </div>
-                                                                ) : (
-                                                                    <div className="subfolder-mini-grid">
-                                                                        {/* Add-tile at the front of the grid so it's always visible. */}
-                                                                        <button
-                                                                            type="button"
-                                                                            className="subfolder-mini-card subfolder-mini-card--add"
-                                                                            onClick={() => setFolderCreateModal({ parent: { id: root.id, name: root.name } })}
-                                                                        >
-                                                                            <div className="subfolder-mini-card__icon" style={{ color: 'rgba(116, 160, 255, 0.9)' }}>
-                                                                                <FiPlus size={26} />
-                                                                            </div>
-                                                                            <span className="subfolder-mini-card__name">Add subfolder</span>
-                                                                            <span className="subfolder-mini-card__count">&nbsp;</span>
-                                                                        </button>
-                                                                        {subfolders.map((sf) => {
-                                                                            const isSubSelected = selectedFolder?.id === sf.id && selectedFolder?.isSubfolder;
-                                                                            const count = (sf.video_count || 0) + (sf.photo_post_count || 0);
-                                                                            return (
-                                                                                <button
-                                                                                    key={`sf-${sf.id}`}
-                                                                                    className={`subfolder-mini-card ${isSubSelected ? 'subfolder-mini-card--selected' : ''}`}
-                                                                                    onClick={() => handleFolderClick(sf, true)}
-                                                                                    onContextMenu={(e) => { e.preventDefault(); setFolderOptionsModal({ folder: sf, isSubfolder: true }); }}
-                                                                                    onMouseDown={() => handleFolderLongPressStart(sf, true)}
-                                                                                    onMouseUp={handleFolderLongPressEnd}
-                                                                                    onTouchStart={() => handleFolderLongPressStart(sf, true)}
-                                                                                    onTouchEnd={handleFolderLongPressEnd}
-                                                                                >
-                                                                                    <div className="subfolder-mini-card__preview">
-                                                                                        {(() => {
-                                                                                            const previewUrls = sf.preview_images || [];
-                                                                                            if (previewUrls.length === 0) {
-                                                                                                return (
-                                                                                                    <div className="subfolder-mini-card__icon">
-                                                                                                        <FiFolder size={22} />
-                                                                                                    </div>
-                                                                                                );
-                                                                                            }
-                                                                                            return (
-                                                                                                <div className="subfolder-mini-card__thumbs">
-                                                                                                    {previewUrls.slice(0, 3).map((url, i) => (
-                                                                                                        <div key={i} className="subfolder-mini-card__thumb">
-                                                                                                            <img src={url} alt="" loading="lazy" onError={(e) => { e.target.style.display = 'none'; }} />
-                                                                                                        </div>
-                                                                                                    ))}
-                                                                                                </div>
-                                                                                            );
-                                                                                        })()}
-                                                                                    </div>
-                                                                                    <span className="subfolder-mini-card__name">{sf.name.split(' > ').pop()}</span>
-                                                                                    <span className="subfolder-mini-card__count">{count} item{count !== 1 ? 's' : ''}</span>
-                                                                                    <span
-                                                                                        role="button"
-                                                                                        tabIndex={0}
-                                                                                        aria-label={`Folder options for ${sf.name}`}
-                                                                                        className="folder-tile__options"
-                                                                                        onClick={(e) => {
-                                                                                            e.preventDefault();
-                                                                                            e.stopPropagation();
-                                                                                            setFolderOptionsModal({ folder: sf, isSubfolder: true });
-                                                                                        }}
-                                                                                        onKeyDown={(e) => {
-                                                                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                                                                e.preventDefault();
-                                                                                                e.stopPropagation();
-                                                                                                setFolderOptionsModal({ folder: sf, isSubfolder: true });
-                                                                                            }
-                                                                                        }}
-                                                                                        onMouseDown={(e) => { e.stopPropagation(); }}
-                                                                                        onTouchStart={(e) => { e.stopPropagation(); }}
-                                                                                    >
-                                                                                        <FiMoreVertical size={16} />
-                                                                                    </span>
-                                                                                </button>
-                                                                            );
-                                                                        })}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                            );
-                                                        })}
-                                                    </>
-                                                );
-                                            })()}
+                                            {/* Root folders. Clicking one opens the Media Folders popup. */}
+                                            {rootFolders.length > 0 && (
+                                                <div className="folder-grid">
+                                                    {rootFolders.map((folder) => (
+                                                        <FolderTile
+                                                            key={folder.id}
+                                                            folder={folder}
+                                                            onOpen={() => setFolderBrowser({ folderId: folder.id })}
+                                                            onOptions={openFolderOptions}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            )}
                                             
-                                            {(!contentData.public?.subfolders?.length && !contentData.private?.subfolders?.length && !contentData.hidden?.subfolders?.length) && (
+                                            {allFolders.length === 0 && (
                                                 <div style={{ 
                                                     fontSize: '13px', 
                                                     color: 'rgba(255, 255, 255, 0.4)', 
@@ -1206,224 +909,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
 
                                         {/* Legacy inline create-folder form was removed - creation now
                                             runs through SubfolderCreateModal for both root and sub. */}
-
-                                        {/* Selected Folder Content Display */}
-                                        {selectedFolder && (
-                                            <div className="folder-content-display" style={{
-                                                border: '1px solid rgba(116, 160, 255, 0.2)',
-                                                borderRadius: '12px',
-                                                backgroundColor: 'rgba(10, 10, 10, 0.6)',
-                                                padding: '16px 16px 24px',
-                                                marginBottom: '10px',
-                                                backdropFilter: 'blur(10px)'
-                                            }}>
-                                                <div style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'space-between',
-                                                    marginBottom: '16px',
-                                                    paddingBottom: '12px',
-                                                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
-                                                }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                        <FiFolder size={20} color="#74a0ff" />
-                                                        <div>
-                                                            <h3 style={{ 
-                                                                margin: 0, 
-                                                                fontSize: '16px', 
-                                                                fontWeight: '600',
-                                                                color: 'rgba(255, 255, 255, 0.95)'
-                                                            }}>
-                                                                {selectedFolder.isSubfolder && selectedFolder.name.includes(' > ') 
-                                                                    ? selectedFolder.name.split(' > ').pop() 
-                                                                    : selectedFolder.name}
-                                                            </h3>
-                                                            <p style={{
-                                                                margin: '4px 0 0 0',
-                                                                fontSize: '12px',
-                                                                color: 'rgba(255, 255, 255, 0.5)'
-                                                            }}>
-                                                                {(selectedFolderContent.videos.length + selectedFolderContent.photos.length)} items
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                    {/* "+" opens the new focused subfolder create popup. Only shown
-                                                        for top-level folders — subfolders can't nest further. */}
-                                                    {!selectedFolder.isSubfolder && selectedFolder.name !== 'Default' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setFolderCreateModal({ parent: { id: selectedFolder.id, name: selectedFolder.name } })}
-                                                            aria-label="Add subfolder"
-                                                            title="Add subfolder"
-                                                            style={{
-                                                                display: 'inline-flex',
-                                                                alignItems: 'center',
-                                                                gap: '6px',
-                                                                background: 'rgba(74, 158, 255, 0.14)',
-                                                                border: '1px solid rgba(74, 158, 255, 0.35)',
-                                                                borderRadius: '9999px',
-                                                                width: 'auto',
-                                                                padding: '6px 12px',
-                                                                cursor: 'pointer',
-                                                                color: '#74a0ff',
-                                                                fontFamily: 'inherit',
-                                                                fontSize: '12px',
-                                                                fontWeight: 600,
-                                                                transition: 'background 0.15s, border-color 0.15s',
-                                                            }}
-                                                            onMouseEnter={(e) => {
-                                                                e.currentTarget.style.background = 'rgba(74, 158, 255, 0.22)';
-                                                            }}
-                                                            onMouseLeave={(e) => {
-                                                                e.currentTarget.style.background = 'rgba(74, 158, 255, 0.14)';
-                                                            }}
-                                                        >
-                                                            <FiPlus size={14} />
-                                                            <span>Add subfolder</span>
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        onClick={() => setSelectedFolder(null)}
-                                                        style={{
-                                                            background: 'rgba(255, 255, 255, 0.08)',
-                                                            border: '1px solid rgba(255, 255, 255, 0.12)',
-                                                            borderRadius: '9999px',
-                                                            width: '30px',
-                                                            height: '30px',
-                                                            lineHeight: '30px',
-                                                            cursor: 'pointer',
-                                                            color: 'rgba(255, 255, 255, 0.85)',
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            justifyContent: 'center',
-                                                            transition: 'all 0.2s ease'
-                                                        }}
-                                                        onMouseEnter={(e) => {
-                                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
-                                                            e.currentTarget.style.color = 'rgba(255, 255, 255, 0.95)';
-                                                        }}
-                                                        onMouseLeave={(e) => {
-                                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-                                                            e.currentTarget.style.color = 'rgba(255, 255, 255, 0.75)';
-                                                        }}
-                                                    >
-                                                        <FiX size={16} style={{ display: 'block', transform: 'translateY(0.5px)' }} />
-                                                    </button>
-                                                    </div>
-                                                </div>
-
-                                                {loadingFolderContent ? (
-                                                    <div style={{ 
-                                                        padding: '40px', 
-                                                        textAlign: 'center', 
-                                                        color: 'rgba(255, 255, 255, 0.5)' 
-                                                    }}>
-                                                        <FiLoader size={24} className="spin" style={{ marginBottom: '12px' }} />
-                                                        <p style={{ margin: 0, fontSize: '14px' }}>Loading content...</p>
-                                                    </div>
-                                                ) : (selectedFolderContent.videos.length === 0 && selectedFolderContent.photos.length === 0) ? (
-                                                    <div style={{ 
-                                                        padding: '40px', 
-                                                        textAlign: 'center', 
-                                                        color: 'rgba(255, 255, 255, 0.4)',
-                                                        fontStyle: 'italic',
-                                                        fontSize: '14px'
-                                                    }}>
-                                                        This folder is empty
-                                                    </div>
-                                                ) : (
-                                                    <div className="content-grid" style={{ gap: '12px' }}>
-                                                        {selectedFolderContent.videos.map((video) => (
-                                                            <div key={`video-${video.id}`} className="content-item">
-                                                                <button
-                                                                    type="button"
-                                                                    className="content-item--button"
-                                                                    onClick={() => setSelectedVideo(video)}
-                                                                    aria-label="Open post"
-                                                                >
-                                                                    <video
-                                                                        className="content-thumbnail"
-                                                                        src={video.stream_url || video.video_url}
-                                                                        muted
-                                                                        playsInline
-                                                                        preload="metadata"
-                                                                    />
-                                                                    <div className="content-overlay">▶</div>
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className="content-item__delete"
-                                                                    onClick={(e) => { e.stopPropagation(); requestDeletePost('video', video.id, video.stream_url || video.video_url); }}
-                                                                    aria-label="Delete video"
-                                                                    title="Delete"
-                                                                >
-                                                                    <FiTrash2 size={14} />
-                                                                </button>
-                                                            </div>
-                                                        ))}
-                                                        {selectedFolderContent.photos.map((post) => {
-                                                            const first = post.images?.[0];
-                                                            const src = first?.image_url || first?.stream_url || '';
-                                                            const isVideo = first?.media_type === 'video';
-                                                            const itemCount = post.images?.length || 0;
-                                                            return (
-                                                                <button
-                                                                    key={`photo-${post.id}`}
-                                                                    type="button"
-                                                                    className="content-item content-item--button"
-                                                                    onClick={() => { setSelectedPhotoIndex(0); setSelectedPhotoPost(post); }}
-                                                                    aria-label={`Open post with ${itemCount} item${itemCount === 1 ? '' : 's'}`}
-                                                                    style={{ position: 'relative' }}
-                                                                >
-                                                                    {isVideo ? (
-                                                                        <video
-                                                                            className="content-thumbnail"
-                                                                            src={src}
-                                                                            muted
-                                                                            playsInline
-                                                                            preload="metadata"
-                                                                        />
-                                                                    ) : (
-                                                                        <img
-                                                                            className="content-thumbnail"
-                                                                            src={src}
-                                                                            alt="photo post"
-                                                                        />
-                                                                    )}
-                                                                    {itemCount > 1 && (
-                                                                        <div
-                                                                            aria-hidden="true"
-                                                                            style={{
-                                                                                position: 'absolute',
-                                                                                top: '8px',
-                                                                                right: '8px',
-                                                                                padding: '3px 8px',
-                                                                                borderRadius: '12px',
-                                                                                background: 'rgba(0, 0, 0, 0.6)',
-                                                                                color: '#fff',
-                                                                                fontSize: '11px',
-                                                                                fontWeight: 600,
-                                                                            }}
-                                                                        >
-                                                                            {itemCount}
-                                                                        </div>
-                                                                    )}
-                                                                    <div
-                                                                        className="content-item__delete"
-                                                                        onClick={(e) => { e.stopPropagation(); requestDeletePost('photo', post.id, post.images?.[0]?.image_url); }}
-                                                                        aria-label="Delete post"
-                                                                        title="Delete"
-                                                                    >
-                                                                        <FiTrash2 size={14} />
-                                                                    </div>
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
                                     </>
                                 )}
                             </div>
@@ -1524,6 +1009,20 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         </div>
                     </div>
                 ) : null}
+
+                {folderBrowser && (
+                    <FolderBrowserModal
+                        onClose={() => setFolderBrowser(null)}
+                        ownerName={user.username}
+                        folders={allFolders}
+                        initialFolderId={folderBrowser.folderId}
+                        loadFolderContent={loadFolderContent}
+                        onOpenPost={openFolderPost}
+                        onAddSubfolder={(root) => setFolderCreateModal({ parent: { id: root.id, name: root.name } })}
+                        onFolderOptions={openFolderOptions}
+                        onDeletePost={deleteFolderPost}
+                    />
+                )}
 
                 {/* Folder Options Modal */}
                 {folderOptionsModal && (

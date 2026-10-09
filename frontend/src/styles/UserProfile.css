@@ -1105,10 +1105,6 @@ button.privacy-container:hover {
     color: rgba(255, 255, 255, 0.6);
 }
 
-.folder-content-view {
-    padding: 0;
-}
-
 .folder-header {
     display: flex;
     align-items: center;
@@ -1116,22 +1112,6 @@ button.privacy-container:hover {
     margin: 0 -16px 16px -16px;
     gap: 16px;
     padding: 16px;
-}
-
-.back-to-folders {
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #ffffff;
-    padding: 8px 12px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 14px;
-    transition: all 0.2s ease;
-    flex-shrink: 0;
-}
-
-.back-to-folders:hover {
-    background: rgba(255, 255, 255, 0.15);
 }
 
 .folder-title {
@@ -1325,11 +1305,6 @@ button.privacy-container:hover {
     pointer-events: none;
 }
 
-/* Folder Content Display */
-.folder-content-display {
-    animation: fadeInUp 0.3s ease-out;
-}
-
 @keyframes fadeInUp {
     from {
         opacity: 0;
@@ -1338,19 +1313,6 @@ button.privacy-container:hover {
     to {
         opacity: 1;
         transform: translateY(0);
-    }
-}
-
-/* Content Grid for Folder View */
-.folder-content-display .content-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-}
-
-@media (max-width: 480px) {
-    .folder-content-display .content-grid {
-        grid-template-columns: repeat(2, 1fr);
     }
 }
 
@@ -1465,20 +1427,6 @@ button.privacy-container:hover {
     color: rgba(255,255,255,0.55);
 }
 
-.folder-tile__chev {
-    position: absolute;
-    right: 8px;
-    top: 8px;
-    color: rgba(255,255,255,0.55);
-    transform: rotate(0deg);
-    transition: transform 0.2s ease, color 0.2s ease;
-}
-
-.folder-tile__chev.open {
-    transform: rotate(90deg);
-    color: rgba(116,160,255,0.9);
-}
-
 /* Three-dots options button on folder tiles + subfolder mini-cards. */
 .folder-tile__options {
     position: absolute;
@@ -1501,11 +1449,6 @@ button.privacy-container:hover {
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
     outline: none;
-}
-/* When the tile already renders a chevron, push the three-dots to its left. */
-.folder-tile__chev + .folder-tile__options,
-.folder-tile:has(.folder-tile__chev) .folder-tile__options {
-    right: 34px;
 }
 
 /* Subfolder panel */
@@ -1596,156 +1539,6 @@ button.privacy-container:hover {
     border-radius: 4px;
     box-shadow: 0 2px 4px rgba(0,0,0,0.2);
 } */
-
-/* ── Subfolder grid panel (replaces tree) ── */
-.subfolder-grid-panel {
-    margin-top: 12px;
-    padding: 14px;
-    border-radius: 14px;
-    background: rgba(116, 160, 255, 0.04);
-    border: 1px solid rgba(116, 160, 255, 0.12);
-    animation: fadeInUp 0.25s ease-out;
-}
-
-.subfolder-grid-panel__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-}
-
-.subfolder-grid-panel__title {
-    font-size: 14px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.9);
-}
-
-.subfolder-grid-panel__badge {
-    font-size: 11px;
-    color: rgba(116, 160, 255, 0.8);
-    background: rgba(116, 160, 255, 0.1);
-    padding: 3px 10px;
-    border-radius: 20px;
-}
-
-.subfolder-grid-panel__empty {
-    text-align: center;
-    padding: 20px 0;
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.35);
-    font-style: italic;
-}
-
-/* Mini card grid for subfolders */
-.subfolder-mini-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-}
-
-@media (min-width: 480px) {
-    .subfolder-mini-grid {
-        grid-template-columns: repeat(3, 1fr);
-    }
-}
-
-.subfolder-mini-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 14px 8px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.03);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    color: rgba(255, 255, 255, 0.85);
-}
-
-.subfolder-mini-card:hover {
-    background: rgba(116, 160, 255, 0.08);
-    border-color: rgba(116, 160, 255, 0.3);
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-.subfolder-mini-card--selected {
-    background: rgba(116, 160, 255, 0.12);
-    border-color: rgba(116, 160, 255, 0.5);
-    box-shadow: 0 0 16px rgba(116, 160, 255, 0.15);
-}
-
-/* Dashed "Add subfolder" card - always first in the grid so users have an
-   obvious entry point to create a new subfolder inside this parent. */
-.subfolder-mini-card--add {
-    border-style: dashed;
-    border-color: rgba(116, 160, 255, 0.35);
-    background: rgba(116, 160, 255, 0.04);
-    color: rgba(116, 160, 255, 0.9);
-    width: auto;                    /* beat global button { width: 100% } */
-    font-family: inherit;
-}
-.subfolder-mini-card--add:hover {
-    border-color: rgba(116, 160, 255, 0.6);
-    background: rgba(116, 160, 255, 0.1);
-}
-
-.subfolder-mini-card__icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, rgba(116, 160, 255, 0.2), rgba(116, 160, 255, 0.08));
-    display: grid;
-    place-items: center;
-    color: #74a0ff;
-}
-
-.subfolder-mini-card__preview {
-    width: 100%;
-    border-radius: 6px;
-    overflow: hidden;
-}
-
-.subfolder-mini-card__thumbs {
-    display: flex;
-    gap: 2px;
-    width: 100%;
-    aspect-ratio: 16 / 10;
-    border-radius: 6px;
-    overflow: hidden;
-}
-
-.subfolder-mini-card__thumb {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    background: rgba(255, 255, 255, 0.06);
-    overflow: hidden;
-}
-
-.subfolder-mini-card__thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.subfolder-mini-card__name {
-    font-size: 12px;
-    font-weight: 600;
-    text-align: center;
-    line-height: 1.2;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.subfolder-mini-card__count {
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.4);
-}
 
 .subfolder-chip__label { font-size: 14px; font-weight: 500; }
 .subfolder-chip__count { font-size: 11px; color: rgba(255,255,255,0.5); margin-left: auto; }
