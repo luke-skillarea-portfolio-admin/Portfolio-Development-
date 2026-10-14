@@ -36,7 +36,11 @@ export default function BottomNav({ onNavigate }) {
     // for messages that already existed when the app loaded.
     const prevMsgCount = useRef(null);
 
+    // Badges are per-user: don't poll (and collect 403s) for logged-out
+    // visitors, e.g. someone who opened a shared profile or post link.
+    const userId = user?.id;
     useEffect(() => {
+        if (!userId) return;
         let cancelled = false;
 
         const refresh = async () => {
@@ -97,7 +101,7 @@ export default function BottomNav({ onNavigate }) {
             document.removeEventListener('visibilitychange', onVisibility);
             window.removeEventListener('messages-changed', onMessagesChanged);
         };
-    }, []);
+    }, [userId]);
 
     const badgeFor = (key) => {
         if (key === BADGE_KEYS.notifications) return counts.notifications;

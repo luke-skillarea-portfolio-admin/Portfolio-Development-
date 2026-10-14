@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sanitizeBioHtml, bioPlainTextLength } from '../utils/bio';
+import { linkifyMentionsHtml, navigateTo } from '../utils/links';
+import '../styles/Links.css';
 
 /**
  * Renders a sanitized bio with formatting (bold/italic/underline, lists,
@@ -14,7 +16,18 @@ export default function BioDisplay({ html, maxLines = 4, className = '', style =
   const contentRef = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
-  const clean = sanitizeBioHtml(html || '');
+  // Sanitize first, then add @mention links (built from validated usernames).
+  const clean = useMemo(() => linkifyMentionsHtml(sanitizeBioHtml(html || '')), [html]);
+
+  // Mention links live inside injected HTML, so handle their clicks here to
+  // navigate in-app instead of reloading the page.
+  const handleMentionClick = (e) => {
+    const link = e.target.closest('a.mention-link');
+    if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    navigateTo(link.getAttribute('href'));
+  };
 
   // Skip the DOM measurement pass entirely for obviously-short bios. Saves
   // one layout hit and avoids a flicker on profiles that will never truncate.
@@ -48,6 +61,7 @@ export default function BioDisplay({ html, maxLines = 4, className = '', style =
         ref={contentRef}
         className="bio-rendered"
         style={collapsedStyle}
+        onClick={handleMentionClick}
         dangerouslySetInnerHTML={{ __html: clean }}
       />
       {(overflowing || expanded) && !likelyShort && (

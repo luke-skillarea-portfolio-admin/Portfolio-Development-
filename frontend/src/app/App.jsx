@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import { canPost } from "../utils/permissions";
+import { parseRoutePath, postPath, profilePath } from "../utils/links";
 import Feed from "../pages/Feed";
 import Post from "../pages/Post";
 import AdminAnalytics from "../pages/AdminAnalytics";
@@ -27,20 +28,34 @@ import InviteTalent from "../pages/InviteTalent";
 import BioEdit from "../pages/BioEdit";
 import AgencyInviteAccept from "../pages/AgencyInviteAccept";
 import AgencyTalentManager from "../pages/AgencyTalentManager";
+import SharedPost from "../pages/SharedPost";
 import NoticeDialog from "../components/NoticeDialog";
 import MessageToast from "../components/MessageToast";
 import PaymentReturnNotice from "../components/PaymentReturnNotice";
 import PrehomeLogo from "../assets/preHome.png";
 import PreHomeAnimated from "../assets/preHome.gif";
 
+// Pages that have their own URL (see utils/links.js). Every other page lives at "/".
+const ROUTE_PAGES = { profile: "userProfile", post: "sharedPost" };
+
 function AppContent() {
-    const [currentPage, setCurrentPage] = useState("feed");
+    // A shareable link (/@username, /p/<type>/<id>) opened directly decides
+    // the first page, so it renders straight away instead of the feed.
+    const [initialRoute] = useState(() => parseRoutePath(window.location.pathname));
+    const [currentPage, setCurrentPage] = useState(() => (initialRoute ? ROUTE_PAGES[initialRoute.page] : "feed"));
     // Tracks the previously-seen user id so we can distinguish a real login
     // (null -> user) from an in-place update to the user object (e.g. bio
     // save via updateBio() also refreshes `user`, which used to bounce the
     // page back to feed).
     const prevUserIdRef = useRef(null);
-    const [selectedProfile, setSelectedProfile] = useState(null);
+    const authSettledRef = useRef(false);
+    const [selectedProfile, setSelectedProfile] = useState(initialRoute?.page === 'profile' ? initialRoute.username : null);
+    // Post opened from a shareable link: { postType, postId }.
+    const [sharedPost, setSharedPost] = useState(initialRoute?.page === 'post' ? initialRoute : null);
+    // Route to return to after logging in from a shared link.
+    const returnRouteRef = useRef(null);
+    // Last page without its own URL — where browser Back from a link lands.
+    const lastPlainPageRef = useRef("feed");
     const [userReports, setUserReports] = useState([]);
     const [scrollToVideoId, setScrollToVideoId] = useState(null);
     const [groupInviteCode, setGroupInviteCode] = useState(null);
@@ -51,6 +66,50 @@ function AppContent() {
     const [messageTargetUserId, setMessageTargetUserId] = useState(null);
     const { user, loading } = useAuth();
     const [timerActive, setTimerActive] = useState(true);
+
+    const openRoute = useCallback((route) => {
+        if (route.page === 'profile') {
+            setSelectedProfile(route.username);
+            setSelectedSubfolder(null);
+        } else {
+            setSharedPost({ postType: route.postType, postId: route.postId });
+        }
+        setCurrentPage(ROUTE_PAGES[route.page]);
+    }, []);
+
+    // Send a logged-out visitor to login, then back to the link they were on.
+    const requireLogin = useCallback(() => {
+        returnRouteRef.current = parseRoutePath(window.location.pathname);
+        setCurrentPage("auth");
+    }, []);
+
+    // Address bar follows the profile / post being viewed; leaving them goes
+    // back to "/". Other special paths (/admin, /agency-invite) are untouched.
+    const routePath =
+        currentPage === 'userProfile' && selectedProfile ? profilePath(selectedProfile)
+        : currentPage === 'mainProfile' && user ? profilePath(user.username)
+        : currentPage === 'sharedPost' && sharedPost ? postPath(sharedPost.postType, sharedPost.postId)
+        : null;
+    useEffect(() => {
+        if (!routePath) lastPlainPageRef.current = currentPage;
+        const path = window.location.pathname;
+        if (routePath) {
+            if (path !== routePath) window.history.pushState(null, '', routePath);
+        } else if (parseRoutePath(path)) {
+            window.history.pushState(null, '', '/');
+        }
+    }, [routePath, currentPage]);
+
+    // Browser Back/Forward, and in-app links (utils/links.js navigateTo).
+    useEffect(() => {
+        const onPopState = () => {
+            const route = parseRoutePath(window.location.pathname);
+            if (route) openRoute(route);
+            else setCurrentPage(lastPlainPageRef.current);
+        };
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, [openRoute]);
 
     // Check URL for group invite links and private folder invite links on mount
     useEffect(() => {
@@ -116,13 +175,21 @@ function AppContent() {
         const currentId = user?.id ?? null;
         const previousId = prevUserIdRef.current;
         prevUserIdRef.current = currentId;
+        const firstSettle = !authSettledRef.current;
+        authSettledRef.current = true;
         if (!currentId) return;
         if (currentId === previousId) return; // same user, in-place refresh
         if (groupInviteCode || privateFolderInviteCode) return;
         // Respect the /admin URL — don't clobber it with the feed.
         if (window.location.pathname === '/admin') return;
-        setCurrentPage("feed");
-    }, [user, loading, groupInviteCode, privateFolderInviteCode]);
+        // Landed on a shareable link with an existing session — stay on it.
+        if (firstSettle && initialRoute) return;
+        // Logged in from a shared link — go back to it.
+        const returnRoute = returnRouteRef.current;
+        returnRouteRef.current = null;
+        if (returnRoute) openRoute(returnRoute);
+        else setCurrentPage("feed");
+    }, [user, loading, groupInviteCode, privateFolderInviteCode, initialRoute, openRoute]);
 
     // Guard admin-only page
     useEffect(() => {
@@ -209,13 +276,9 @@ function AppContent() {
         }
     };
 
-    // Handle profile click from feed
+    // Handle profile click from feed. Public profiles open logged out too;
+    // actions on them prompt a login.
     const handleProfileClick = (username) => {
-        if (!user) {
-            setCurrentPage('auth');
-            return;
-        }
-
         setSelectedProfile(username);
         setCurrentPage("userProfile");
     };
@@ -228,11 +291,6 @@ function AppContent() {
 
     // Handle folder click from feed
     const handleFolderClick = (folderInfo) => {
-        if (!user) {
-            setCurrentPage('auth');
-            return;
-        }
-
         // Navigate to the user's profile first, then to the specific folder
         setSelectedProfile(folderInfo.user);
         
@@ -254,7 +312,11 @@ function AppContent() {
     };
 
     // Handle message from profile
-    const handleMessageFromProfile = (userId, username) => {
+    const handleMessageFromProfile = (userId) => {
+        if (!user) {
+            requireLogin();
+            return;
+        }
         setMessageTargetUserId(userId);
         setCurrentPage("messages");
     };
@@ -274,7 +336,14 @@ function AppContent() {
 
     // Show auth page if not logged in
     if (currentPage === "auth") {
-        return <Auth onNavigate={(page) => setCurrentPage(page)} />;
+        // Back without logging in returns to the shared link that sent them here.
+        const leaveAuth = (page) => {
+            const returnRoute = returnRouteRef.current;
+            returnRouteRef.current = null;
+            if (!page && returnRoute) openRoute(returnRoute);
+            else setCurrentPage(page || "feed");
+        };
+        return <Auth onNavigate={leaveAuth} />;
     }
 
     if (currentPage === 'adminLogin') {
@@ -313,8 +382,26 @@ function AppContent() {
         );
     }
 
+    // Post opened from a shareable link
+    if (currentPage === "sharedPost" && sharedPost) {
+        return (
+            <SharedPost
+                key={`${sharedPost.postType}-${sharedPost.postId}`}
+                postType={sharedPost.postType}
+                postId={sharedPost.postId}
+                currentUser={user}
+                onBack={() => setCurrentPage(lastPlainPageRef.current)}
+                onNavigate={handleNavigation}
+                onRequireLogin={requireLogin}
+            />
+        );
+    }
+
+    // Your own username (e.g. from a link) opens your editable profile.
+    const viewingOwnProfile = currentPage === "userProfile" && !!user && selectedProfile === user.username;
+
     // Show user profile
-    if (currentPage === "userProfile") {
+    if (currentPage === "userProfile" && !viewingOwnProfile) {
         return (
             <UserProfile
                 username={selectedProfile}
@@ -334,7 +421,7 @@ function AppContent() {
     }
 
     // Show main profile
-    if (currentPage === "mainProfile") {
+    if (currentPage === "mainProfile" || viewingOwnProfile) {
         return (
             <MainProfile
                 onBack={() => setCurrentPage("feed")}

@@ -16,6 +16,7 @@ import "../styles/FolderBrowserModal.css";
  *   initialFolderId    folder to open at (null = All folders)
  *   loadFolderContent  async (folder) => ({ videos, photos })
  *   onOpenPost         (kind: 'video' | 'photo', post) => void
+ *   onFolderOpen       optional (folderId) => void, called each time a folder is opened
  *   onAddSubfolder     optional (rootFolder) => void       — owner only
  *   onFolderOptions    optional (folder) => void           — owner only
  *   onDeletePost       optional (kind, post) => void       — owner only
@@ -27,6 +28,7 @@ export default function FolderBrowserModal({
     initialFolderId = null,
     loadFolderContent,
     onOpenPost,
+    onFolderOpen,
     onAddSubfolder,
     onFolderOptions,
     onDeletePost,
@@ -40,6 +42,12 @@ export default function FolderBrowserModal({
         () => (currentId == null ? null : folders.find((f) => f.id === currentId) || null),
         [folders, currentId],
     );
+
+    // Keyed on the id so a folder list reload doesn't count as a new open.
+    const currentFolderId = current?.id;
+    useEffect(() => {
+        if (currentFolderId != null) onFolderOpen?.(currentFolderId);
+    }, [currentFolderId, onFolderOpen]);
 
     useEffect(() => {
         if (!current) return;

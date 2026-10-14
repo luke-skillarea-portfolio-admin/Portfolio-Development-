@@ -164,8 +164,9 @@
 
 .profile-stats {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    gap: 40px;
+    gap: 12px 32px;
     padding: 16px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -187,6 +188,21 @@
 .stat-label {
     font-size: 12px;
     color: rgba(255, 255, 255, 0.55);
+}
+
+/* Tappable stat (view analytics) — neutralize global button styles. */
+.stat-item--button {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+}
+
+.stat-item--button[aria-expanded="true"] .stat-label {
+    color: #74a0ff;
 }
 
 .profile-actions {
@@ -1047,6 +1063,15 @@ button.privacy-container:hover {
     font-size: 13px;
     color: rgba(255, 255, 255, 0.6);
     margin: 4px 0 0 0;
+}
+
+.postCaption {
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.9);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 /* Folder View Styles */

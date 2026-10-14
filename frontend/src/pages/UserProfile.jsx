@@ -2,10 +2,13 @@ import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiPlay, FiStar, FiX, FiImage, FiFolder, FiLock, FiClock, FiXCircle, FiGlobe, FiAlertOctagon, FiUserX, FiUsers } from "react-icons/fi";
 import { MdHandshake } from "react-icons/md";
-import { usersAPI, talentFavoritesAPI, profileAccessAPI, adminPostsAPI } from "../services/api";
+import { usersAPI, talentFavoritesAPI, profileAccessAPI, adminPostsAPI, viewsAPI } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import "../styles/UserProfile.css";
 import BioDisplay from "../components/BioDisplay";
+import ShareButton from "../components/ShareButton";
+import { MentionText } from "../components/AppLink";
+import { postPath, postPreviewImage, profilePath } from "../utils/links";
 import FolderTile from "../components/FolderTile";
 import FolderBrowserModal from "../components/FolderBrowserModal";
 import { isRootFolder } from "../utils/folders";
@@ -141,6 +144,7 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
     const openPost = (post, type) => {
         setSelectedPost({ ...post, type });
         setCurrentPhotoIndex(0);
+        if (currentUser && !isOwnProfile) viewsAPI.recordPostView(type, post.id);
     };
 
     const closePostModal = () => {
@@ -304,7 +308,7 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             <FiArrowLeft size={20} />
                         </button>
                         <span className="profile-title">@{profile.username}</span>
-                        <div style={{ width: 40 }} />
+                        <ShareButton path={profilePath(profile.username)} title={`@${profile.username} on Portf4olio`} image={profile.profile_picture} label="Share profile" />
                     </div>
 
                     <div className="profile-content">
@@ -363,21 +367,22 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                         <FiArrowLeft size={20} />
                     </button>
                     <span className="profile-title">@{profile.username}</span>
-                    {!isOwnProfile && currentUser ? (
-                        <button
-                            className={`favorite-talent-btn ${isFavorited ? 'favorited' : ''}`}
-                            onClick={handleToggleFavorite}
-                            disabled={favoriteLoading}
-                        >
-                            <FiStar
-                                size={20}
-                                fill={isFavorited ? '#facc15' : 'none'}
-                                color={isFavorited ? '#facc15' : 'currentColor'}
-                            />
-                        </button>
-                    ) : (
-                        <div style={{ width: 40 }} />
-                    )}
+                    <div className="top-bar-actions">
+                        <ShareButton path={profilePath(profile.username)} title={`@${profile.username} on Portf4olio`} image={profile.profile_picture} label="Share profile" />
+                        {!isOwnProfile && currentUser && (
+                            <button
+                                className={`favorite-talent-btn ${isFavorited ? 'favorited' : ''}`}
+                                onClick={handleToggleFavorite}
+                                disabled={favoriteLoading}
+                            >
+                                <FiStar
+                                    size={20}
+                                    fill={isFavorited ? '#facc15' : 'none'}
+                                    color={isFavorited ? '#facc15' : 'currentColor'}
+                                />
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 {/* Profile Content */}
@@ -659,6 +664,7 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                         initialFolderId={folderBrowser.folderId}
                         loadFolderContent={loadFolderContent}
                         onOpenPost={(kind, post) => openPost(post, kind)}
+                        onFolderOpen={currentUser && !isOwnProfile ? viewsAPI.recordFolderView : undefined}
                     />
                 )}
 
@@ -675,6 +681,13 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                 >
                                     <FiX size={20} />
                                 </button>
+                                <ShareButton
+                                    path={postPath(selectedPost.type, selectedPost.id)}
+                                    title={`Post by @${profile.username} on Portf4olio`}
+                                    image={postPreviewImage(selectedPost)}
+                                    label="Share post"
+                                    className="profileModalClose"
+                                />
                             </div>
 
                             {selectedPost.type === 'video' ? (
@@ -690,7 +703,7 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                                     <img
                                         className="profileModalPhoto"
                                         src={selectedPost.images?.[currentPhotoIndex]?.image_url}
-                                        alt={selectedPost.title || 'Photo'}
+                                        alt={selectedPost.description || 'Photo'}
                                     />
                                     {selectedPost.images?.length > 1 && (
                                         <>
@@ -719,8 +732,10 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
                             )}
 
                             <div className="videoInfoPanel">
-                                <h3 className="videoInfoTitle">{selectedPost.title || "Untitled"}</h3>
                                 <p className="postOwner">@{profile.username}</p>
+                                {selectedPost.description && (
+                                    <p className="postCaption"><MentionText text={selectedPost.description} /></p>
+                                )}
                                 {isAdmin && (
                                     <button
                                         className="admin-suspend-btn"

@@ -10,9 +10,13 @@ import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import FolderTile from "../components/FolderTile";
 import FolderBrowserModal from "../components/FolderBrowserModal";
 import { isRootFolder } from "../utils/folders";
+import { canPost } from "../utils/permissions";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 import BioDisplay from "../components/BioDisplay";
+import ShareButton from "../components/ShareButton";
+import { MentionText } from "../components/AppLink";
+import { postPath, postPreviewImage, profilePath } from "../utils/links";
 
 export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onNavigateToBio, onProfileClick, onAgencyTalentClick }) {
     //main profile shows the logged in user's profile
@@ -55,12 +59,17 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [agencyTalents, setAgencyTalents] = useState([]);
     const [agencyTalentsLoading, setAgencyTalentsLoading] = useState(false);
 
-    // Profile views analytics — only fetched for paid roles (talent, agency,
-    // agency_talent). Free/admin accounts get `eligible: false` and skip render.
+    // View analytics (profile, post and folder views) — only fetched for roles
+    // that can post. Other accounts get `eligible: false` and skip render.
     const [profileViewsStats, setProfileViewsStats] = useState(null);
-    const [showViewsBreakdown, setShowViewsBreakdown] = useState(false);
-    const analyticsEligibleRoles = ['talent', 'agency', 'agency_talent'];
-    const isAnalyticsEligible = user && analyticsEligibleRoles.includes(user.account_type);
+    const [expandedViewMetric, setExpandedViewMetric] = useState(null); // 'profile' | 'posts' | 'folders'
+    const isAnalyticsEligible = canPost(user);
+    const viewMetrics = !isAnalyticsEligible || !profileViewsStats ? [] : [
+        { key: 'profile', label: 'Profile views', ...profileViewsStats },
+        { key: 'posts', label: 'Post views', ...profileViewsStats.post_views },
+        { key: 'folders', label: 'Folder views', ...profileViewsStats.folder_views },
+    ].filter((metric) => metric.current_month);
+    const expandedMetric = viewMetrics.find((metric) => metric.key === expandedViewMetric);
 
     useEffect(() => {
         if (!isAnalyticsEligible) {
@@ -395,13 +404,16 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         <FiArrowLeft size={20} />
                     </button>
                     <span className="profile-title">@{user.username}</span>
-                    <button 
-                    className="menuButton" 
-                    onClick={() => setSidebarOpen(true)} 
-                    title="Menu"
-                >
-                    <FiMenu size={20} />
-                    </button>
+                    <div className="top-bar-actions">
+                        <ShareButton path={profilePath(user.username)} title={`@${user.username} on Portf4olio`} image={user.profile_picture} label="Share profile" />
+                        <button
+                            className="menuButton"
+                            onClick={() => setSidebarOpen(true)}
+                            title="Menu"
+                        >
+                            <FiMenu size={20} />
+                        </button>
+                    </div>
                 </div>
 
                 {/* Profile Content */}
@@ -554,44 +566,39 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 <span className="stat-label">Talents</span>
                             </div>
                         )}
-                        {isAnalyticsEligible && profileViewsStats?.current_month && (
-                            <div
-                                className="stat-item"
-                                onClick={() => setShowViewsBreakdown(v => !v)}
-                                style={{ cursor: 'pointer' }}
-                                title="Tap to see the last 6 months"
+                        {viewMetrics.map((metric) => (
+                            <button
+                                key={metric.key}
+                                type="button"
+                                className="stat-item stat-item--button"
+                                onClick={() => setExpandedViewMetric(k => (k === metric.key ? null : metric.key))}
+                                aria-expanded={expandedViewMetric === metric.key}
+                                title="This month — tap to see the last 6 months"
                             >
-                                <span className="stat-value">
-                                    {formatNumber(profileViewsStats.current_month.views)}
-                                </span>
-                                <span className="stat-label">Views this month</span>
-                            </div>
-                        )}
+                                <span className="stat-value">{formatNumber(metric.current_month.views)}</span>
+                                <span className="stat-label">{metric.label}</span>
+                            </button>
+                        ))}
                     </div>
 
-                    {/* Views trend — expanded on tap of the "Views this month" stat.
-                        Only rendered for eligible roles that have loaded stats. */}
-                    {isAnalyticsEligible && showViewsBreakdown && profileViewsStats?.previous_months?.length > 0 && (
-                        <div style={{
-                            margin: '8px 16px 12px',
-                            padding: '10px 12px',
-                            background: 'rgba(255,255,255,0.04)',
-                            borderRadius: 10,
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                            overflowX: 'auto',
-                        }}>
-                            {[...profileViewsStats.previous_months].reverse().map(({ month, views }) => (
-                                <div key={month} style={{ textAlign: 'center', minWidth: 44 }}>
-                                    <div style={{ fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>
-                                        {formatNumber(views)}
+                    {/* 6-month trend of the tapped view metric, current month last. */}
+                    {expandedMetric && (
+                        <div style={{ margin: '8px 16px 12px', padding: '10px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 10 }}>
+                            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 8 }}>
+                                {expandedMetric.label} by month
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
+                                {[...expandedMetric.previous_months].reverse().concat(expandedMetric.current_month).map(({ month, views }) => (
+                                    <div key={month} style={{ textAlign: 'center', minWidth: 0, flex: 1 }}>
+                                        <div style={{ fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>
+                                            {formatNumber(views)}
+                                        </div>
+                                        <div style={{ fontSize: 11, color: month === expandedMetric.current_month.month ? '#74a0ff' : 'rgba(255,255,255,0.5)' }}>
+                                            {formatShortMonth(month)}
+                                        </div>
                                     </div>
-                                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
-                                        {formatShortMonth(month)}
-                                    </div>
-                                </div>
-                            ))}
+                                ))}
+                            </div>
                         </div>
                     )}
 
@@ -929,6 +936,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 >
                                     <FiX size={20} />
                                 </button>
+                                <ShareButton path={postPath('photo', selectedPhotoPost.id)} title={`Post by @${user.username} on Portf4olio`} image={postPreviewImage(selectedPhotoPost)} label="Share post" className="profileModalClose" />
                             </div>
                             {(() => {
                                 const items = selectedPhotoPost.images || [];
@@ -974,7 +982,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             })()}
                             {selectedPhotoPost.description && (
                                 <div className="videoInfoPanel">
-                                    <p style={{ margin: 0, color: '#ddd', fontSize: '14px' }}>{selectedPhotoPost.description}</p>
+                                    <p className="postCaption" style={{ margin: 0 }}><MentionText text={selectedPhotoPost.description} /></p>
                                 </div>
                             )}
                         </div>
@@ -993,6 +1001,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 >
                                     <FiX size={20} />
                                 </button>
+                                <ShareButton path={postPath('video', selectedVideo.id)} title={`Post by @${user.username} on Portf4olio`} label="Share post" className="profileModalClose" />
                             </div>
 
                             <video

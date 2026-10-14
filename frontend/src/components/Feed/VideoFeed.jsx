@@ -1,12 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { postsAPI, postReportsAPI, favoritesAPI, savedAPI, photosAPI, videosAPI, adminPostsAPI } from '../../services/api';
+import { postsAPI, postReportsAPI, favoritesAPI, savedAPI, photosAPI, videosAPI, adminPostsAPI, viewsAPI } from '../../services/api';
 import CollectionPickerModal from '../CollectionPickerModal';
-import { Volume2, VolumeX, Flag, X, Share, Star, Download, MoreHorizontal, Link, Trash2, AlertOctagon, Folder } from 'lucide-react';
+import { Volume2, VolumeX, Flag, X, Share, Share2, Star, Download, MoreHorizontal, Trash2, AlertOctagon, Folder } from 'lucide-react';
 import '../../styles/Feed.css';
 import PhotoSlideshow from './PhotoSlideshow';
 import ConfirmDialog from '../ConfirmDialog';
 import AccountTypeBadge from '../AccountTypeBadge';
 import { useAuth } from '../../hooks/useAuth';
+import { MentionText } from '../AppLink';
+import { postPath, postPreviewImage } from '../../utils/links';
+import ShareSheet from '../ShareSheet';
+
+// How long a post must fill the screen before it counts as viewed.
+const VIEW_DWELL_MS = 2000;
 
 const REPORT_REASONS = [
   { id: "spam", label: "Spam or misleading" },
@@ -41,6 +47,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   const [selectedPost, setSelectedPost] = useState(null);
+  const [sharingPost, setSharingPost] = useState(null);
   const [selectedReason, setSelectedReason] = useState('');
   const [reportNote, setReportNote] = useState('');
   const [reportSubmitted, setReportSubmitted] = useState(false);
@@ -133,6 +140,18 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   useEffect(() => {
     videoRefs.current.forEach((vid) => { if (vid) vid.muted = muted; });
   }, [muted]);
+
+  // Count a post view once it has filled the screen for VIEW_DWELL_MS.
+  // Scrolling past quickly cancels the timer; own posts are never counted.
+  const activePost = hasPosts ? posts[activeIndex] : null;
+  const activePostType = activePost?.type;
+  const activePostId = activePost?.id;
+  const activePostIsOwn = !!user && (activePost?.user === user.id || activePost?.user_username === user.username);
+  useEffect(() => {
+    if (!user || activePostId == null || activePostIsOwn) return;
+    const timer = setTimeout(() => viewsAPI.recordPostView(activePostType, activePostId), VIEW_DWELL_MS);
+    return () => clearTimeout(timer);
+  }, [user, activePostType, activePostId, activePostIsOwn]);
 
   // Whether `selectedPost` is currently in the caller's favorites. Fetched
   // lazily when the options modal opens so the ⭐ icon can render filled.
@@ -260,10 +279,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const handleShare = () => {
     if (!selectedPost) return;
     closeOptionsModal();
-    const shareUrl = `${window.location.origin}/video/${selectedPost.id}`;
-    navigator.clipboard.writeText(shareUrl)
-      .then(() => showFeedback('share', 'Link copied to clipboard!'))
-      .catch(() => showFeedback('share', 'Failed to copy link'));
+    setSharingPost(selectedPost);
   };
 
   const handleDownload = async () => {
@@ -443,7 +459,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
               )}
 
               <div className={`feedDesc ${isExpanded ? "expanded" : ""}`}>
-                {textDisplay}
+                <MentionText text={textDisplay} />
                 {needsTruncation && (
                   <button
                     className="readMoreBtn"
@@ -520,6 +536,17 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 )}
                 <button
                   className="feedIconButton"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSharingPost(post);
+                  }}
+                  aria-label="Share post"
+                  title="Share"
+                >
+                  <Share2 size={20} />
+                </button>
+                <button
+                  className="feedIconButton"
                   onClick={(e) => handleOpenOptions(post, e)}
                   aria-label="More options"
                 >
@@ -548,10 +575,18 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       {actionFeedback && (
         <div className="action-feedback-toast">
           {actionFeedback.type === 'favorite' && <Star size={18} />}
-          {actionFeedback.type === 'share' && <Link size={18} />}
           {actionFeedback.type === 'download' && <Download size={18} />}
           <span>{actionFeedback.message}</span>
         </div>
+      )}
+
+      {sharingPost && (
+        <ShareSheet
+          path={postPath(sharingPost.type, sharingPost.id)}
+          title={`Post by @${sharingPost.user_username} on Portf4olio`}
+          image={postPreviewImage(sharingPost)}
+          onClose={() => setSharingPost(null)}
+        />
       )}
 
       {showOptionsModal && selectedPost && (

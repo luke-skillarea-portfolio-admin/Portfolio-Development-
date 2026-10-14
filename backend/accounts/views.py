@@ -20,7 +20,7 @@ from .models import (
     GroupConversation, GroupMember, GroupMessage, PhotoPost, Photo, MessageReport,
     Subfolder, SubfolderAccessPermission, SubfolderAccessRequest,
     PrivateFolderAccess, PrivateFolderAccessRequest, Notification,
-    ProfileAccess, ProfileAccessRequest, ProfileView
+    ProfileAccess, ProfileAccessRequest, ProfileView, PostView, FolderView
 )
 from .serializers import (
     UserRegisterSerializer,
@@ -3680,46 +3680,82 @@ def user_profile_view(request, username):
     }, status=status.HTTP_200_OK)
 
 
-# Paid roles get analytics — anything else has no dashboard to show views on.
-_PROFILE_VIEW_TRACKED_ROLES = ('talent', 'agency', 'agency_talent')
+# Roles that can post get view analytics (profile, post and folder views);
+# anything else has no dashboard to show views on.
+_VIEW_TRACKED_ROLES = ('talent', 'agency', 'agency_talent')
+
+
+def _record_view(model, viewer, owner, **target):
+    """Log a view of `target` (owned by `owner`), at most one row per viewer per day.
+
+    Skipped for anonymous viewers, self-views and owners outside
+    `_VIEW_TRACKED_ROLES`. get_or_create makes repeat views the same day a no-op.
+    """
+    if viewer is None or not viewer.is_authenticated or viewer.id == owner.id:
+        return
+    if owner.account_type not in _VIEW_TRACKED_ROLES:
+        return
+    try:
+        model.objects.get_or_create(viewer=viewer, viewed_on=timezone.now().date(), **target)
+    except Exception:  # noqa: BLE001 — analytics must never break the caller's response
+        logger.exception('Failed to record %s for owner_id=%s', model.__name__, owner.id)
 
 
 def _record_profile_view(viewer, profile_owner):
-    """Log a profile view, deduped to at most one row per viewer per day.
+    _record_view(ProfileView, viewer, profile_owner, profile_owner=profile_owner)
 
-    Skipped entirely for anonymous viewers, self-views, and profile owners
-    on free/admin roles (they have no view dashboard to show). Uses
-    get_or_create so refreshing the profile page in the same day is a no-op.
+
+def _monthly_view_counts(queryset, today):
+    """Current month's total plus zero-filled totals for the previous six months.
+
+    `queryset` must already be filtered to one owner; rows are bucketed by
+    `viewed_on`. Returns {'current_month': {...}, 'previous_months': [...]},
+    with previous months in reverse-chronological order.
     """
-    if viewer is None or viewer.id == profile_owner.id:
-        return
-    if profile_owner.account_type not in _PROFILE_VIEW_TRACKED_ROLES:
-        return
-    try:
-        ProfileView.objects.get_or_create(
-            viewer=viewer,
-            profile_owner=profile_owner,
-            viewed_on=timezone.now().date(),
-        )
-    except Exception:  # noqa: BLE001 — analytics must never break the profile response
-        logger.exception('Failed to record profile view for owner_id=%s', profile_owner.id)
+    from datetime import date
+    from django.db.models import Count
+    from django.db.models.functions import TruncMonth
+
+    def shift(y, m, months_back):
+        m -= months_back
+        while m <= 0:
+            m += 12
+            y -= 1
+        return y, m
+
+    # 6 previous months + current month = a 7-slot window.
+    window_start = date(*shift(today.year, today.month, 6), 1)
+    rows = (
+        queryset
+        .filter(viewed_on__gte=window_start)
+        .annotate(bucket=TruncMonth('viewed_on'))
+        .values('bucket')
+        .annotate(views=Count('id'))
+    )
+    by_month = {r['bucket'].strftime('%Y-%m'): r['views'] for r in rows}
+
+    def slot(months_back):
+        y, m = shift(today.year, today.month, months_back)
+        key = f'{y:04d}-{m:02d}'
+        return {'month': key, 'views': by_month.get(key, 0)}
+
+    return {
+        'current_month': slot(0),
+        'previous_months': [slot(n) for n in range(1, 7)],
+    }
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def my_profile_views_view(request):
-    """Return the caller's profile-view stats.
+    """Return the caller's view analytics.
 
-    Only meaningful for paid-role owners (see `_PROFILE_VIEW_TRACKED_ROLES`).
-    Returns the current month's total plus a breakdown for the previous six
-    months so the frontend can render a small trend indicator.
+    Top-level `current_month` / `previous_months` are profile views (kept at
+    the top level for older clients); `post_views` and `folder_views` have the
+    same shape. Callers outside `_VIEW_TRACKED_ROLES` get eligible=false.
     """
-    from django.db.models.functions import TruncMonth
-    from django.db.models import Count
-    from datetime import date
-
     user = request.user
-    if user.account_type not in _PROFILE_VIEW_TRACKED_ROLES:
+    if user.account_type not in _VIEW_TRACKED_ROLES:
         return Response({
             'eligible': False,
             'current_month': None,
@@ -3727,45 +3763,73 @@ def my_profile_views_view(request):
         }, status=status.HTTP_200_OK)
 
     today = timezone.now().date()
-    # 6 previous months + current month = a 7-slot window. Start at the
-    # first day of the month six months back to keep the aggregation bounded.
-    year = today.year
-    month = today.month - 6
-    while month <= 0:
-        month += 12
-        year -= 1
-    window_start = date(year, month, 1)
-
-    rows = (
-        ProfileView.objects
-        .filter(profile_owner=user, viewed_on__gte=window_start)
-        .annotate(bucket=TruncMonth('viewed_on'))
-        .values('bucket')
-        .annotate(views=Count('id'))
-        .order_by('bucket')
-    )
-    by_month = {r['bucket'].strftime('%Y-%m'): r['views'] for r in rows}
-
-    current_key = today.strftime('%Y-%m')
-    current_month = {'month': current_key, 'views': by_month.get(current_key, 0)}
-
-    # Build the previous 6 slots in reverse-chronological order, filling
-    # zeros for months with no traffic so the client always gets 6 rows.
-    previous_months = []
-    y, m = today.year, today.month
-    for _ in range(6):
-        m -= 1
-        if m == 0:
-            m = 12
-            y -= 1
-        key = f'{y:04d}-{m:02d}'
-        previous_months.append({'month': key, 'views': by_month.get(key, 0)})
-
     return Response({
         'eligible': True,
-        'current_month': current_month,
-        'previous_months': previous_months,
+        **_monthly_view_counts(ProfileView.objects.filter(profile_owner=user), today),
+        'post_views': _monthly_view_counts(PostView.objects.filter(post_owner=user), today),
+        'folder_views': _monthly_view_counts(FolderView.objects.filter(folder_owner=user), today),
     }, status=status.HTTP_200_OK)
+
+
+# post_type in URLs -> (model, PostView FK field, serializer)
+_POST_TYPES = {
+    'video': (Video, 'video', VideoSerializer),
+    'photo': (PhotoPost, 'photo_post', PhotoPostSerializer),
+}
+
+
+def _get_viewable_post(post_type, post_id, request):
+    """The post if `request`'s user may see it, else None.
+
+    Hides suspended posts and posts by suspended/deactivated accounts, and
+    applies the post's own privacy (anonymous visitors see public posts only).
+    """
+    model = _POST_TYPES.get(post_type, (None,))[0]
+    if model is None:
+        return None
+    post = (
+        model.objects.select_related('user', 'subfolder', 'folder')
+        .filter(id=post_id, is_suspended=False, user__is_active=True, user__is_suspended=False)
+        .first()
+    )
+    viewer = request.user if request.user.is_authenticated else None
+    return post if post and post.can_view(viewer) else None
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def post_detail_view(request, post_type, post_id):
+    """A single post for shareable post links (/p/<post_type>/<id>)."""
+    post = _get_viewable_post(post_type, post_id, request)
+    if post is None:
+        return Response({'error': 'Post not found'}, status=status.HTTP_404_NOT_FOUND)
+    serializer = _POST_TYPES[post_type][2]
+    return Response({'post': {'type': post_type, **serializer(post, context={'request': request}).data}})
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def record_post_view_view(request, post_type, post_id):
+    """Record that the caller viewed a post (`post_type` is 'video' or 'photo')."""
+    post = _get_viewable_post(post_type, post_id, request)
+    if post is None:
+        return Response({'error': 'Post not found'}, status=status.HTTP_404_NOT_FOUND)
+    field = _POST_TYPES[post_type][1]
+    _record_view(PostView, request.user, post.user, post_owner=post.user, **{field: post})
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def record_folder_view_view(request, subfolder_id):
+    """Record that the caller opened a folder."""
+    folder = Subfolder.objects.select_related('user').filter(id=subfolder_id).first()
+    if not folder or not folder.can_view(request.user):
+        return Response({'error': 'Folder not found'}, status=status.HTTP_404_NOT_FOUND)
+    _record_view(FolderView, request.user, folder.user, folder_owner=folder.user, folder=folder)
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # Privacy Settings views

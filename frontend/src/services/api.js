@@ -938,6 +938,30 @@ export const postsAPI = {
     const data = await apiRequest('/auth/posts/feed/');
     return data;
   },
+
+  // One post for a shareable post link. postType: 'video' | 'photo'
+  getPost: async (postType, postId) => {
+    return apiRequest(`/auth/posts/${postType}/${postId}/`);
+  },
+};
+
+// View analytics (post and folder views). Fire-and-forget: each item is sent
+// at most once per day per page session — matching the backend's per-day
+// dedupe — and failures are ignored so tracking can never break the UI.
+const reportedViews = new Set();
+const reportView = (key, endpoint) => {
+  const dailyKey = `${new Date().toDateString()}|${key}`;
+  if (reportedViews.has(dailyKey)) return;
+  reportedViews.add(dailyKey);
+  apiRequest(endpoint, { method: 'POST' }).catch(() => {});
+};
+
+export const viewsAPI = {
+  // postType: 'video' | 'photo'
+  recordPostView: (postType, postId) =>
+    reportView(`post:${postType}:${postId}`, `/auth/posts/${postType}/${postId}/view/`),
+  recordFolderView: (folderId) =>
+    reportView(`folder:${folderId}`, `/auth/subfolders/${folderId}/view/`),
 };
 
 // Post Reports API functions

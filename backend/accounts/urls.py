@@ -79,6 +79,9 @@ urlpatterns = [
     path('me/bio/', views.update_bio_view, name='update_bio'),
     path('me/profile/', views.update_profile_view, name='update_profile'),
     path('me/profile-views/', views.my_profile_views_view, name='my_profile_views'),
+    path('posts/<str:post_type>/<int:post_id>/', views.post_detail_view, name='post_detail'),
+    path('posts/<str:post_type>/<int:post_id>/view/', views.record_post_view_view, name='record_post_view'),
+    path('subfolders/<int:subfolder_id>/view/', views.record_folder_view_view, name='record_folder_view'),
     path('me/delete-account/', views.delete_account_view, name='delete_account'),
     # DEV-ONLY (gated on settings.DEBUG in the view)
     path('_debug/otp/<str:email>/', views._debug_pending_otp_view, name='_debug_pending_otp'),

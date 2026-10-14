@@ -959,6 +959,69 @@ class ProfileView(models.Model):
         return f'{self.viewer.username} viewed {self.profile_owner.username} on {self.viewed_on}'
 
 
+class PostView(models.Model):
+    """One row per (viewer, post, calendar day) — same dedupe as ProfileView.
+
+    A post is either a Video or a PhotoPost; exactly one FK is set.
+    `post_owner` is denormalized so owner-side monthly totals need no join.
+    """
+    viewer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='post_views_made')
+    post_owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='post_views_received')
+    video = models.ForeignKey(Video, on_delete=models.CASCADE, null=True, blank=True, related_name='views')
+    photo_post = models.ForeignKey(PhotoPost, on_delete=models.CASCADE, null=True, blank=True, related_name='views')
+    viewed_on = models.DateField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'post_views'
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    Q(video__isnull=False, photo_post__isnull=True)
+                    | Q(video__isnull=True, photo_post__isnull=False)
+                ),
+                name='post_view_targets_one_post',
+            ),
+            models.UniqueConstraint(
+                fields=['viewer', 'video', 'viewed_on'],
+                condition=Q(video__isnull=False),
+                name='unique_video_view_per_day',
+            ),
+            models.UniqueConstraint(
+                fields=['viewer', 'photo_post', 'viewed_on'],
+                condition=Q(photo_post__isnull=False),
+                name='unique_photo_post_view_per_day',
+            ),
+        ]
+        indexes = [models.Index(fields=['post_owner', 'viewed_on'])]
+
+    def __str__(self):
+        post = f'video {self.video_id}' if self.video_id else f'photo post {self.photo_post_id}'
+        return f'{self.viewer.username} viewed {post} on {self.viewed_on}'
+
+
+class FolderView(models.Model):
+    """One row per (viewer, folder, calendar day) — same dedupe as ProfileView."""
+    viewer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='folder_views_made')
+    folder_owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='folder_views_received')
+    folder = models.ForeignKey(Subfolder, on_delete=models.CASCADE, related_name='views')
+    viewed_on = models.DateField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'folder_views'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['viewer', 'folder', 'viewed_on'],
+                name='unique_folder_view_per_day',
+            ),
+        ]
+        indexes = [models.Index(fields=['folder_owner', 'viewed_on'])]
+
+    def __str__(self):
+        return f'{self.viewer.username} viewed folder {self.folder_id} on {self.viewed_on}'
+
+
 # ---------------------------------------------------------------------------
 # Email-based agency-talent invites
 # ---------------------------------------------------------------------------
