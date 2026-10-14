@@ -1250,7 +1250,9 @@
     min-width: 0;
 }
 
-.member-name {
+/* :hover keeps the name white now that it is a profile link. */
+.member-name,
+.member-name:hover {
     display: block;
     font-weight: 600;
     color: #ffffff;

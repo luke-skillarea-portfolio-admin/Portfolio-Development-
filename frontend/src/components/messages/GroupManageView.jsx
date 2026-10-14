@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { groupsAPI } from '../../services/api';
 import { ArrowLeft, UserMinus, Shield, Link, Check, X, Clock } from 'lucide-react';
+import { ProfileLink } from '../AppLink';
 import '../../styles/Messages.css';
 
 export default function GroupManageView({ group, currentUser, onBack, onGroupUpdated }) {
@@ -153,7 +154,7 @@ export default function GroupManageView({ group, currentUser, onBack, onGroupUpd
                                         )}
                                     </div>
                                     <div className="member-info">
-                                        <span className="member-name">{member.user_data.username}</span>
+                                        <ProfileLink username={member.user_data.username} className="member-name">{member.user_data.username}</ProfileLink>
                                         <span className="member-email">{member.user_data.email}</span>
                                     </div>
                                     <div className="member-actions">
@@ -197,10 +198,10 @@ export default function GroupManageView({ group, currentUser, onBack, onGroupUpd
                                     )}
                                 </div>
                                 <div className="member-info">
-                                    <span className="member-name">
+                                    <ProfileLink username={member.user_data.username} className="member-name">
                                         {member.user_data.username}
                                         {member.user_data.id === currentUser.id && ' (You)'}
-                                    </span>
+                                    </ProfileLink>
                                     <span className="member-role">Admin</span>
                                 </div>
                                 {member.user_data.id !== currentUser.id && admins.length > 1 && (
@@ -237,7 +238,7 @@ export default function GroupManageView({ group, currentUser, onBack, onGroupUpd
                                         )}
                                     </div>
                                     <div className="member-info">
-                                        <span className="member-name">{member.user_data.username}</span>
+                                        <ProfileLink username={member.user_data.username} className="member-name">{member.user_data.username}</ProfileLink>
                                         <span className="member-email">{member.user_data.email}</span>
                                     </div>
                                     <div className="member-actions">

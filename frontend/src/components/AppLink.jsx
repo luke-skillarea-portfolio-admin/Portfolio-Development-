@@ -20,6 +20,16 @@ export default function AppLink({ to, className, children, ...rest }) {
     );
 }
 
+/** Link to a user's profile that keeps the surrounding text styling. */
+export function ProfileLink({ username, className = '', children, ...rest }) {
+    if (!username) return children;
+    return (
+        <AppLink to={profilePath(username)} className={`profile-link ${className}`.trim()} {...rest}>
+            {children}
+        </AppLink>
+    );
+}
+
 /** Plain text with every @username rendered as a link to that profile. */
 export function MentionText({ text }) {
     if (!text) return null;

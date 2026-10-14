@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { messagesAPI } from '../../services/api';
 import MessageList from './MessageList';
 import MessageInput from './MessageInput';
+import { ProfileLink } from '../AppLink';
 import '../../styles/Messages.css';
 
 export default function ConversationView({ conversation, currentUser, onBack, onMessageSent }) {
@@ -187,7 +188,11 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                 <button className="back-button" onClick={onBack}>
                     ← Back
                 </button>
-                <div className="conversation-view-participant">
+                <ProfileLink
+                    username={otherParticipant.username}
+                    className="conversation-view-participant"
+                    aria-label={`View @${otherParticipant.username}'s profile`}
+                >
                     <div className="avatar-placeholder">
                         {otherParticipant.profile_picture ? (
                             <img src={otherParticipant.profile_picture} alt={otherParticipant.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
@@ -196,7 +201,7 @@ export default function ConversationView({ conversation, currentUser, onBack, on
                         )}
                     </div>
                     <span>{otherParticipant.username}</span>
-                </div>
+                </ProfileLink>
             </div>
 
             <div

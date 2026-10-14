@@ -4,6 +4,7 @@ import { ArrowLeft, Send, Settings, Users, Link, UserPlus, LogOut, Image, X, Loa
 import MediaCaptionModal from './MediaCaptionModal';
 import MessageActionsMenu from './MessageActionsMenu';
 import ConfirmDialog from '../ConfirmDialog';
+import { ProfileLink } from '../AppLink';
 import { MoreVertical } from 'lucide-react';
 import '../../styles/Messages.css';
 
@@ -396,19 +397,23 @@ export default function GroupChatView({ group, currentUser, onBack, onManageGrou
                                         {!isOwnMessage && (
                                             <div className={`message-avatar-container ${!showAvatar ? 'avatar-placeholder' : ''}`}>
                                                 {showAvatar && (
-                                                    <div className="message-avatar">
-                                                        {msg.sender_data?.profile_picture ? (
-                                                            <img src={msg.sender_data.profile_picture} alt={msg.sender_data.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-                                                        ) : (
-                                                            msg.sender_data?.username?.charAt(0).toUpperCase()
-                                                        )}
-                                                    </div>
+                                                    <ProfileLink username={msg.sender_data?.username} aria-label={`View @${msg.sender_data?.username}'s profile`}>
+                                                        <div className="message-avatar">
+                                                            {msg.sender_data?.profile_picture ? (
+                                                                <img src={msg.sender_data.profile_picture} alt={msg.sender_data.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                                                            ) : (
+                                                                msg.sender_data?.username?.charAt(0).toUpperCase()
+                                                            )}
+                                                        </div>
+                                                    </ProfileLink>
                                                 )}
                                             </div>
                                         )}
                                         <div className="message-content-wrapper">
                                             {showName && (
-                                                <span className="message-sender-name">{msg.sender_data?.username}</span>
+                                                <ProfileLink username={msg.sender_data?.username} className="message-sender-name">
+                                                    {msg.sender_data?.username}
+                                                </ProfileLink>
                                             )}
                                             <div className="message-bubble" style={{ position: 'relative' }}>
                                                 <div

@@ -9,6 +9,23 @@
     text-decoration: underline;
 }
 
+/* Usernames / avatars that open a profile: look unchanged, underline on hover.
+   The colour rule has `a`-level specificity, so it overrides the global link
+   colour (index.css) but not a class that sets its own colour. */
+a:where(.profile-link),
+a:where(.profile-link):hover {
+    color: inherit;
+}
+
+.profile-link {
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.profile-link:hover {
+    text-decoration: underline;
+}
+
 /* Icon button matching the profile top-bar buttons */
 .share-btn,
 .share-btn:hover {

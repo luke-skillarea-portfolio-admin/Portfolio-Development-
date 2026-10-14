@@ -11,12 +11,25 @@ import JoinGroupView from '../components/messages/JoinGroupView';
 import BottomNav from '../components/layout/BottomNav';
 import '../styles/Messages.css';
 
+// The open chat is remembered for this tab, so leaving Messages (e.g. tapping
+// a username to view their profile) and coming back reopens the same chat.
+const OPEN_CHAT_KEY = 'messages.openChat';
+
+function readOpenChat(userId, type) {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(OPEN_CHAT_KEY));
+        return saved?.userId === userId && saved.type === type ? saved.chat : null;
+    } catch {
+        return null; // storage unavailable or corrupt — start at the list
+    }
+}
+
 export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onClearInviteCode, messageTargetUserId, onClearMessageTarget }) {
     const { user } = useAuth();
     const [conversations, setConversations] = useState([]);
     const [groups, setGroups] = useState([]);
-    const [selectedConversation, setSelectedConversation] = useState(null);
-    const [selectedGroup, setSelectedGroup] = useState(null);
+    const [selectedConversation, setSelectedConversation] = useState(() => readOpenChat(user?.id, 'dm'));
+    const [selectedGroup, setSelectedGroup] = useState(() => readOpenChat(user?.id, 'group'));
     const [showCreateGroup, setShowCreateGroup] = useState(false);
     const [showManageGroup, setShowManageGroup] = useState(null);
     const [showJoinGroup, setShowJoinGroup] = useState(false);
@@ -35,6 +48,18 @@ export default function Messages({ onNavigateToFeed, onNavigate, inviteCode, onC
 
         return () => clearInterval(pollInterval);
     }, [selectedConversation, selectedGroup]);
+
+    useEffect(() => {
+        const open = selectedConversation ? { type: 'dm', chat: selectedConversation }
+            : selectedGroup ? { type: 'group', chat: selectedGroup }
+            : null;
+        try {
+            if (open) sessionStorage.setItem(OPEN_CHAT_KEY, JSON.stringify({ ...open, userId: user?.id }));
+            else sessionStorage.removeItem(OPEN_CHAT_KEY);
+        } catch {
+            // Storage unavailable (private mode) — chats just won't reopen.
+        }
+    }, [selectedConversation, selectedGroup, user?.id]);
 
     // Handle invite code from URL
     useEffect(() => {
