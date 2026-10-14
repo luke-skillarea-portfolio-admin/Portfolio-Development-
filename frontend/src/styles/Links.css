@@ -10,7 +10,8 @@
 }
 
 /* Icon button matching the profile top-bar buttons */
-.share-btn {
+.share-btn,
+.share-btn:hover {
     display: flex;
     align-items: center;
     justify-content: center;

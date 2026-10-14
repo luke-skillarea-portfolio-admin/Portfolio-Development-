@@ -191,7 +191,8 @@
 }
 
 /* Tappable stat (view analytics) — neutralize global button styles. */
-.stat-item--button {
+.stat-item--button,
+.stat-item--button:hover {
     width: auto;
     min-width: 0;
     padding: 0;
@@ -1364,7 +1365,8 @@ button.privacy-container:hover {
     }
 }
 
-.folder-tile {
+.folder-tile,
+.folder-tile:hover {
     position: relative;
     display: flex;
     flex-direction: column;

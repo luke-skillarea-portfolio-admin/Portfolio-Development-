@@ -35,7 +35,8 @@
     font-weight: 700;
 }
 
-.share-sheet__close {
+.share-sheet__close,
+.share-sheet__close:hover {
     width: 32px;
     height: 32px;
     min-width: 0;
@@ -98,7 +99,8 @@
     font-size: 13px;
 }
 
-.share-sheet__link button {
+.share-sheet__link button,
+.share-sheet__link button:hover {
     width: auto;
     flex-shrink: 0;
     display: inline-flex;
