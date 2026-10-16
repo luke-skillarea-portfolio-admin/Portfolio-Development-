@@ -1,16 +1,30 @@
 /**
- * Central rule for "can this user post?".
+ * Central rules for posting and the Post button.
  *
- * Kept in one place so the bottom nav, the /post route guard, and any future
- * "New post" affordance all agree with the backend (PhotoUploadView /
- * VideoUploadView allow the same set). Any change here should mirror the
- * backend's allowlist.
+ * POSTING_ROLES mirrors the backend allowlist (POSTING_ROLES in
+ * backend/accounts/views.py, used by the video/photo upload views) —
+ * change both together.
  *
- * Allowed roles: talent, agency_talent, agency.
- * Blocked roles:  user, admin, superadmin.
+ *   talent, agency_talent  → can post
+ *   user (and logged out)  → see the Post button; it leads to login / the
+ *                            Talent subscription instead
+ *   agency, admin, superadmin → no Post button
  */
-export const POSTING_ROLES = ['talent', 'agency_talent', 'agency'];
+export const POSTING_ROLES = ['talent', 'agency_talent'];
+
+const NO_POST_BUTTON_ROLES = ['agency', 'admin', 'superadmin'];
+
+// Roles with view analytics on their profile (mirrors backend _VIEW_TRACKED_ROLES).
+const VIEW_ANALYTICS_ROLES = ['talent', 'agency', 'agency_talent'];
 
 export function canPost(user) {
     return !!user && POSTING_ROLES.includes(user.account_type);
+}
+
+export function showsPostButton(user) {
+    return !user || !NO_POST_BUTTON_ROLES.includes(user.account_type);
+}
+
+export function hasViewAnalytics(user) {
+    return !!user && VIEW_ANALYTICS_ROLES.includes(user.account_type);
 }

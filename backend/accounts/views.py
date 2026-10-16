@@ -78,6 +78,11 @@ from urllib.parse import urlparse, unquote
 # --- Video Upload & Listing ---
 from rest_framework.views import APIView
 
+# Account types allowed to create posts (video / photo uploads). Basic users
+# must subscribe to a Talent plan first; agencies manage talents but don't
+# post; admins never post. Mirrored by frontend/src/utils/permissions.js.
+POSTING_ROLES = ('talent', 'agency_talent')
+
 
 def _is_admin(user):
     return (getattr(user, 'account_type', None) in ('admin', 'superadmin') or
@@ -147,13 +152,12 @@ class VideoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Role restriction: only talent, agency_talent, and agency accounts
-        # can post. Everyone else (user, admin, superadmin) is blocked. We
-        # check account_type explicitly so an admin who has impersonated a
-        # posting role for testing can still upload as that role.
+        # Only POSTING_ROLES can post. We check account_type explicitly so an
+        # admin who has impersonated a posting role for testing can still
+        # upload as that role.
         acct = getattr(request.user, 'account_type', None)
-        if acct not in ('talent', 'agency_talent', 'agency'):
-            return Response({'error': 'Only Talent, Agency Talent, and Agency accounts can post.'}, status=403)
+        if acct not in POSTING_ROLES:
+            return Response({'error': 'Only Talent and Agency Talent accounts can post.'}, status=403)
 
         file_obj = request.FILES.get('video')
         folder_id = request.data.get('folder_id', None)
@@ -231,13 +235,12 @@ class PhotoUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
-        # Role restriction: only talent, agency_talent, and agency accounts
-        # can post. Everyone else (user, admin, superadmin) is blocked. We
-        # check account_type explicitly so an admin who has impersonated a
-        # posting role for testing can still upload as that role.
+        # Only POSTING_ROLES can post. We check account_type explicitly so an
+        # admin who has impersonated a posting role for testing can still
+        # upload as that role.
         acct = getattr(request.user, 'account_type', None)
-        if acct not in ('talent', 'agency_talent', 'agency'):
-            return Response({'error': 'Only Talent, Agency Talent, and Agency accounts can post.'}, status=403)
+        if acct not in POSTING_ROLES:
+            return Response({'error': 'Only Talent and Agency Talent accounts can post.'}, status=403)
 
         # New clients send `media` (mixed types); older clients send `images`.
         files = request.FILES.getlist('media') or request.FILES.getlist('images')
@@ -3680,8 +3683,8 @@ def user_profile_view(request, username):
     }, status=status.HTTP_200_OK)
 
 
-# Roles that can post get view analytics (profile, post and folder views);
-# anything else has no dashboard to show views on.
+# Paid roles get view analytics (profile, post and folder views); anything
+# else has no dashboard to show views on.
 _VIEW_TRACKED_ROLES = ('talent', 'agency', 'agency_talent')
 
 

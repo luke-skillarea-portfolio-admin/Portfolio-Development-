@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
-import { canPost } from "../utils/permissions";
+import { canPost, showsPostButton } from "../utils/permissions";
 import { parseRoutePath, postPath, profilePath } from "../utils/links";
 import Feed from "../pages/Feed";
 import Post from "../pages/Post";
@@ -38,6 +38,13 @@ import PreHomeAnimated from "../assets/preHome.gif";
 // Pages that have their own URL (see utils/links.js). Every other page lives at "/".
 const ROUTE_PAGES = { profile: "userProfile", post: "sharedPost" };
 
+// Where the Post button leads: the composer for posting roles, the
+// subscription page (with a "subscribe to post" hint) for basic users.
+function postButtonPage(user) {
+    if (canPost(user)) return "post";
+    return showsPostButton(user) ? "subscribeToPost" : "feed";
+}
+
 function AppContent() {
     // A shareable link (/@username, /p/<type>/<id>) opened directly decides
     // the first page, so it renders straight away instead of the feed.
@@ -54,6 +61,8 @@ function AppContent() {
     const [sharedPost, setSharedPost] = useState(initialRoute?.page === 'post' ? initialRoute : null);
     // Route to return to after logging in from a shared link.
     const returnRouteRef = useRef(null);
+    // Logged-out visitor tapped Post — continue to it after logging in.
+    const postAfterLoginRef = useRef(false);
     // Last page without its own URL — where browser Back from a link lands.
     const lastPlainPageRef = useRef("feed");
     const [userReports, setUserReports] = useState([]);
@@ -184,11 +193,14 @@ function AppContent() {
         if (window.location.pathname === '/admin') return;
         // Landed on a shareable link with an existing session — stay on it.
         if (firstSettle && initialRoute) return;
-        // Logged in from a shared link — go back to it.
+        // Logged in after tapping Post — continue to it; logged in from a
+        // shared link — go back to it; otherwise start at the feed.
+        const postAfterLogin = postAfterLoginRef.current;
         const returnRoute = returnRouteRef.current;
+        postAfterLoginRef.current = false;
         returnRouteRef.current = null;
-        if (returnRoute) openRoute(returnRoute);
-        else setCurrentPage("feed");
+        if (returnRoute && !postAfterLogin) openRoute(returnRoute);
+        else setCurrentPage(postAfterLogin ? postButtonPage(user) : "feed");
     }, [user, loading, groupInviteCode, privateFolderInviteCode, initialRoute, openRoute]);
 
     // Guard admin-only page
@@ -253,15 +265,10 @@ function AppContent() {
             }
         } else if (key === "post") {
             if (!user) {
+                postAfterLoginRef.current = true;
                 setCurrentPage("auth");
-            } else if (!canPost(user)) {
-                // Silently bounce non-posting roles back to feed. The Post
-                // tab is already hidden from the nav for these accounts —
-                // this catches deep-links or stale state that would otherwise
-                // land on the upload page and hit a backend 403.
-                setCurrentPage("feed");
             } else {
-                setCurrentPage("post");
+                setCurrentPage(postButtonPage(user));
             }
         } else if (key === "notifications") {
             if (!user) {
@@ -338,6 +345,7 @@ function AppContent() {
     if (currentPage === "auth") {
         // Back without logging in returns to the shared link that sent them here.
         const leaveAuth = (page) => {
+            postAfterLoginRef.current = false;
             const returnRoute = returnRouteRef.current;
             returnRouteRef.current = null;
             if (!page && returnRoute) openRoute(returnRoute);
@@ -575,8 +583,14 @@ function AppContent() {
         return <FeedPreferences onNavigateToMainProfile={() => setCurrentPage("mainProfile")} onNavigate={handleNavigation} />;
     }
 
-    if (currentPage === "subscription") {
-        return <Subscription onNavigateToMainProfile={() => setCurrentPage("mainProfile")} onNavigate={handleNavigation} />;
+    if (currentPage === "subscription" || currentPage === "subscribeToPost") {
+        return (
+            <Subscription
+                onNavigateToMainProfile={() => setCurrentPage("mainProfile")}
+                onNavigate={handleNavigation}
+                postingHint={currentPage === "subscribeToPost"}
+            />
+        );
     }
 
     if (currentPage === "switchAccount") {

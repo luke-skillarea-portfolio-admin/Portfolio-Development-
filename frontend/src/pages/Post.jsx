@@ -1,16 +1,14 @@
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import VideoUpload from "../components/Feed/VideoUpload";
+import { canPost as userCanPost } from "../utils/permissions";
 
 import "../styles/Feed.css";
 
 export default function Post({ onNavigate }) {
   const { user } = useAuth();
-  // Backend allows posting only for talent + agency_talent (VideoUploadView /
-  // PhotoUploadView both return 403 for other account types). Keep this list
-  // in lockstep — otherwise agency users would see the composer and then eat
-  // a 403 on submit.
-  const canPost = ["talent", "agency_talent"].includes(user?.account_type);
+  // App only routes posting roles here; this guards stale state / deep links.
+  const canPost = userCanPost(user);
 
   return (
     <div className="appShell">
@@ -33,8 +31,7 @@ export default function Post({ onNavigate }) {
               <div className="uploadHeader">
                 <h2>Posting disabled</h2>
                 <p style={{ marginTop: 8 }}>
-                  Only Talent, Agency Talent, and Agency accounts can post
-                  content.
+                  Only Talent and Agency Talent accounts can post content.
                 </p>
               </div>
             </div>

@@ -3,7 +3,7 @@ import "../../styles/BottomNav.css";
 import { BOTTOM_NAV_ITEMS } from "../../constants/navigation";
 import { messagesAPI, notificationsAPI } from "../../services/api";
 import { useAuth } from "../../hooks/useAuth";
-import { canPost } from "../../utils/permissions";
+import { showsPostButton } from "../../utils/permissions";
 import {
     maybeShowBrowserNotification,
     playNotificationBeep,
@@ -22,11 +22,10 @@ const BADGE_KEYS = { notifications: 'notifications', messages: 'messages' };
 
 export default function BottomNav({ onNavigate }) {
     const { user } = useAuth();
-    // Hide the Post tab entirely for accounts that aren't allowed to post
-    // (user / admin / superadmin). Backed by the same allowlist the backend
-    // upload views enforce, so what the UI shows always matches server rules.
+    // Post tab is hidden for agency / admin / superadmin. Basic users and
+    // logged-out visitors see it; App routes them to subscribe / log in.
     const visibleNavItems = useMemo(
-        () => BOTTOM_NAV_ITEMS.filter((item) => (item.key === 'post' ? canPost(user) : true)),
+        () => BOTTOM_NAV_ITEMS.filter((item) => (item.key === 'post' ? showsPostButton(user) : true)),
         [user],
     );
 

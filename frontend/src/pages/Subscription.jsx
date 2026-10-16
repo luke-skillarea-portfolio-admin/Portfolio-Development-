@@ -6,7 +6,9 @@ import { FiCheck } from "react-icons/fi";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
 import { paymentsAPI } from "../services/api";
 
-export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
+// postingHint: opened from the Post button by a basic user — explain that
+// posting needs the Talent plan and highlight it.
+export default function Subscription({ onNavigateToMainProfile, onNavigate, postingHint = false }) {
     const { user } = useAuth();
     const [loadingPlan, setLoadingPlan] = useState(null); // 'talent' | 'agency-tier1' | 'agency-tier2'
     const [paymentLoading, setPaymentLoading] = useState(false);
@@ -158,17 +160,31 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate }) {
                 {isUser && (
                     <div className="settings-section">
                         <h2 className="settings-section-title">Choose Your Subscription</h2>
-                        <p style={{ color: '#999', marginBottom: '20px', fontSize: '14px' }}>
-                            Upgrade your account to access premium features
-                        </p>
+                        {postingHint ? (
+                            <p role="status" style={{
+                                color: '#cfe2ff',
+                                background: 'rgba(0, 123, 255, 0.12)',
+                                border: '1px solid rgba(0, 123, 255, 0.4)',
+                                borderRadius: '8px',
+                                padding: '10px 12px',
+                                marginBottom: '20px',
+                                fontSize: '14px',
+                            }}>
+                                Subscribe to the Talent plan to start posting.
+                            </p>
+                        ) : (
+                            <p style={{ color: '#999', marginBottom: '20px', fontSize: '14px' }}>
+                                Upgrade your account to access premium features
+                            </p>
+                        )}
 
-                        {/* Talent Subscription Option */}
+                        {/* Talent Subscription Option (highlighted when posting needs it) */}
                         <div style={{
                             backgroundColor: '#2a2a2a',
                             borderRadius: '12px',
                             padding: '20px',
                             marginBottom: '16px',
-                            border: '1px solid #3a3a3a',
+                            border: postingHint ? '2px solid #007bff' : '1px solid #3a3a3a',
                         }}>
                             <div style={{ marginBottom: '12px' }}>
                                 <h3 style={{ 

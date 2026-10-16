@@ -10,7 +10,7 @@ import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import FolderTile from "../components/FolderTile";
 import FolderBrowserModal from "../components/FolderBrowserModal";
 import { isRootFolder } from "../utils/folders";
-import { canPost } from "../utils/permissions";
+import { hasViewAnalytics } from "../utils/permissions";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 import BioDisplay from "../components/BioDisplay";
@@ -59,11 +59,11 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [agencyTalents, setAgencyTalents] = useState([]);
     const [agencyTalentsLoading, setAgencyTalentsLoading] = useState(false);
 
-    // View analytics (profile, post and folder views) — only fetched for roles
-    // that can post. Other accounts get `eligible: false` and skip render.
+    // View analytics (profile, post and folder views) — only fetched for paid
+    // roles. Other accounts get `eligible: false` and skip render.
     const [profileViewsStats, setProfileViewsStats] = useState(null);
     const [expandedViewMetric, setExpandedViewMetric] = useState(null); // 'profile' | 'posts' | 'folders'
-    const isAnalyticsEligible = canPost(user);
+    const isAnalyticsEligible = hasViewAnalytics(user);
     const viewMetrics = !isAnalyticsEligible || !profileViewsStats ? [] : [
         { key: 'profile', label: 'Profile views', ...profileViewsStats },
         { key: 'posts', label: 'Post views', ...profileViewsStats.post_views },
