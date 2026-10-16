@@ -184,7 +184,9 @@
     margin-bottom: 4px;
 }
 
-.conversation-name {
+/* :hover keeps the name white now that it is a profile link. */
+.conversation-name,
+.conversation-name:hover {
     font-weight: 600;
     color: #ffffff;
     font-size: 0.95rem;

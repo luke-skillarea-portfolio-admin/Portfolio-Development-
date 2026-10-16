@@ -1,4 +1,5 @@
 import { MessageCircle } from 'lucide-react';
+import { ProfileLink } from '../AppLink';
 import '../../styles/Messages.css';
 
 export default function ConversationList({ conversations, currentUser, onSelectConversation }) {
@@ -54,7 +55,12 @@ export default function ConversationList({ conversations, currentUser, onSelectC
                         className={`conversation-item ${unreadCount > 0 ? 'unread' : ''}`}
                         onClick={() => onSelectConversation(conversation)}
                     >
-                        <div className="conversation-avatar">
+                        {/* Avatar and name open the profile; the rest of the row opens the chat. */}
+                        <ProfileLink
+                            username={otherParticipant.username}
+                            className="conversation-avatar"
+                            aria-label={`View @${otherParticipant.username}'s profile`}
+                        >
                             <div className="avatar-placeholder">
                                 {otherParticipant.profile_picture ? (
                                     <img src={otherParticipant.profile_picture} alt={otherParticipant.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
@@ -62,10 +68,12 @@ export default function ConversationList({ conversations, currentUser, onSelectC
                                     otherParticipant.username.charAt(0).toUpperCase()
                                 )}
                             </div>
-                        </div>
+                        </ProfileLink>
                         <div className="conversation-content">
                             <div className="conversation-header">
-                                <span className="conversation-name">{otherParticipant.username}</span>
+                                <ProfileLink username={otherParticipant.username} className="conversation-name">
+                                    {otherParticipant.username}
+                                </ProfileLink>
                                 {lastMessage && (
                                     <span className="conversation-time">
                                         {formatTime(lastMessage.created_at)}
