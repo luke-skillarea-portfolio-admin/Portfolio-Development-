@@ -602,8 +602,8 @@ function EditableInfoRow({
                         </button>
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span className="user-info-value" style={{ color: value ? undefined : '#666' }}>
+                    <div className="user-info-display">
+                        <span className="user-info-value" title={value || undefined} style={{ color: value ? undefined : '#666' }}>
                             {value || placeholder}
                         </span>
                         <button className="edit-bio-button" onClick={onStart}>Edit</button>

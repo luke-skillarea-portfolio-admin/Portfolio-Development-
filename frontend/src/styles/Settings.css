@@ -96,16 +96,32 @@
 }
 
 .user-info-label {
+    flex-shrink: 0;
     font-size: 0.9rem;
     color: rgba(255, 255, 255, 0.6);
     font-weight: 500;
 }
 
+/* Long values (e.g. emails) end in "…" instead of pushing the row wider. */
 .user-info-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 0.9rem;
     color: #ffffff;
     font-weight: 600;
     text-align: right;
+}
+
+/* Value + Edit button, right-aligned; only the value shrinks. */
+.user-info-display {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
 }
 
 .settings-actions {
@@ -331,6 +347,7 @@
 
 .edit-bio-button {
     width: 90px;
+    flex-shrink: 0;
 }
 
 .edit-bio-button:hover {
