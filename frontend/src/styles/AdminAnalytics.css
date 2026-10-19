@@ -1229,7 +1229,9 @@
 .super-admin-entry {
     margin: 16px 0 4px;
 }
-.super-admin-entry__btn {
+/* :hover listed so the global Auth.css `button:hover` can't drop the border. */
+.super-admin-entry__btn,
+.super-admin-entry__btn:hover {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1250,6 +1252,11 @@
     background: linear-gradient(135deg, rgba(99,60,180,0.28), rgba(60,100,200,0.22));
     border-color: rgba(150,110,240,0.55);
 }
+.super-admin-entry__count {
+    font-size: 13px;
+    font-weight: 500;
+    color: #aaa;
+}
 .super-admin-entry__badge {
     margin-left: auto;
     font-size: 11px;
@@ -1263,6 +1270,8 @@
 }
 
 /* ── Super Admin Panel ── */
+/* Buttons list their :hover state with the base rule so the global Auth.css
+   `button:hover` (border: none, padding, radius) can't shift the layout. */
 .super-admin-panel {
     padding: 0 0 24px;
     color: #eaeaea;
@@ -1274,7 +1283,8 @@
     padding: 16px 20px 12px;
     border-bottom: 1px solid rgba(255,255,255,0.08);
 }
-.sap-back {
+.sap-back,
+.sap-back:hover {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -1306,12 +1316,46 @@
 .sap-banner--ok { background: rgba(45,175,95,0.15); color: #7dd598; border: 1px solid rgba(45,175,95,0.3); }
 .sap-banner--err { background: rgba(240,71,71,0.12); color: #ff8080; border: 1px solid rgba(240,71,71,0.3); }
 
+/* Admin head-count cards above the tabs */
+.sap-summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding: 14px 20px 0;
+}
+.sap-summary__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 6px;
+    border-radius: 10px;
+    background: rgba(130, 90, 220, 0.1);
+    border: 1px solid rgba(130, 90, 220, 0.25);
+}
+.sap-summary__value {
+    font-size: 20px;
+    font-weight: 700;
+    /* Follows the page text colour: the admin page has no fixed background,
+       so it is light or dark with the OS theme. */
+    color: inherit;
+}
+.sap-summary__label {
+    font-size: 11px;
+    color: #aaa;
+    text-align: center;
+}
+@media (max-width: 420px) {
+    .sap-summary { grid-template-columns: repeat(2, 1fr); }
+}
+
 .sap-tabs {
     display: flex;
     gap: 4px;
     padding: 14px 20px 0;
 }
-.sap-tab {
+.sap-tab,
+.sap-tab:hover {
     display: flex;
     align-items: center;
     gap: 5px;
@@ -1362,7 +1406,7 @@
 .sap-badge--inactive { background: rgba(240,71,71,0.12); color: #ff8080; }
 
 .sap-actions { display: flex; gap: 6px; align-items: center; }
-.sap-btn { padding: 7px 14px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; transition: opacity 0.15s; }
+.sap-btn, .sap-btn:hover { padding: 7px 14px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; transition: opacity 0.15s; }
 .sap-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .sap-btn--icon { padding: 6px; display: flex; align-items: center; justify-content: center; border-radius: 7px; }
 .sap-btn--key { background: rgba(255,200,50,0.12); color: #ffd060; }
@@ -1371,7 +1415,7 @@
 .sap-btn--danger:hover { background: rgba(240,71,71,0.22); }
 .sap-btn--primary { background: #5a3fc0; color: #fff; }
 .sap-btn--primary:hover:not(:disabled) { background: #6b4fd0; }
-.sap-btn--ghost { background: transparent; color: #aaa; border: 1px solid #444; }
+.sap-btn--ghost, .sap-btn--ghost:hover { background: transparent; color: #aaa; border: 1px solid #444; }
 .sap-btn--ghost:hover { background: rgba(255,255,255,0.05); }
 .sap-btn--full { width: 100%; margin-top: 8px; padding: 11px; }
 

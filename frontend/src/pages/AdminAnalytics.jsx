@@ -9,7 +9,8 @@ import ReferralsStats from "../components/analytics/ReferralsStats";
 import SuspendedAccountsList from "../components/analytics/SuspendedAccountsList";
 import SuspendedPostsList from "../components/analytics/SuspendedPostsList";
 import SuperAdminPanel from "../components/analytics/SuperAdminPanel";
-import { adminAnalyticsAPI } from "../services/api";
+import { adminAnalyticsAPI, superAdminAPI } from "../services/api";
+import { summarizeAdmins } from "../utils/admins";
 import { useAuth } from "../hooks/useAuth";
 import "../styles/AdminAnalytics.css";
 
@@ -82,6 +83,19 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
 
         fetchData();
     }, []);
+
+    // Super admins see the active-admin count on the Admin Management entry,
+    // refreshed whenever the dashboard is shown (e.g. after adding an admin).
+    const [activeAdminCount, setActiveAdminCount] = useState(null);
+    const onDashboard = currentView === "dashboard";
+    useEffect(() => {
+        if (!isSuperAdmin || !onDashboard) return;
+        let cancelled = false;
+        superAdminAPI.listAdmins()
+            .then((res) => { if (!cancelled) setActiveAdminCount(summarizeAdmins(res.admins).active); })
+            .catch(() => { /* count is informational — the entry still works without it */ });
+        return () => { cancelled = true; };
+    }, [isSuperAdmin, onDashboard]);
 
     // Handle navigation
     if (currentView === "users") {
@@ -192,6 +206,11 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
                                 >
                                     <FiShield size={20} />
                                     <span>Admin Management</span>
+                                    {activeAdminCount !== null && (
+                                        <span className="super-admin-entry__count">
+                                            {activeAdminCount} active admin{activeAdminCount === 1 ? '' : 's'}
+                                        </span>
+                                    )}
                                     <span className="super-admin-entry__badge">Super Admin</span>
                                 </button>
                             </div>

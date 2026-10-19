@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { FiTrash2, FiKey, FiUserPlus, FiShield, FiChevronLeft } from 'react-icons/fi';
 import { superAdminAPI } from '../../services/api';
+import { summarizeAdmins } from '../../utils/admins';
 
 export default function SuperAdminPanel({ onBack }) {
     const [tab, setTab] = useState('list'); // 'list' | 'create' | 'promote'
@@ -98,12 +99,21 @@ export default function SuperAdminPanel({ onBack }) {
             await superAdminAPI.promoteUser(promoteUsername.trim());
             flash(`"${promoteUsername}" promoted to admin.`);
             setPromoteUsername('');
+            fetchAdmins();
         } catch (err) {
             flash(err?.message || 'Failed to promote user.', true);
         } finally {
             setPromoteBusy(false);
         }
     };
+
+    const counts = summarizeAdmins(admins);
+    const summary = [
+        { label: 'Total admins', value: counts.total },
+        { label: 'Active', value: counts.active },
+        { label: 'Deactivated', value: counts.deactivated },
+        { label: 'Super admins', value: counts.superAdmins },
+    ];
 
     return (
         <div className="super-admin-panel">
@@ -116,6 +126,15 @@ export default function SuperAdminPanel({ onBack }) {
 
             {error && <div className="sap-banner sap-banner--err">{error}</div>}
             {success && <div className="sap-banner sap-banner--ok">{success}</div>}
+
+            <div className="sap-summary" aria-live="polite">
+                {summary.map(({ label, value }) => (
+                    <div key={label} className="sap-summary__card">
+                        <span className="sap-summary__value">{loading && admins.length === 0 ? '–' : value}</span>
+                        <span className="sap-summary__label">{label}</span>
+                    </div>
+                ))}
+            </div>
 
             <div className="sap-tabs">
                 <button className={`sap-tab${tab === 'list' ? ' active' : ''}`} onClick={() => setTab('list')}>
