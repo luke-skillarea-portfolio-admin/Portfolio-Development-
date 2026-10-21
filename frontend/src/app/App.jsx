@@ -287,6 +287,7 @@ function AppContent() {
     // actions on them prompt a login.
     const handleProfileClick = (username) => {
         setSelectedProfile(username);
+        setSelectedSubfolder(null);
         setCurrentPage("userProfile");
     };
 
@@ -302,11 +303,10 @@ function AppContent() {
         setSelectedProfile(folderInfo.user);
         
         // Set folder info for both regular folders and subfolders
-        setSelectedSubfolder({ 
-            id: folderInfo.id, 
+        setSelectedSubfolder({
+            id: folderInfo.id,
             name: folderInfo.name,
             user: folderInfo.user,
-            type: folderInfo.type,
             fromFeed: true  // Flag to indicate this came from a feed click
         });
         
@@ -439,6 +439,7 @@ function AppContent() {
                 onMenuNavigate={handleMenuNavigation}
                 onProfileClick={handleProfileClick}
                 onAgencyTalentClick={handleAgencyTalentClick}
+                initialSubfolder={viewingOwnProfile ? selectedSubfolder : null}
             />
         );
     }

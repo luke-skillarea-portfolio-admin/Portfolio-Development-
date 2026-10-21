@@ -13,6 +13,10 @@ export const folderItemCount = (folder) =>
 export const childFoldersOf = (root, folders) =>
     folders.filter((f) => f.name.startsWith(root.name + FOLDER_SEPARATOR));
 
+/** Folder clicked in the feed: by id when known, else by full name ("Root > Child"). */
+export const findFolder = (folders, { id, name }) =>
+    folders.find((f) => (id != null ? f.id === id : f.name === name)) || null;
+
 export const parentFolderOf = (folder, folders) => {
     if (isRootFolder(folder)) return null;
     const rootName = folder.name.split(FOLDER_SEPARATOR)[0];

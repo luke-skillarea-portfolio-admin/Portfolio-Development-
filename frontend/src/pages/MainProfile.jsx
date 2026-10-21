@@ -9,7 +9,7 @@ import FolderOptionsModal from "../components/FolderOptionsModal";
 import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import FolderTile from "../components/FolderTile";
 import FolderBrowserModal from "../components/FolderBrowserModal";
-import { isRootFolder } from "../utils/folders";
+import { findFolder, isRootFolder } from "../utils/folders";
 import { canPost, hasViewAnalytics } from "../utils/permissions";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
@@ -18,7 +18,7 @@ import ShareButton from "../components/ShareButton";
 import { MentionText } from "../components/AppLink";
 import { postPath, postPreviewImage, profilePath } from "../utils/links";
 
-export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onNavigateToBio, onProfileClick, onAgencyTalentClick }) {
+export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavigateToSettings, onNavigateToBio, onProfileClick, onAgencyTalentClick, initialSubfolder }) {
     //main profile shows the logged in user's profile
     const { user, checkAuth, impersonationOriginalRole, switchRole } = useAuth();
 
@@ -327,6 +327,19 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         ...(contentData.hidden?.subfolders || []),
     ], [contentData]);
     const rootFolders = allFolders.filter(isRootFolder);
+
+    // Coming from a folder click in the feed: open that folder in the Media
+    // Folders popup once folders have loaded (only once per click).
+    const openedFeedFolderRef = useRef(null);
+    useEffect(() => {
+        if (!initialSubfolder?.fromFeed || openedFeedFolderRef.current === initialSubfolder) return;
+        const folder = findFolder(allFolders, initialSubfolder);
+        if (folder) {
+            openedFeedFolderRef.current = initialSubfolder;
+            setViewMode('folders');
+            setFolderBrowser({ folderId: folder.id });
+        }
+    }, [initialSubfolder, allFolders]);
 
     const loadFolderContent = useCallback(async (folder) => {
         const data = await contentAPI.getSubfolderDetail(folder.id);

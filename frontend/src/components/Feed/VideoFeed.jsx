@@ -431,27 +431,30 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
               </div>
 
               {(post.subfolder_name || post.folder_path) && (
-                <div 
-                  className="feedFolder feedFolderClickable"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onFolderClick) onFolderClick({
-                      id: post.subfolder || post.folder,
-                      name: post.subfolder_name || post.folder_name,
-                      type: post.subfolder ? 'subfolder' : 'folder',
-                      user: post.user_username || post.username || post.user,
-                      path: post.folder_path
-                    });
-                  }}
-                >
+                <div className="feedFolder">
                   {(() => {
                     const name = post.subfolder_name || post.folder_path;
                     const parts = name.split(' > ');
+                    // Each segment opens its own folder: the last one is the
+                    // post's folder (known id), the others are found by name.
                     return parts.map((part, i) => (
                       <span key={i} style={{ display: 'inline-flex', alignItems: 'center' }}>
                         {i > 0 && <span style={{ margin: '0 3px', opacity: 0.5 }}>&gt;</span>}
-                        <Folder size={11} style={{ marginRight: 3, flexShrink: 0 }} />
-                        {part}
+                        <span
+                          className="feedFolderClickable"
+                          style={{ display: 'inline-flex', alignItems: 'center' }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onFolderClick) onFolderClick({
+                              id: i === parts.length - 1 ? post.subfolder : undefined,
+                              name: parts.slice(0, i + 1).join(' > '),
+                              user: post.user_username || post.username || post.user,
+                            });
+                          }}
+                        >
+                          <Folder size={11} style={{ marginRight: 3, flexShrink: 0 }} />
+                          {part}
+                        </span>
                       </span>
                     ));
                   })()}

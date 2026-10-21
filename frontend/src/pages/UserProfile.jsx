@@ -11,7 +11,7 @@ import { MentionText } from "../components/AppLink";
 import { postPath, postPreviewImage, profilePath } from "../utils/links";
 import FolderTile from "../components/FolderTile";
 import FolderBrowserModal from "../components/FolderBrowserModal";
-import { isRootFolder } from "../utils/folders";
+import { findFolder, isRootFolder } from "../utils/folders";
 
 const SUSPEND_ACCOUNT_REASON_OPTIONS = [
     { value: 'violation', label: 'Terms of Service Violation' },
@@ -96,10 +96,11 @@ export default function UserProfile({ username, onBack, onNavigate, onMessage, c
     useEffect(() => {
         if (!initialSubfolder?.fromFeed || !profile) return;
         setViewMode('folders');
-        if (initialSubfolder.type !== 'subfolder' || openedFeedFolderRef.current === initialSubfolder) return;
-        if (contentData.public?.subfolders?.some(f => f.id === initialSubfolder.id)) {
+        if (openedFeedFolderRef.current === initialSubfolder) return;
+        const folder = findFolder(contentData.public?.subfolders || [], initialSubfolder);
+        if (folder) {
             openedFeedFolderRef.current = initialSubfolder;
-            setFolderBrowser({ folderId: initialSubfolder.id });
+            setFolderBrowser({ folderId: folder.id });
         }
     }, [initialSubfolder, profile, contentData.public?.subfolders]);
 
