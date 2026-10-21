@@ -8,6 +8,7 @@ import { MdHandshake } from "react-icons/md";
 import FolderOptionsModal from "../components/FolderOptionsModal";
 import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import FolderTile from "../components/FolderTile";
+import ViewCount from "../components/ViewCount";
 import FolderBrowserModal from "../components/FolderBrowserModal";
 import { findFolder, isRootFolder } from "../utils/folders";
 import { canPost, hasViewAnalytics } from "../utils/permissions";
@@ -61,17 +62,19 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [agencyTalents, setAgencyTalents] = useState([]);
     const [agencyTalentsLoading, setAgencyTalentsLoading] = useState(false);
 
-    // View analytics (profile, post and folder views) — only fetched for paid
-    // roles. Other accounts get `eligible: false` and skip render.
+    // View analytics — only fetched for paid roles. Other accounts get
+    // `eligible: false` and skip render. Profile views sit in the stats row;
+    // post and folder views are shown on each post and folder.
     const [profileViewsStats, setProfileViewsStats] = useState(null);
-    const [expandedViewMetric, setExpandedViewMetric] = useState(null); // 'profile' | 'posts' | 'folders'
+    const [expandedViewMetric, setExpandedViewMetric] = useState(null); // 'profile'
     const isAnalyticsEligible = hasViewAnalytics(user);
-    const viewMetrics = !isAnalyticsEligible || !profileViewsStats ? [] : [
+    const viewMetrics = !isAnalyticsEligible || !profileViewsStats?.current_month ? [] : [
         { key: 'profile', label: 'Profile views', ...profileViewsStats },
-        { key: 'posts', label: 'Post views', ...profileViewsStats.post_views },
-        { key: 'folders', label: 'Folder views', ...profileViewsStats.folder_views },
-    ].filter((metric) => metric.current_month);
+    ];
     const expandedMetric = viewMetrics.find((metric) => metric.key === expandedViewMetric);
+    // null (no analytics) hides the view count.
+    const postViews = (kind, post) => (profileViewsStats ? profileViewsStats.post_view_counts?.[kind]?.[post.id] || 0 : null);
+    const folderViews = (folder) => (profileViewsStats ? profileViewsStats.folder_view_counts?.[folder.id] || 0 : null);
 
     useEffect(() => {
         if (!isAnalyticsEligible) {
@@ -796,6 +799,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                     preload="metadata"
                                                 />
                                                 <div className="content-overlay">▶</div>
+                                                <ViewCount views={postViews('video', video)} overlay />
                                             </button>
                                         ))}
                                         {myPhotos.map((post) => {
@@ -846,6 +850,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                             {itemCount}
                                                         </div>
                                                     )}
+                                                    <ViewCount views={postViews('photo', post)} overlay />
                                                 </button>
                                             );
                                         })}
@@ -887,6 +892,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                             folder={folder}
                                                             onOpen={() => setFolderBrowser({ folderId: folder.id })}
                                                             onOptions={openFolderOptions}
+                                                            views={folderViews(folder)}
                                                         />
                                                     ))}
                                                 </div>
@@ -1058,6 +1064,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         onFolderOptions={openFolderOptions}
                         onDeletePost={deleteFolderPost}
                         onPosted={canPost(user) ? () => setPostsReloadKey((k) => k + 1) : undefined}
+                        postViews={postViews}
+                        folderViews={folderViews}
                     />
                 )}
 

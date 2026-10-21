@@ -1,6 +1,7 @@
 import { useId, useRef } from "react";
 import { FiMoreVertical } from "react-icons/fi";
 import { folderItemCount, folderLeafName } from "../utils/folders";
+import ViewCount from "./ViewCount";
 
 const LONG_PRESS_MS = 500;
 
@@ -22,9 +23,10 @@ export function BlueFolderIcon({ size = 64 }) {
 /**
  * Finder-style folder tile (preview thumbs or folder icon, name, item count).
  * Passing `onOptions` enables the three-dots button, right-click and
- * long-press to open the folder's options.
+ * long-press to open the folder's options. `views` (optional) shows the
+ * folder's view count to its owner.
  */
-export default function FolderTile({ folder, onOpen, onOptions }) {
+export default function FolderTile({ folder, onOpen, onOptions, views = null }) {
     const longPressTimer = useRef(null);
     const longPressed = useRef(false);
     const previews = folder.preview_images || [];
@@ -83,7 +85,10 @@ export default function FolderTile({ folder, onOpen, onOptions }) {
                 )}
             </div>
             <div className="folder-tile__label">{name}</div>
-            <div className="folder-tile__count">{folderItemCount(folder)}</div>
+            <div className="folder-tile__count">
+                {folderItemCount(folder)}
+                <ViewCount views={views} />
+            </div>
             {onOptions && (
                 <span
                     role="button"

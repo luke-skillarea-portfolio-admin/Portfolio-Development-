@@ -3778,12 +3778,27 @@ def my_profile_views_view(request):
         }, status=status.HTTP_200_OK)
 
     today = timezone.now().date()
+    post_views = PostView.objects.filter(post_owner=user)
+    folder_views = FolderView.objects.filter(folder_owner=user)
     return Response({
         'eligible': True,
         **_monthly_view_counts(ProfileView.objects.filter(profile_owner=user), today),
-        'post_views': _monthly_view_counts(PostView.objects.filter(post_owner=user), today),
-        'folder_views': _monthly_view_counts(FolderView.objects.filter(folder_owner=user), today),
+        'post_views': _monthly_view_counts(post_views, today),
+        'folder_views': _monthly_view_counts(folder_views, today),
+        # All-time views of each post / folder, shown on the item itself.
+        'post_view_counts': {
+            'video': _view_counts_by(post_views.filter(video__isnull=False), 'video'),
+            'photo': _view_counts_by(post_views.filter(photo_post__isnull=False), 'photo_post'),
+        },
+        'folder_view_counts': _view_counts_by(folder_views, 'folder'),
     }, status=status.HTTP_200_OK)
+
+
+def _view_counts_by(queryset, field):
+    """{<field id>: view count} over `queryset`."""
+    from django.db.models import Count
+    rows = queryset.values(field).annotate(views=Count('id'))
+    return {row[field]: row['views'] for row in rows}
 
 
 # post_type in URLs -> (model, PostView FK field, serializer)

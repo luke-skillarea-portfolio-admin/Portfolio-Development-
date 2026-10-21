@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { FiChevronRight, FiFolder, FiHome, FiImage, FiLoader, FiPlay, FiPlus, FiTrash2, FiX } from "react-icons/fi";
 import FolderTile from "./FolderTile";
 import VideoUpload from "./Feed/VideoUpload";
+import ViewCount from "./ViewCount";
 import { childFoldersOf, folderLeafName, isRootFolder, parentFolderOf } from "../utils/folders";
 import "../styles/FolderBrowserModal.css";
 
@@ -23,6 +24,8 @@ import "../styles/FolderBrowserModal.css";
  *   onDeletePost       optional (kind, post) => void       — owner only
  *   onPosted           optional () => void, called after posting into the open
  *                      folder; providing it shows the Post button — owner only
+ *   postViews          optional (kind, post) => number    — owner only
+ *   folderViews        optional (folder) => number        — owner only
  */
 export default function FolderBrowserModal({
     onClose,
@@ -36,6 +39,8 @@ export default function FolderBrowserModal({
     onFolderOptions,
     onDeletePost,
     onPosted,
+    postViews,
+    folderViews,
 }) {
     const [currentId, setCurrentId] = useState(initialFolderId);
     const [posting, setPosting] = useState(false);
@@ -148,6 +153,7 @@ export default function FolderBrowserModal({
                                         folder={folder}
                                         onOpen={() => setCurrentId(folder.id)}
                                         onOptions={onFolderOptions}
+                                        views={folderViews?.(folder)}
                                     />
                                 ))}
                             </div>
@@ -174,6 +180,7 @@ export default function FolderBrowserModal({
                                                 folder={folder}
                                                 onOpen={() => setCurrentId(folder.id)}
                                                 onOptions={onFolderOptions}
+                                                views={folderViews?.(folder)}
                                             />
                                         ))}
                                     </div>
@@ -207,6 +214,7 @@ export default function FolderBrowserModal({
                                                 post={post}
                                                 onOpen={() => onOpenPost(kind, post)}
                                                 onDelete={onDeletePost ? () => onDeletePost(kind, post) : null}
+                                                views={postViews?.(kind, post)}
                                             />
                                         ))}
                                     </div>
@@ -239,7 +247,7 @@ export default function FolderBrowserModal({
     );
 }
 
-function FileThumb({ kind, post, onOpen, onDelete }) {
+function FileThumb({ kind, post, onOpen, onDelete, views }) {
     const first = post.images?.[0];
     const src = kind === 'video'
         ? (post.stream_url || post.video_url)
@@ -258,6 +266,7 @@ function FileThumb({ kind, post, onOpen, onDelete }) {
                 <span className="fb-file__badge" aria-hidden="true">
                     {itemCount > 1 ? itemCount : isVideo ? <FiPlay size={12} /> : <FiImage size={12} />}
                 </span>
+                <ViewCount views={views} overlay />
             </button>
             {onDelete && (
                 <button type="button" className="fb-file__delete" onClick={onDelete} aria-label="Delete post" title="Delete">
