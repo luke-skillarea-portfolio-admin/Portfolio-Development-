@@ -26,6 +26,8 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     const [myPhotos, setMyPhotos] = useState([]);
     const [videosLoading, setVideosLoading] = useState(true);
     const [videosError, setVideosError] = useState("");
+    // Bumped after posting from a folder so the Posts grid reloads.
+    const [postsReloadKey, setPostsReloadKey] = useState(0);
     const [selectedVideo, setSelectedVideo] = useState(null);
     const [selectedPhotoPost, setSelectedPhotoPost] = useState(null);
     const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
@@ -393,7 +395,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
         if (user?.id) {
             loadMyContent();
         }
-    }, [user?.id, user?.username, user?.account_type]);
+    }, [user?.id, user?.username, user?.account_type, postsReloadKey]);
 
     return (
         <div className="appShell">
@@ -1042,6 +1044,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         onAddSubfolder={(root) => setFolderCreateModal({ parent: { id: root.id, name: root.name } })}
                         onFolderOptions={openFolderOptions}
                         onDeletePost={deleteFolderPost}
+                        onPosted={canPost(user) ? () => setPostsReloadKey((k) => k + 1) : undefined}
                     />
                 )}
 

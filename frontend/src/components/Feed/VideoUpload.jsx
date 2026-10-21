@@ -43,7 +43,11 @@ function validate(file) {
   return null;
 }
 
-export default function VideoUpload({ onUpload }) {
+/**
+ * `folder` (optional { id, name }) posts straight into that folder and hides
+ * the folder picker — used when posting from inside a folder.
+ */
+export default function VideoUpload({ onUpload, folder = null }) {
   const { user } = useAuth();
   // Talent (or agency-talent) accounts get mixed-media posts with up to 30 items.
   const isTalentTier = user?.account_type === 'talent' || user?.account_type === 'agency_talent';
@@ -52,7 +56,7 @@ export default function VideoUpload({ onUpload }) {
   // items: [{ id, file, kind: 'image'|'video', previewUrl }]
   const [items, setItems] = useState([]);
   const [description, setDescription] = useState('');
-  const [selectedFolderId, setSelectedFolderId] = useState('');
+  const [selectedFolderId, setSelectedFolderId] = useState(folder?.id ?? '');
   const [folders, setFolders] = useState([]);
   // Inline folder-creation form state
   const [newFolderName, setNewFolderName] = useState('');
@@ -275,7 +279,7 @@ export default function VideoUpload({ onUpload }) {
       setTimeout(() => {
         clearFiles();
         setDescription('');
-        setSelectedFolderId('');
+        setSelectedFolderId(folder?.id ?? '');
         setNewFolderName('');
         setNewFolderPrivacy('public');
         setUploadState('idle');
@@ -423,24 +427,31 @@ export default function VideoUpload({ onUpload }) {
         }}
       />
 
-      <div className="upl__row">
-        <label className="upl__field">
+      {folder ? (
+        <div className="upl__field">
           <span className="upl__label">Folder</span>
-          <select
-            className="upl__input"
-            value={selectedFolderId}
-            onChange={(e) => setSelectedFolderId(e.target.value)}
-            disabled={uploadState === 'uploading'}
-            required
-          >
-            <option value="" disabled>Select a folder…</option>
-            {folders.map((f) => (
-              <option key={f.id} value={f.id}>{f.name}</option>
-            ))}
-            <option value={CREATE_FOLDER_OPT}>+ Create new folder</option>
-          </select>
-        </label>
-      </div>
+          <div className="upl__input">{folder.name}</div>
+        </div>
+      ) : (
+        <div className="upl__row">
+          <label className="upl__field">
+            <span className="upl__label">Folder</span>
+            <select
+              className="upl__input"
+              value={selectedFolderId}
+              onChange={(e) => setSelectedFolderId(e.target.value)}
+              disabled={uploadState === 'uploading'}
+              required
+            >
+              <option value="" disabled>Select a folder…</option>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id}>{f.name}</option>
+              ))}
+              <option value={CREATE_FOLDER_OPT}>+ Create new folder</option>
+            </select>
+          </label>
+        </div>
+      )}
 
       {selectedFolderId === CREATE_FOLDER_OPT && (
         <div className="upl__row" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>

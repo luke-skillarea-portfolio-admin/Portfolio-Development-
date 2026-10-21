@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { FiChevronRight, FiFolder, FiHome, FiImage, FiLoader, FiPlay, FiPlus, FiTrash2, FiX } from "react-icons/fi";
 import FolderTile from "./FolderTile";
+import VideoUpload from "./Feed/VideoUpload";
 import { childFoldersOf, folderLeafName, isRootFolder, parentFolderOf } from "../utils/folders";
 import "../styles/FolderBrowserModal.css";
 
@@ -20,6 +21,8 @@ import "../styles/FolderBrowserModal.css";
  *   onAddSubfolder     optional (rootFolder) => void       — owner only
  *   onFolderOptions    optional (folder) => void           — owner only
  *   onDeletePost       optional (kind, post) => void       — owner only
+ *   onPosted           optional () => void, called after posting into the open
+ *                      folder; providing it shows the Post button — owner only
  */
 export default function FolderBrowserModal({
     onClose,
@@ -32,8 +35,10 @@ export default function FolderBrowserModal({
     onAddSubfolder,
     onFolderOptions,
     onDeletePost,
+    onPosted,
 }) {
     const [currentId, setCurrentId] = useState(initialFolderId);
+    const [posting, setPosting] = useState(false);
     // Files of the last folder fetched; `folder` tells us which one they belong to.
     const [fetched, setFetched] = useState({ folder: null, videos: [], photos: [], error: '' });
 
@@ -63,10 +68,15 @@ export default function FolderBrowserModal({
     }, [current, loadFolderContent]);
 
     useEffect(() => {
-        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        // Escape closes the post form first, then the popup.
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return;
+            if (posting) setPosting(false);
+            else onClose();
+        };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
+    }, [onClose, posting]);
 
     // Same folder re-fetching after a reload keeps showing its files meanwhile.
     const loading = current && fetched.folder?.id !== current.id;
@@ -171,9 +181,17 @@ export default function FolderBrowserModal({
                             )}
 
                             <section className="fb-section">
-                                <h3 className="fb-section__title">
-                                    Files in <span className="fb-accent">{folderLeafName(current)}</span>
-                                </h3>
+                                <div className="fb-section__head">
+                                    <h3 className="fb-section__title">
+                                        Files in <span className="fb-accent">{folderLeafName(current)}</span>
+                                    </h3>
+                                    {onPosted && (
+                                        <button type="button" className="fb-post-btn" onClick={() => setPosting(true)}>
+                                            <FiPlus size={16} />
+                                            <span>Post</span>
+                                        </button>
+                                    )}
+                                </div>
                                 {loading ? (
                                     <p className="fb-empty"><FiLoader size={18} className="spin" /> Loading files…</p>
                                 ) : error ? (
@@ -202,6 +220,20 @@ export default function FolderBrowserModal({
                     <button type="button" className="fb-close-btn" onClick={onClose}>Close</button>
                 </footer>
             </div>
+
+            {posting && current && (
+                <div className="fb-overlay fb-upload-overlay" onClick={(e) => e.stopPropagation()}>
+                    <div className="fb-upload">
+                        <button type="button" className="fb-close-x fb-upload__close" onClick={() => setPosting(false)} aria-label="Close">
+                            <FiX size={18} />
+                        </button>
+                        <VideoUpload
+                            folder={{ id: current.id, name: folderLeafName(current) }}
+                            onUpload={() => { setPosting(false); onPosted(); }}
+                        />
+                    </div>
+                </div>
+            )}
         </div>,
         document.body,
     );
