@@ -10,7 +10,7 @@ import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import FolderTile from "../components/FolderTile";
 import FolderBrowserModal from "../components/FolderBrowserModal";
 import { isRootFolder } from "../utils/folders";
-import { hasViewAnalytics } from "../utils/permissions";
+import { canPost, hasViewAnalytics } from "../utils/permissions";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 import BioDisplay from "../components/BioDisplay";
@@ -750,7 +750,19 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 ) : videosError ? (
                                     <div className="profileGridStatus profileGridStatus--error">{videosError}</div>
                                 ) : myVideos.length === 0 && myPhotos.length === 0 ? (
-                                    <div className="profileGridStatus">No posts yet</div>
+                                    <div className="profileGridStatus">
+                                        <div>No posts yet</div>
+                                        {canPost(user) && onNavigate && (
+                                            <button
+                                                type="button"
+                                                className="profileEmptyPostBtn"
+                                                onClick={() => onNavigate('post')}
+                                            >
+                                                <FiPlus size={16} />
+                                                <span>Post</span>
+                                            </button>
+                                        )}
+                                    </div>
                                 ) : (
                                     <>
                                         {myVideos.map((video) => (
