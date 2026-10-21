@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.contrib.auth import login, logout
 from django.views.decorators.csrf import csrf_exempt
-from django.db.models import Q
+from django.db.models import Case, F, IntegerField, Q, When
 from django.core.mail import send_mail
 from django.conf import settings
 from django.db.models import Sum
@@ -2504,10 +2504,22 @@ def google_signin_view(request):
     if not email:
         return Response({'error': 'Google payload missing email.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Match by email against `user`-type accounts (public signup is user-only).
-    existing = User.objects.filter(email__iexact=email, account_type='user').first()
+    # Match by email against every non-admin account, not only `user`-type ones:
+    # an account keeps its email when it upgrades to talent/agency, so matching
+    # basic accounts only would sign the owner into a new duplicate account.
+    # When one email owns several accounts, prefer a paid one, then the most
+    # recently used.
+    existing = (
+        User.objects.filter(email__iexact=email)
+        .exclude(account_type__in=('admin', 'superadmin'))
+        .annotate(is_basic=Case(When(account_type='user', then=1), default=0, output_field=IntegerField()))
+        .order_by('is_basic', F('last_login').desc(nulls_last=True), '-date_joined')
+        .first()
+    )
     created = False
     if existing:
+        if not existing.is_active:
+            return Response({'error': 'User account is disabled.'}, status=status.HTTP_403_FORBIDDEN)
         user = existing
         # Keep is_email_verified in sync — Google's verification counts.
         if not user.is_email_verified:

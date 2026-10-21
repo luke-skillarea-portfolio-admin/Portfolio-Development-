@@ -418,7 +418,9 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_email(self, value):
-        if User.objects.filter(email__iexact=value, account_type='user').exists():
+        # Any non-admin account counts: upgraded (talent/agency) accounts keep
+        # their email, and a second basic account would shadow them.
+        if User.objects.filter(email__iexact=value).exclude(account_type__in=('admin', 'superadmin')).exists():
             raise serializers.ValidationError("An account with this email already exists.")
         return value
 
