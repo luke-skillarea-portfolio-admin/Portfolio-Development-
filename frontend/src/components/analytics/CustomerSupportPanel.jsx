@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { postReportsAPI, messageReportsAPI, adminPostsAPI } from "../../services/api";
-import { FiLoader, FiAlertOctagon, FiX, FiExternalLink } from "react-icons/fi";
+import { FiLoader, FiAlertOctagon, FiX, FiExternalLink, FiImage } from "react-icons/fi";
 import "../../styles/AdminAnalytics.css";
 
 const STATUS_OPTIONS = [
@@ -27,6 +27,8 @@ const MESSAGE_REPORT_FILTERS = [
     { value: 'agency', label: 'Agency' },
     { value: 'agency_talent', label: 'Agency Talent' },
 ];
+
+const ROLE_LABELS = { user: 'User', talent: 'Talent', agency: 'Agency', agency_talent: 'Agency Talent', admin: 'Admin', superadmin: 'Super Admin' };
 
 // Post suspend reason options (Admin end)
 const SUSPEND_REASON_OPTIONS = [
@@ -287,29 +289,40 @@ export default function CustomerSupportPanel({ onViewVideo }) {
                                 onClick={() => isClickable && handleViewPost(report)}
                                 style={{ cursor: isClickable ? 'pointer' : 'default' }}
                             >
-                                <div className="report-reporter">
-                                    <span className="reporter-name">{report.reporter_username}</span>
-                                    <span className="reported-separator">→</span>
-                                    <span className="reported-name" style={isSuspended ? { textDecoration: 'line-through', opacity: 0.6 } : {}}>
-                                        {report.post_title || (report.video ? `Video #${report.video}` : `Photo #${report.photo_post}`)}
-                                    </span>
-                                    {report.post_type && (
-                                        <span style={{ marginLeft: '6px', opacity: 0.5, fontSize: '11px' }}>
-                                            ({report.post_type})
-                                        </span>
-                                    )}
-                                    {isSuspended && (
-                                        <span style={{ marginLeft: '8px', color: '#dc2626', fontSize: '11px', fontWeight: '600' }}>
-                                            [SUSPENDED]
-                                        </span>
-                                    )}
-                                    {isClickable && <FiExternalLink size={12} style={{ marginLeft: '6px', opacity: 0.5 }} />}
-                                </div>
-                                <div className="report-video-owner">
-                                    by @{report.post_owner_username || report.video_owner_username}
-                                </div>
-                                <div className="report-note">
-                                    {report.reason_display}{report.note ? `: ${report.note}` : ''}
+                                <div className="report-card">
+                                    <div className="report-card__thumb">
+                                        {!report.post_thumbnail ? (
+                                            <FiImage size={22} />
+                                        ) : report.post_media_type === 'video' ? (
+                                            <video src={report.post_thumbnail} muted playsInline preload="metadata" />
+                                        ) : (
+                                            <img src={report.post_thumbnail} alt="" loading="lazy" />
+                                        )}
+                                        {report.post_item_count > 1 && (
+                                            <span className="report-card__count">{report.post_item_count}</span>
+                                        )}
+                                    </div>
+                                    <div className="report-card__body">
+                                        <div className="report-card__title" style={isSuspended ? { textDecoration: 'line-through', opacity: 0.6 } : {}}>
+                                            {report.post_description || (report.post_type === 'video' ? 'Video post' : 'Photo post')}
+                                            {isSuspended && <span className="report-card__suspended">SUSPENDED</span>}
+                                            {isClickable && <FiExternalLink size={12} style={{ marginLeft: '6px', opacity: 0.5 }} />}
+                                        </div>
+                                        <div className="report-card__meta">
+                                            {report.post_type === 'video' ? 'Video' : 'Photo'} by @{report.post_owner_username || report.video_owner_username}
+                                            {report.post_owner_account_type && ` (${ROLE_LABELS[report.post_owner_account_type] || report.post_owner_account_type})`}
+                                            {report.post_created_at && ` · posted ${formatDate(report.post_created_at)}`}
+                                        </div>
+                                        <div className="report-card__reason">
+                                            <span className="report-card__reason-tag">{report.reason_display}</span>
+                                            {report.note && <span className="report-card__note">"{report.note}"</span>}
+                                        </div>
+                                        <div className="report-card__meta">
+                                            Reported by @{report.reporter_username}
+                                            {report.reporter_account_type && ` (${ROLE_LABELS[report.reporter_account_type] || report.reporter_account_type})`}
+                                            {report.post_report_count > 1 && ` · ${report.post_report_count} reports on this post`}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             <div className="report-footer">

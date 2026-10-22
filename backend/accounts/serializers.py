@@ -1017,6 +1017,65 @@ class PostReportSerializer(serializers.ModelSerializer):
         return None
 
 
+class AdminPostReportSerializer(PostReportSerializer):
+    """PostReportSerializer plus the reported post's details, for the admin panel."""
+    reporter_account_type = serializers.CharField(source='reporter.account_type', read_only=True)
+    post_owner_account_type = serializers.SerializerMethodField()
+    post_description = serializers.SerializerMethodField()
+    post_created_at = serializers.SerializerMethodField()
+    post_thumbnail = serializers.SerializerMethodField()
+    post_media_type = serializers.SerializerMethodField()
+    post_item_count = serializers.SerializerMethodField()
+    post_is_suspended = serializers.SerializerMethodField()
+    post_report_count = serializers.SerializerMethodField()
+
+    class Meta(PostReportSerializer.Meta):
+        fields = PostReportSerializer.Meta.fields + [
+            'reporter_account_type', 'post_owner_account_type', 'post_description',
+            'post_created_at', 'post_thumbnail', 'post_media_type', 'post_item_count',
+            'post_is_suspended', 'post_report_count',
+        ]
+
+    @staticmethod
+    def _post(obj):
+        return obj.video or obj.photo_post
+
+    def get_post_owner_account_type(self, obj):
+        post = self._post(obj)
+        return post.user.account_type if post else None
+
+    def get_post_description(self, obj):
+        post = self._post(obj)
+        return post.description if post else None
+
+    def get_post_created_at(self, obj):
+        post = self._post(obj)
+        return post.created_at if post else None
+
+    def get_post_thumbnail(self, obj):
+        if obj.video:
+            return obj.video.video_url
+        first = obj.photo_post.photos.order_by('order', 'id').first() if obj.photo_post else None
+        return first.image_url if first else None
+
+    def get_post_media_type(self, obj):
+        if obj.video:
+            return 'video'
+        first = obj.photo_post.photos.order_by('order', 'id').first() if obj.photo_post else None
+        return 'video' if first and first.media_type == 'video' else 'image'
+
+    def get_post_item_count(self, obj):
+        return obj.photo_post.photos.count() if obj.photo_post else 1
+
+    def get_post_is_suspended(self, obj):
+        post = self._post(obj)
+        return bool(post and post.is_suspended)
+
+    def get_post_report_count(self, obj):
+        post = self._post(obj)
+        return post.reports.count() if post else 0
+
+
 class CreatePostReportSerializer(serializers.ModelSerializer):
     """Serializer for creating a post report (video or photo post)"""
     video_id = serializers.IntegerField(write_only=True, required=False)

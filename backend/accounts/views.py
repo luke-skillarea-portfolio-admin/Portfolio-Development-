@@ -39,6 +39,7 @@ from .serializers import (
     VideoSerializer,
     PhotoPostSerializer,
     PostReportSerializer,
+    AdminPostReportSerializer,
     CreatePostReportSerializer,
     UpdatePostReportStatusSerializer,
     FavoriteVideoSerializer,
@@ -4331,7 +4332,7 @@ def admin_post_reports_view(request):
     if reporter_type and reporter_type != 'all':
         reports = reports.filter(reporter__account_type=reporter_type)
 
-    serializer = PostReportSerializer(reports, many=True)
+    serializer = AdminPostReportSerializer(reports, many=True)
     return Response({
         'reports': serializer.data,
         'total_count': reports.count(),
