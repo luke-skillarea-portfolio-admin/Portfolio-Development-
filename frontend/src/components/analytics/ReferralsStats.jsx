@@ -3,7 +3,7 @@ import StatCard from "./StatCard";
 import BottomNav from "../layout/BottomNav";
 import "../../styles/AdminAnalytics.css";
 
-export default function ReferralsStats({ referralStats, onBack }) {
+export default function ReferralsStats({ referralStats, onBack, onNavigate }) {
     return (
         <div className="appShell">
             <div className="admin-analytics-page">
@@ -40,7 +40,7 @@ export default function ReferralsStats({ referralStats, onBack }) {
                         />
                     </div>
                 </main>
-                <BottomNav />
+                <BottomNav onNavigate={onNavigate} />
             </div>
         </div>
     );

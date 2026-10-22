@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { postReportsAPI, messageReportsAPI, adminPostsAPI } from "../../services/api";
 import { FiLoader, FiAlertOctagon, FiX, FiExternalLink, FiImage } from "react-icons/fi";
+import { navigateTo, postPath } from "../../utils/links";
 import "../../styles/AdminAnalytics.css";
 
 const STATUS_OPTIONS = [
@@ -38,7 +39,7 @@ const SUSPEND_REASON_OPTIONS = [
     { value: 'impersonation', label: 'Impersonation' },
 ];
 
-export default function CustomerSupportPanel({ onViewVideo }) {
+export default function CustomerSupportPanel() {
     // Post Reports state
     const [reports, setReports] = useState([]);
     const [totalCount, setTotalCount] = useState(0);
@@ -188,11 +189,9 @@ export default function CustomerSupportPanel({ onViewVideo }) {
         }
     };
 
+    // Opens the reported post's page (admins can see suspended posts too).
     const handleViewPost = (report) => {
-        // Only handle video posts for now 
-        if (onViewVideo && report.video) {
-            onViewVideo(report.video);
-        }
+        navigateTo(postPath(report.post_type, report.video || report.photo_post));
     };
 
     const formatDate = (dateString) => {
@@ -280,7 +279,7 @@ export default function CustomerSupportPanel({ onViewVideo }) {
                 ) : (
                     reports.map((report) => {
                         const isSuspended = report.status === 'suspended';
-                        const isClickable = onViewVideo && report.video && !isSuspended;
+                        const isClickable = !!(report.video || report.photo_post);
 
                         return (
                         <div key={report.id} className="report-item" style={isSuspended ? { opacity: 0.7 } : {}}>

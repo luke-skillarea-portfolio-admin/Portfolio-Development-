@@ -3,7 +3,7 @@ import BottomNav from "../layout/BottomNav";
 import { adminPostsAPI } from "../../services/api";
 import "../../styles/AdminAnalytics.css";
 
-export default function SuspendedPostsList({ suspendedPosts, onBack, onRefresh }) {
+export default function SuspendedPostsList({ suspendedPosts, onBack, onRefresh, onNavigate }) {
     const [filter, setFilter] = useState("all");
     const [expandedId, setExpandedId] = useState(null);
     const [unsuspendingId, setUnsuspendingId] = useState(null);
@@ -132,7 +132,7 @@ export default function SuspendedPostsList({ suspendedPosts, onBack, onRefresh }
                         </div>
                     </div>
                 </main>
-                <BottomNav />
+                <BottomNav onNavigate={onNavigate} />
             </div>
         </div>
     );

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { FiUser, FiUserCheck, FiUserX, FiFolder, FiFolderPlus, FiUsers, FiBriefcase, FiGift, FiAlertCircle, FiTrash2, FiCheckCircle, FiStar, FiFlag, FiMessageSquare, FiChevronDown, FiClock, FiXCircle } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import { notificationsAPI } from "../services/api";
+import { navigateTo, postPath } from "../utils/links";
 import "../styles/Notifications.css";
 
 // User notification types (displayed in Notifications tab)
@@ -60,6 +61,16 @@ const NOTIFICATION_COLORS = {
     admin_post_report: '#ef4444',
     admin_message_report: '#ef4444',
 };
+
+// Where tapping a notification goes, if anywhere.
+function notificationLink(notification) {
+    const data = notification.extra_data || {};
+    if (notification.notification_type === 'admin_post_report') {
+        if (data.video_id) return postPath('video', data.video_id);
+        if (data.photo_post_id) return postPath('photo', data.photo_post_id);
+    }
+    return null;
+}
 
 // Message notification types (excluded from Notifications tab - shown only in Messages tab)
 const MESSAGE_NOTIFICATION_TYPES = ['new_message', 'new_group_message'];
@@ -274,6 +285,8 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
                                             if (!notification.is_read) {
                                                 handleMarkAsRead(notification.id);
                                             }
+                                            const link = notificationLink(notification);
+                                            if (link) navigateTo(link);
                                         }}
                                     >
                                         <div

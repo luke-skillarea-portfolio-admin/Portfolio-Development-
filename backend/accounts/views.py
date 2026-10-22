@@ -3754,6 +3754,8 @@ def _record_view(model, viewer, owner, **target):
     """
     if viewer is None or not viewer.is_authenticated or viewer.id == owner.id:
         return
+    if viewer.account_type in ('admin', 'superadmin'):  # moderation isn't an audience view
+        return
     if owner.account_type not in _VIEW_TRACKED_ROLES:
         return
     try:
@@ -3859,10 +3861,13 @@ def _get_viewable_post(post_type, post_id, request):
 
     Hides suspended posts and posts by suspended/deactivated accounts, and
     applies the post's own privacy (anonymous visitors see public posts only).
+    Admins reviewing reports see any post.
     """
     model = _POST_TYPES.get(post_type, (None,))[0]
     if model is None:
         return None
+    if request.user.is_authenticated and request.user.account_type in ('admin', 'superadmin'):
+        return model.objects.select_related('user', 'subfolder', 'folder').filter(id=post_id).first()
     post = (
         model.objects.select_related('user', 'subfolder', 'folder')
         .filter(id=post_id, is_suspended=False, user__is_active=True, user__is_suspended=False)
@@ -4757,7 +4762,7 @@ def admin_suspended_posts_view(request):
         suspended_photos = PhotoPost.objects.filter(is_suspended=True).select_related('user').order_by('-suspended_at')
         for photo in suspended_photos:
             # Get the first image URL for preview
-            first_image = photo.images.first()
+            first_image = photo.photos.order_by('order', 'id').first()
             suspended_posts.append({
                 'id': photo.id,
                 'post_type': 'photo',

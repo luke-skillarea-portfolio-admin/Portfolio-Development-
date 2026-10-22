@@ -10,7 +10,7 @@ const SUSPEND_REASON_OPTIONS = [
     { value: 'harassment', label: 'Harassment or Bullying' },
 ];
 
-export default function UserList({ users, userType, onBack, onRefresh }) {
+export default function UserList({ users, userType, onBack, onRefresh, onNavigate }) {
     const [suspendModal, setSuspendModal] = useState({ show: false, user: null });
     const [suspendReason, setSuspendReason] = useState('');
     const [suspendingId, setSuspendingId] = useState(null);
@@ -234,7 +234,7 @@ export default function UserList({ users, userType, onBack, onRefresh }) {
                         </div>
                     </div>
                 </main>
-                <BottomNav />
+                <BottomNav onNavigate={onNavigate} />
             </div>
 
             {/* Suspend Account Modal */}

@@ -487,13 +487,7 @@ function AppContent() {
                 onProfileClick={handleProfileClick}
             />;
         }
-        return <AdminAnalytics
-            onNavigateToSettings={() => setCurrentPage("settings")}
-            onViewVideo={(videoId) => {
-                setScrollToVideoId(videoId);
-                setCurrentPage("feed");
-            }}
-        />;
+        return <AdminAnalytics onNavigateToSettings={() => setCurrentPage("settings")} onNavigate={handleNavigation} />;
     }
 
     if (currentPage === "settings") {

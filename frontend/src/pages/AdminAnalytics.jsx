@@ -14,7 +14,10 @@ import { summarizeAdmins } from "../utils/admins";
 import { useAuth } from "../hooks/useAuth";
 import "../styles/AdminAnalytics.css";
 
-export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
+// Remembered per tab so coming back from a reported post reopens the same view.
+const VIEW_KEY = "adminAnalyticsView";
+
+export default function AdminAnalytics({ onNavigateToSettings, onNavigate }) {
     const { user } = useAuth();
     const isSuperAdmin = user?.account_type === 'superadmin';
     const [stats, setStats] = useState({
@@ -40,7 +43,13 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
     const [suspendedAccounts, setSuspendedAccounts] = useState([]);
     const [suspendedPosts, setSuspendedPosts] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [currentView, setCurrentView] = useState("dashboard");
+    const [currentView, setCurrentViewState] = useState(() => {
+        try { return sessionStorage.getItem(VIEW_KEY) || "dashboard"; } catch { return "dashboard"; }
+    });
+    const setCurrentView = (view) => {
+        setCurrentViewState(view);
+        try { sessionStorage.setItem(VIEW_KEY, view); } catch { /* per-tab convenience only */ }
+    };
 
     // Fetch all data on mount
     useEffect(() => {
@@ -100,22 +109,22 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
 
     // Handle navigation
     if (currentView === "users") {
-        return <UserList users={users} userType="user" onBack={() => setCurrentView("dashboard")} />;
+        return <UserList users={users} userType="user" onBack={() => setCurrentView("dashboard")} onNavigate={onNavigate} />;
     }
     if (currentView === "talents") {
-        return <UserList users={talents} userType="talent" onBack={() => setCurrentView("dashboard")} />;
+        return <UserList users={talents} userType="talent" onBack={() => setCurrentView("dashboard")} onNavigate={onNavigate} />;
     }
     if (currentView === "agencies") {
-        return <UserList users={agencies} userType="agency" onBack={() => setCurrentView("dashboard")} />;
+        return <UserList users={agencies} userType="agency" onBack={() => setCurrentView("dashboard")} onNavigate={onNavigate} />;
     }
     if (currentView === "referrals") {
-        return <ReferralsStats referralStats={referralBreakdown} onBack={() => setCurrentView("dashboard")} />;
+        return <ReferralsStats referralStats={referralBreakdown} onBack={() => setCurrentView("dashboard")} onNavigate={onNavigate} />;
     }
     if (currentView === "suspended") {
-        return <SuspendedAccountsList suspendedAccounts={suspendedAccounts} onBack={() => setCurrentView("dashboard")} />;
+        return <SuspendedAccountsList suspendedAccounts={suspendedAccounts} onBack={() => setCurrentView("dashboard")} onNavigate={onNavigate} />;
     }
     if (currentView === "suspendedPosts") {
-        return <SuspendedPostsList suspendedPosts={suspendedPosts} onBack={() => setCurrentView("dashboard")} />;
+        return <SuspendedPostsList suspendedPosts={suspendedPosts} onBack={() => setCurrentView("dashboard")} onNavigate={onNavigate} />;
     }
     if (currentView === "adminManagement") {
         return <SuperAdminPanel onBack={() => setCurrentView("dashboard")} />;
@@ -135,9 +144,9 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
                         </button>
                     </div>
                     <main className="admin-analytics-content">
-                        <CustomerSupportPanel onViewVideo={onViewVideo} />
+                        <CustomerSupportPanel />
                     </main>
-                    <BottomNav />
+                    <BottomNav onNavigate={onNavigate} />
                 </div>
             </div>
         );
@@ -252,7 +261,7 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
                 )}
             </main>
 
-            <BottomNav />
+            <BottomNav onNavigate={onNavigate} />
         </div>
         </div>
     );
