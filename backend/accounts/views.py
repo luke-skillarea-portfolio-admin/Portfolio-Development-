@@ -3097,7 +3097,7 @@ def admin_password_reset_request_view(request):
         return Response({'error': 'email is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
     generic = {'message': 'If an admin account exists for that email, a reset code has been sent.'}
-    user = User.objects.filter(email__iexact=email, account_type__in=['admin', 'superadmin']).first()
+    user = User.objects.filter(email__iexact=email, account_type__in=['admin', 'superadmin']).order_by('id').first()
     if not user:
         return Response(generic, status=status.HTTP_200_OK)
 
@@ -3141,10 +3141,15 @@ def admin_password_reset_confirm_view(request):
     if len(new_password) < 8:
         return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    try:
-        user = User.objects.get(email__iexact=email, account_type__in=['admin', 'superadmin'])
-    except User.DoesNotExist:
-        return Response({'error': 'Invalid code.'}, status=status.HTTP_400_BAD_REQUEST)
+    # An admin and a superadmin may share an email; reset the one the code was
+    # sent to (falling back to any with a pending code, so errors stay specific).
+    candidates = list(User.objects.filter(
+        email__iexact=email, account_type__in=['admin', 'superadmin'],
+    ).exclude(password_reset_code__isnull=True).order_by('id'))
+    user = next((u for u in candidates if u.password_reset_code == code), None) or (candidates[0] if candidates else None)
+    if user is None:
+        return Response({'error': 'No reset code is pending. Request a new one.', 'reason': 'no_code_pending'},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     ok, reason = user.verify_password_reset_code(code)
     if not ok:
