@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift, FiUserX, FiFileText, FiShield } from "react-icons/fi";
+import { FiUsers, FiUser, FiBriefcase, FiLink2, FiUsers as FiGroups, FiGift, FiUserX, FiFileText, FiShield, FiHeadphones } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import StatCard from "../components/analytics/StatCard";
 import NotificationsList from "../components/analytics/NotificationsList";
@@ -26,6 +26,7 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
         total_groups: 0,
         total_suspended: 0,
         total_suspended_posts: 0,
+        pending_reports: 0,
     });
     const [referralBreakdown, setReferralBreakdown] = useState({
         user_referrals: 0,
@@ -119,6 +120,28 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
     if (currentView === "adminManagement") {
         return <SuperAdminPanel onBack={() => setCurrentView("dashboard")} />;
     }
+    if (currentView === "support") {
+        const backToDashboard = () => {
+            setCurrentView("dashboard");
+            // Reports may have been reviewed — refresh the pending count.
+            adminAnalyticsAPI.getStats().then((res) => setStats(res.stats)).catch(() => {});
+        };
+        return (
+            <div className="appShell">
+                <div className="admin-analytics-page">
+                    <div className="admin-top-bar">
+                        <button className="back-to-feed-button" onClick={backToDashboard}>
+                            ← Back to Analytics
+                        </button>
+                    </div>
+                    <main className="admin-analytics-content">
+                        <CustomerSupportPanel onViewVideo={onViewVideo} />
+                    </main>
+                    <BottomNav />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="appShell">
@@ -184,6 +207,13 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
                                 onClick={() => setCurrentView("suspendedPosts")}
                             />
                             <StatCard
+                                icon={FiHeadphones}
+                                label="Customer Support · pending reports"
+                                value={stats.pending_reports ?? 0}
+                                color="red"
+                                onClick={() => setCurrentView("support")}
+                            />
+                            <StatCard
                                 icon={FiLink2}
                                 label="No of Collabs"
                                 value={stats.total_collabs}
@@ -218,9 +248,6 @@ export default function AdminAnalytics({ onNavigateToSettings, onViewVideo }) {
 
                         {/* Notifications List */}
                         <NotificationsList notifications={notifications} />
-
-                        {/* Customer Support Panel */}
-                        <CustomerSupportPanel onViewVideo={onViewVideo} />
                     </>
                 )}
             </main>

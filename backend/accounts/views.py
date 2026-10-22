@@ -4562,6 +4562,12 @@ def admin_analytics_stats_view(request):
     suspended_photos = PhotoPost.objects.filter(is_suspended=True).count()
     total_suspended_posts = suspended_videos + suspended_photos
 
+    # Customer support: reports still waiting for an admin
+    pending_reports = (
+        PostReport.objects.filter(status='pending').count()
+        + MessageReport.objects.filter(status='pending').count()
+    )
+
     return Response({
         'stats': {
             'total_users': total_users,
@@ -4572,6 +4578,7 @@ def admin_analytics_stats_view(request):
             'total_groups': total_groups,
             'total_suspended': total_suspended,
             'total_suspended_posts': total_suspended_posts,
+            'pending_reports': pending_reports,
         },
         'referral_breakdown': {
             'user_referrals': user_referrals,
