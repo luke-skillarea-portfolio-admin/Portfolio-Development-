@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { postReportsAPI, messageReportsAPI, adminPostsAPI } from "../../services/api";
 import { FiLoader, FiAlertOctagon, FiX, FiExternalLink, FiImage } from "react-icons/fi";
 import { navigateTo, postPath } from "../../utils/links";
+import MessageReportContext from "./MessageReportContext";
 import "../../styles/AdminAnalytics.css";
 
 const STATUS_OPTIONS = [
@@ -57,6 +58,7 @@ export default function CustomerSupportPanel() {
     const [messageError, setMessageError] = useState(null);
     const [messageUpdatingId, setMessageUpdatingId] = useState(null);
     const [messageReportFilter, setMessageReportFilter] = useState('all');
+    const [contextReportId, setContextReportId] = useState(null); // message report shown in context
 
     // Post suspension state
     const [suspendingId, setSuspendingId] = useState(null);
@@ -443,19 +445,27 @@ export default function CustomerSupportPanel() {
                 ) : (
                     messageReports.map((report) => (
                         <div key={report.id} className="report-item">
-                            <div className="report-reporter">
-                                <span className="reporter-name">{report.reporter_username}</span>
-                                <span className="reported-separator">→</span>
-                                <span className="reported-name">@{report.reported_username}</span>
-                            </div>
-                            <div className="report-message-type">
-                                {report.message_type === 'dm' ? 'Direct Message' : 'Group Message'}
-                            </div>
-                            <div className="report-message-content">
-                                "{report.message_content}"
-                            </div>
-                            <div className="report-note">
-                                {report.reason_display}{report.note ? `: ${report.note}` : ''}
+                            <div
+                                className="report-clickable-area"
+                                onClick={() => setContextReportId(report.id)}
+                                style={{ cursor: 'pointer' }}
+                                title="Show this message in its conversation"
+                            >
+                                <div className="report-reporter">
+                                    <span className="reporter-name">{report.reporter_username}</span>
+                                    <span className="reported-separator">→</span>
+                                    <span className="reported-name">@{report.reported_username}</span>
+                                    <FiExternalLink size={12} style={{ marginLeft: '6px', opacity: 0.5 }} />
+                                </div>
+                                <div className="report-message-type">
+                                    {report.message_type === 'dm' ? 'Direct Message' : 'Group Message'}
+                                </div>
+                                <div className="report-message-content">
+                                    "{report.message_content}"
+                                </div>
+                                <div className="report-note">
+                                    {report.reason_display}{report.note ? `: ${report.note}` : ''}
+                                </div>
                             </div>
                             <div className="report-footer">
                                 <div className="report-date">
@@ -489,6 +499,10 @@ export default function CustomerSupportPanel() {
                     ))
                 )}
             </div>
+
+            {contextReportId && (
+                <MessageReportContext reportId={contextReportId} onClose={() => setContextReportId(null)} />
+            )}
 
             {/* Suspend Post Modal */}
             {suspendModal.show && (

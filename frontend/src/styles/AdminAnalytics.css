@@ -810,6 +810,10 @@
 }
 
 .suspend-modal-close {
+    /* The global button style (Auth.css) would stretch it to full width. */
+    width: auto;
+    min-width: 0;
+    flex-shrink: 0;
     background: transparent;
     border: none;
     color: rgba(255, 255, 255, 0.6);
@@ -1538,4 +1542,101 @@
 
 .report-card__note {
     color: rgba(255, 255, 255, 0.8);
+}
+
+/* Admin: reported message shown in its conversation (MessageReportContext). */
+.msg-context {
+    max-width: 480px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.msg-context__body {
+    padding: 16px 20px 20px;
+    overflow-y: auto;
+}
+
+.msg-context__where {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.msg-context__note {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.msg-context__thread {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.msg-context__msg {
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.msg-context__msg--reported {
+    border-color: rgba(239, 68, 68, 0.7);
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.msg-context__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.msg-context__meta strong {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.msg-context__flag {
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: #dc2626;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.msg-context__text {
+    font-size: 14px;
+    color: #fff;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.msg-context__attachment {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #74a0ff;
+}
+
+.msg-context__more {
+    font-size: 12px;
+    font-style: italic;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.msg-context__readonly {
+    margin: 14px 0 0;
+    font-size: 12px;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.4);
 }

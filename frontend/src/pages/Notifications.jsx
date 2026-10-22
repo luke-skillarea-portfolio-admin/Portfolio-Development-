@@ -3,6 +3,7 @@ import { FiUser, FiUserCheck, FiUserX, FiFolder, FiFolderPlus, FiUsers, FiBriefc
 import BottomNav from "../components/layout/BottomNav";
 import { notificationsAPI } from "../services/api";
 import { navigateTo, postPath } from "../utils/links";
+import MessageReportContext from "../components/analytics/MessageReportContext";
 import "../styles/Notifications.css";
 
 // User notification types (displayed in Notifications tab)
@@ -84,6 +85,7 @@ const ADMIN_TYPE_FILTERS = [
 ];
 
 export default function Notifications({ onNavigate, onBack, currentUser }) {
+    const [contextReportId, setContextReportId] = useState(null); // admin: reported message in context
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -285,6 +287,10 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
                                             if (!notification.is_read) {
                                                 handleMarkAsRead(notification.id);
                                             }
+                                            if (notification.notification_type === 'admin_message_report' && notification.related_object_id) {
+                                                setContextReportId(notification.related_object_id);
+                                                return;
+                                            }
                                             const link = notificationLink(notification);
                                             if (link) navigateTo(link);
                                         }}
@@ -308,6 +314,9 @@ export default function Notifications({ onNavigate, onBack, currentUser }) {
 
                 <BottomNav onNavigate={onNavigate} />
             </div>
+            {contextReportId && (
+                <MessageReportContext reportId={contextReportId} onClose={() => setContextReportId(null)} />
+            )}
         </div>
     );
 }

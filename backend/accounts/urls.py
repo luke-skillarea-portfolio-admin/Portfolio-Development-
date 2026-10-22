@@ -167,6 +167,7 @@ urlpatterns = [
     # Message Report endpoints
     path('message-reports/', submit_message_report_view, name='submit_message_report'),
     path('message-reports/admin/', admin_message_reports_view, name='admin_message_reports'),
+    path('message-reports/admin/<int:report_id>/context/', views.admin_message_report_context_view, name='admin_message_report_context'),
     path('message-reports/<int:report_id>/status/', update_message_report_status_view, name='update_message_report_status'),
     # Favorite video endpoints
     path('favorites/toggle/', toggle_favorite_view, name='toggle_favorite'),

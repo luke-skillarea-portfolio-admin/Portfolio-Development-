@@ -4502,6 +4502,60 @@ def admin_message_reports_view(request):
     }, status=status.HTTP_200_OK)
 
 
+MESSAGE_CONTEXT_SIZE = 5  # messages shown on each side of a reported message
+
+
+def _context_message(msg, reported_id):
+    return {
+        'id': msg.id,
+        'sender_username': msg.sender.username if msg.sender_id else None,
+        'content': msg.content,
+        'attachment_type': msg.attachment_type,
+        'attachment_url': msg.attachment_url,
+        'created_at': msg.created_at,
+        'is_reported': msg.id == reported_id,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_message_report_context_view(request, report_id):
+    """The reported message with a few messages before and after it (admin only, read-only)."""
+    if not _is_admin(request.user):
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+    report = MessageReport.objects.select_related('reporter', 'reported_user', 'message', 'group_message').filter(id=report_id).first()
+    if report is None:
+        return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    msg = report.message or report.group_message
+    if msg is None:  # message gone; the report keeps a copy of its text
+        return Response({'report': MessageReportSerializer(report).data, 'where': None, 'messages': [],
+                         'has_earlier': False, 'has_later': False}, status=status.HTTP_200_OK)
+    if report.message:
+        conv = msg.conversation
+        thread = Message.objects.filter(conversation=conv)
+        where = f'Direct messages between @{conv.participant1.username} and @{conv.participant2.username}'
+    else:
+        thread = GroupMessage.objects.filter(group=msg.group)
+        where = f'Group "{msg.group.name}"'
+    thread = thread.select_related('sender')
+
+    same_time = Q(created_at=msg.created_at)
+    before = thread.filter(Q(created_at__lt=msg.created_at) | (same_time & Q(id__lt=msg.id))).order_by('-created_at', '-id')
+    after = thread.filter(Q(created_at__gt=msg.created_at) | (same_time & Q(id__gt=msg.id))).order_by('created_at', 'id')
+    earlier = list(before[:MESSAGE_CONTEXT_SIZE + 1])
+    later = list(after[:MESSAGE_CONTEXT_SIZE + 1])
+    messages = earlier[:MESSAGE_CONTEXT_SIZE][::-1] + [msg] + later[:MESSAGE_CONTEXT_SIZE]
+
+    return Response({
+        'report': MessageReportSerializer(report).data,
+        'where': where,
+        'messages': [_context_message(m, msg.id) for m in messages],
+        'has_earlier': len(earlier) > MESSAGE_CONTEXT_SIZE,
+        'has_later': len(later) > MESSAGE_CONTEXT_SIZE,
+    }, status=status.HTTP_200_OK)
+
+
 @csrf_exempt
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])

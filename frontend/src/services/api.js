@@ -1034,6 +1034,9 @@ export const messageReportsAPI = {
     return apiRequest(`/auth/message-reports/admin/${query}`);
   },
 
+  // The reported message with the messages around it (admin only)
+  getAdminReportContext: (reportId) => apiRequest(`/auth/message-reports/admin/${reportId}/context/`),
+
   // Update message report status (admin only)
   updateReportStatus: async (reportId, status) => {
     return apiRequest(`/auth/message-reports/${reportId}/status/`, {
