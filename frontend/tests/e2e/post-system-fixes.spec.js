@@ -43,7 +43,7 @@ test.describe('Admin cannot create posts', () => {
     });
     expect(res.status()).toBe(403);
     const body = await res.json();
-    expect(body.error).toMatch(/only talent and agency talent/i);
+    expect(body.error).toMatch(/only talent, agency talent and agency/i);
   });
 
   test('frontend Post page hides composer for non-talent accounts', async ({ page, request }) => {

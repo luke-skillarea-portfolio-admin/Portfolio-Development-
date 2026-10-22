@@ -79,9 +79,9 @@ from urllib.parse import urlparse, unquote
 from rest_framework.views import APIView
 
 # Account types allowed to create posts (video / photo uploads). Basic users
-# must subscribe to a Talent plan first; agencies manage talents but don't
-# post; admins never post. Mirrored by frontend/src/utils/permissions.js.
-POSTING_ROLES = ('talent', 'agency_talent')
+# must subscribe to a Talent plan first; agencies post and also manage their
+# talents; admins never post. Mirrored by frontend/src/utils/permissions.js.
+POSTING_ROLES = ('talent', 'agency_talent', 'agency')
 
 
 def _is_admin(user):
@@ -157,7 +157,7 @@ class VideoUploadView(APIView):
         # upload as that role.
         acct = getattr(request.user, 'account_type', None)
         if acct not in POSTING_ROLES:
-            return Response({'error': 'Only Talent and Agency Talent accounts can post.'}, status=403)
+            return Response({'error': 'Only Talent, Agency Talent and Agency accounts can post.'}, status=403)
 
         file_obj = request.FILES.get('video')
         folder_id = request.data.get('folder_id', None)
@@ -240,7 +240,7 @@ class PhotoUploadView(APIView):
         # upload as that role.
         acct = getattr(request.user, 'account_type', None)
         if acct not in POSTING_ROLES:
-            return Response({'error': 'Only Talent and Agency Talent accounts can post.'}, status=403)
+            return Response({'error': 'Only Talent, Agency Talent and Agency accounts can post.'}, status=403)
 
         # New clients send `media` (mixed types); older clients send `images`.
         files = request.FILES.getlist('media') or request.FILES.getlist('images')
@@ -611,25 +611,11 @@ def my_content_view(request):
     """Get current user's content organized by public/private/hidden sections"""
     user = request.user
 
-    # Agency accounts see content from all their agency talents
-    if user.account_type == 'agency':
-        agency_talents = User.objects.filter(account_type='agency_talent', agency=user)
-
-        # Agency doesn't have subfolders - they manage talent's folders
-        public_subfolders = Subfolder.objects.none()
-        private_subfolders = Subfolder.objects.none()
-        hidden_subfolders = Subfolder.objects.none()
-
-        # Get videos/posts from all agency talents (for display purposes)
-        public_videos = Video.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
-        private_videos = Video.objects.filter(user__in=agency_talents, privacy='private', subfolder__isnull=True)
-        hidden_videos = Video.objects.filter(user__in=agency_talents, privacy='hidden', subfolder__isnull=True)
-        public_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='public', subfolder__isnull=True)
-        private_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='private', subfolder__isnull=True)
-        hidden_posts = PhotoPost.objects.filter(user__in=agency_talents, privacy='hidden', subfolder__isnull=True)
+    # Agencies post too, so they get their own content like talents (below);
+    # their talents' content is managed via agency_talent_content_view.
 
     # Agency talent accounts see only their own content (like normal talent)
-    elif user.account_type == 'agency_talent':
+    if user.account_type == 'agency_talent':
         public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
         private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')
         hidden_subfolders = Subfolder.objects.filter(user=user, privacy_type='hidden')
@@ -653,7 +639,7 @@ def my_content_view(request):
         private_posts = PhotoPost.objects.filter(privacy='private', subfolder__isnull=True)
         hidden_posts = PhotoPost.objects.filter(privacy='hidden', subfolder__isnull=True)
 
-    # Regular talent accounts see only their own content
+    # Talent and agency accounts see only their own content
     else:
         public_subfolders = Subfolder.objects.filter(user=user, privacy_type='public')
         private_subfolders = Subfolder.objects.filter(user=user, privacy_type='private')

@@ -5,14 +5,14 @@
  * backend/accounts/views.py, used by the video/photo upload views) —
  * change both together.
  *
- *   talent, agency_talent  → can post
+ *   talent, agency_talent, agency → can post
  *   user (and logged out)  → see the Post button; it leads to login / the
  *                            Talent subscription instead
- *   agency, admin, superadmin → no Post button
+ *   admin, superadmin      → no Post button
  */
-export const POSTING_ROLES = ['talent', 'agency_talent'];
+export const POSTING_ROLES = ['talent', 'agency_talent', 'agency'];
 
-const NO_POST_BUTTON_ROLES = ['agency', 'admin', 'superadmin'];
+const NO_POST_BUTTON_ROLES = ['admin', 'superadmin'];
 
 // Roles with view analytics on their profile (mirrors backend _VIEW_TRACKED_ROLES).
 const VIEW_ANALYTICS_ROLES = ['talent', 'agency', 'agency_talent'];

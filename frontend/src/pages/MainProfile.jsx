@@ -706,8 +706,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         </div>
                     )}
 
-                    {/* Content Grid - Hidden for agency accounts since they can't post */}
-                    {user?.account_type !== 'agency' && (
+                    {/* Content Grid — posts and folders (agencies post too) */}
                         <div className="content-section">
                             <div className="content-tabs" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '20px' }}>
                                 {/* Segmented view toggle: Posts (grid) | Folders */}
@@ -954,7 +953,6 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                             </div>
                         )}
                     </div>
-                    )}
                 </div>
 
                 {selectedPhotoPost ? (

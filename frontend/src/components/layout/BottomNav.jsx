@@ -22,7 +22,7 @@ const BADGE_KEYS = { notifications: 'notifications', messages: 'messages' };
 
 export default function BottomNav({ onNavigate }) {
     const { user } = useAuth();
-    // Post tab is hidden for agency / admin / superadmin. Basic users and
+    // Post tab is hidden for admin / superadmin. Basic users and
     // logged-out visitors see it; App routes them to subscribe / log in.
     const visibleNavItems = useMemo(
         () => BOTTOM_NAV_ITEMS.filter((item) => (item.key === 'post' ? showsPostButton(user) : true)),

@@ -699,7 +699,7 @@ class Photo(models.Model):
         ('video', 'Video'),
         ('gif', 'GIF'),
     ]
-    # Per-post limits — talents get the higher limit; everyone else stays at 5.
+    # Per-post limits — posting roles get the higher limit; everyone else stays at 5.
     MAX_ITEMS_TALENT = 30
     MAX_ITEMS_DEFAULT = 5
 
@@ -716,10 +716,10 @@ class Photo(models.Model):
     def max_items_for(cls, user):
         """Return the per-post media cap for a given user.
 
-        Both talent and agency_talent qualify for the 30-item ceiling.
+        Talent, agency_talent and agency qualify for the 30-item ceiling.
         """
         acct = getattr(user, 'account_type', None)
-        return cls.MAX_ITEMS_TALENT if acct in ('talent', 'agency_talent') else cls.MAX_ITEMS_DEFAULT
+        return cls.MAX_ITEMS_TALENT if acct in ('talent', 'agency_talent', 'agency') else cls.MAX_ITEMS_DEFAULT
 
     def clean(self):
         if self.post and not self.pk:

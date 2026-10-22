@@ -31,7 +31,7 @@ export default function Post({ onNavigate }) {
               <div className="uploadHeader">
                 <h2>Posting disabled</h2>
                 <p style={{ marginTop: 8 }}>
-                  Only Talent and Agency Talent accounts can post content.
+                  Only Talent, Agency Talent and Agency accounts can post content.
                 </p>
               </div>
             </div>

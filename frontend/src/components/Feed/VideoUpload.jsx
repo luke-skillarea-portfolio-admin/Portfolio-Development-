@@ -10,6 +10,7 @@ import {
   MAX_UPLOAD_BYTES,
 } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
+import { canPost } from '../../utils/permissions';
 import '../../styles/Upload.css';
 
 // Talent tier: up to 30 mixed items (photos + videos + GIFs) per post.
@@ -49,8 +50,8 @@ function validate(file) {
  */
 export default function VideoUpload({ onUpload, folder = null }) {
   const { user } = useAuth();
-  // Talent (or agency-talent) accounts get mixed-media posts with up to 30 items.
-  const isTalentTier = user?.account_type === 'talent' || user?.account_type === 'agency_talent';
+  // Posting roles (talent, agency talent, agency) get mixed-media posts with up to 30 items.
+  const isTalentTier = canPost(user);
   const maxItemsForPost = isTalentTier ? MAX_MEDIA_PER_TALENT_POST : MAX_PHOTOS_PER_POST;
 
   // items: [{ id, file, kind: 'image'|'video', previewUrl }]
