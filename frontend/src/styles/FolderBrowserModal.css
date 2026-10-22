@@ -354,3 +354,11 @@
     .fb-footer { padding: 12px 16px; }
     .fb-files { grid-template-columns: repeat(3, 1fr); gap: 6px; }
 }
+
+/* The file badge already sits top-left; move the approval pill bottom-right. */
+.fb-file .approval-badge {
+    top: auto;
+    left: auto;
+    right: 8px;
+    bottom: 8px;
+}

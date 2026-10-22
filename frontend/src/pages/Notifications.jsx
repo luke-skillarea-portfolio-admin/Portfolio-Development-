@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { FiUser, FiUserCheck, FiUserX, FiFolder, FiFolderPlus, FiUsers, FiBriefcase, FiGift, FiAlertCircle, FiTrash2, FiCheckCircle, FiStar, FiFlag, FiMessageSquare, FiChevronDown } from "react-icons/fi";
+import { FiUser, FiUserCheck, FiUserX, FiFolder, FiFolderPlus, FiUsers, FiBriefcase, FiGift, FiAlertCircle, FiTrash2, FiCheckCircle, FiStar, FiFlag, FiMessageSquare, FiChevronDown, FiClock, FiXCircle } from "react-icons/fi";
 import BottomNav from "../components/layout/BottomNav";
 import { notificationsAPI } from "../services/api";
 import "../styles/Notifications.css";
@@ -20,6 +20,10 @@ const NOTIFICATION_ICONS = {
     // Account
     agency_talent_linked: FiBriefcase,
     referral_added: FiGift,
+    // Agency post approval
+    agency_post_pending: FiClock,
+    agency_post_approved: FiCheckCircle,
+    agency_post_declined: FiXCircle,
     // Moderation
     post_suspended: FiAlertCircle,
     // Admin notifications
@@ -44,6 +48,10 @@ const NOTIFICATION_COLORS = {
     // Account
     agency_talent_linked: '#f59e0b',
     referral_added: '#22c55e',
+    // Agency post approval
+    agency_post_pending: '#f59e0b',
+    agency_post_approved: '#10b981',
+    agency_post_declined: '#ef4444',
     // Moderation
     post_suspended: '#ef4444',
     // Admin notifications

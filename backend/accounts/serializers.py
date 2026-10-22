@@ -31,7 +31,7 @@ class SubfolderSerializer(serializers.ModelSerializer):
     def get_preview_images(self, obj):
         """Return up to 3 image URLs for folder tile previews."""
         urls = []
-        photo_posts = obj.photo_posts.order_by('-created_at')[:3]
+        photo_posts = obj.photo_posts.filter(approval_status='approved').order_by('-created_at')[:3]
         for post in photo_posts:
             first_photo = post.photos.order_by('order', 'id').first()
             if first_photo and first_photo.image_url:
@@ -140,9 +140,9 @@ class VideoSerializer(serializers.ModelSerializer):
         fields = ['id', 'user', 'user_username', 'user_account_type', 'privacy', 'subfolder', 'subfolder_name',
                   'folder', 'folder_name', 'folder_path', 'video_url', 'stream_url',
                   'description', 'created_at', 'duration', 'width', 'height',
-                  'is_suspended', 'suspended_at', 'suspension_reason']
+                  'is_suspended', 'suspended_at', 'suspension_reason', 'approval_status']
         read_only_fields = ['id', 'user', 'created_at', 'duration', 'width', 'height',
-                           'is_suspended', 'suspended_at', 'suspension_reason']
+                           'is_suspended', 'suspended_at', 'suspension_reason', 'approval_status']
 
     def get_stream_url(self, obj):
         request = self.context.get('request')
@@ -171,9 +171,9 @@ class PhotoPostSerializer(serializers.ModelSerializer):
         model = PhotoPost
         fields = ['id', 'user', 'user_username', 'user_account_type', 'privacy', 'subfolder', 'subfolder_name',
                   'folder', 'folder_name', 'folder_path', 'description', 'created_at', 'images',
-                  'is_suspended', 'suspended_at', 'suspension_reason']
+                  'is_suspended', 'suspended_at', 'suspension_reason', 'approval_status']
         read_only_fields = ['id', 'user', 'created_at',
-                           'is_suspended', 'suspended_at', 'suspension_reason']
+                           'is_suspended', 'suspended_at', 'suspension_reason', 'approval_status']
 
     def get_images(self, obj):
         photos = obj.photos.all().order_by('order', 'id')
@@ -227,8 +227,8 @@ class AgencyTalentCardSerializer(serializers.ModelSerializer):
         # Public-only post count so the badge matches what a visitor would see on
         # the talent's own profile page.
         return (
-            obj.videos.filter(is_suspended=False, privacy='public').count()
-            + obj.photo_posts.filter(is_suspended=False, privacy='public').count()
+            obj.videos.filter(is_suspended=False, approval_status='approved', privacy='public').count()
+            + obj.photo_posts.filter(is_suspended=False, approval_status='approved', privacy='public').count()
         )
 
 
@@ -306,22 +306,22 @@ class UserProfileSerializer(serializers.ModelSerializer):
         elif self._has_profile_access(obj):
             # Users with profile access can see public and private folder posts
             video_count = obj.videos.filter(
-                is_suspended=False
+                is_suspended=False, approval_status='approved'
             ).filter(
                 Q(subfolder__isnull=True, folder__isnull=True) |
                 Q(subfolder__privacy__in=['public', 'private']) |
                 Q(subfolder__isnull=True, folder__privacy__in=['public', 'private'])
             ).count()
             photo_count = obj.photo_posts.filter(
-                is_suspended=False
+                is_suspended=False, approval_status='approved'
             ).filter(
                 Q(subfolder__isnull=True, folder__isnull=True) |
                 Q(subfolder__privacy__in=['public', 'private']) |
                 Q(subfolder__isnull=True, folder__privacy__in=['public', 'private'])
             ).count()
         else:
-            video_count = obj.videos.filter(is_suspended=False, privacy='public').count()
-            photo_count = obj.photo_posts.filter(is_suspended=False, privacy='public').count()
+            video_count = obj.videos.filter(is_suspended=False, approval_status='approved', privacy='public').count()
+            photo_count = obj.photo_posts.filter(is_suspended=False, approval_status='approved', privacy='public').count()
         return video_count + photo_count
 
     def get_videos(self, obj):
@@ -330,22 +330,15 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
         if self._is_owner(obj):
             # Owner sees all videos from public folders only (for posts view)
-            from .models import Video
-
-            # Agency accounts don't have their own posts - they view talents' posts individually
-            if obj.account_type == 'agency':
-                videos = Video.objects.none()  # Agency has no videos
-            else:
-                videos = obj.videos.filter(
-                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
-                    Q(subfolder__privacy='public') |  # In public subfolder
-                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
-                )
-                videos = videos[:20]
+            videos = obj.videos.filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         elif self._has_profile_access(obj):
             # Users with profile access can see public AND private folder content
             videos = obj.videos.filter(
-                is_suspended=False
+                is_suspended=False, approval_status='approved'
             ).filter(
                 Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
                 Q(subfolder__privacy__in=['public', 'private']) |  # In public or private subfolder
@@ -355,6 +348,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             # Others only see public, non-suspended videos from public folders
             videos = obj.videos.filter(
                 is_suspended=False,
+                approval_status='approved',
                 privacy='public'
             ).filter(
                 Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
@@ -369,22 +363,15 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
         if self._is_owner(obj):
             # Owner sees all photo posts from public folders only (for posts view)
-            from .models import PhotoPost
-
-            # Agency accounts don't have their own posts - they view talents' posts individually
-            if obj.account_type == 'agency':
-                photo_posts = PhotoPost.objects.none()  # Agency has no photo posts
-            else:
-                photo_posts = obj.photo_posts.filter(
-                    Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
-                    Q(subfolder__privacy='public') |  # In public subfolder
-                    Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
-                )
-                photo_posts = photo_posts[:20]
+            photo_posts = obj.photo_posts.filter(
+                Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
+                Q(subfolder__privacy='public') |  # In public subfolder
+                Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
+            )[:20]
         elif self._has_profile_access(obj):
             # Users with profile access can see public AND private folder content
             photo_posts = obj.photo_posts.filter(
-                is_suspended=False
+                is_suspended=False, approval_status='approved'
             ).filter(
                 Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all
                 Q(subfolder__privacy__in=['public', 'private']) |  # In public or private subfolder
@@ -394,6 +381,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             # Others only see public, non-suspended photo posts from public folders
             photo_posts = obj.photo_posts.filter(
                 is_suspended=False,
+                approval_status='approved',
                 privacy='public'
             ).filter(
                 Q(subfolder__isnull=True, folder__isnull=True) |  # No folder at all

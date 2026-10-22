@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import { FiArrowLeft, FiGrid, FiMenu, FiX, FiSettings, FiSliders, FiEye, FiCreditCard, FiUsers, FiGift, FiHelpCircle, FiStar, FiEdit, FiGlobe, FiLock, FiCheck, FiLoader, FiFolder, FiPlus, FiChevronRight, FiCamera, FiEyeOff, FiShield } from "react-icons/fi";
-import { videosAPI, postsAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privacyAPI, photosAPI } from "../services/api";
+import { videosAPI, foldersAPI, contentAPI, agencyAPI, authAPI, privacyAPI, photosAPI } from "../services/api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { MdHandshake } from "react-icons/md";
 import FolderOptionsModal from "../components/FolderOptionsModal";
 import SubfolderCreateModal from "../components/SubfolderCreateModal";
 import FolderTile from "../components/FolderTile";
 import ViewCount from "../components/ViewCount";
+import ApprovalBadge from "../components/ApprovalBadge";
+import PendingApprovals from "../components/PendingApprovals";
 import FolderBrowserModal from "../components/FolderBrowserModal";
 import { findFolder, isRootFolder } from "../utils/folders";
 import { canPost, hasViewAnalytics } from "../utils/permissions";
@@ -377,10 +379,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                 // Load videos and photos for posts view
                 const vids = await videosAPI.getMyVideos();
                 setMyVideos(vids?.videos || []);
-                // Also fetch unified posts and filter photos by current user
-                const posts = await postsAPI.getFeed();
-                const photos = (posts?.posts || []).filter(p => p.type === 'photo' && (p.user === user.id || p.user_username === user.username));
-                setMyPhotos(photos);
+                // Own photo posts, including ones still awaiting agency approval
+                const photos = await photosAPI.getMyPhotoPosts();
+                setMyPhotos(photos?.photo_posts || []);
 
                 // Load folders for editing (legacy - no longer needed)
                 // const folderData = await foldersAPI.getFolders();
@@ -620,6 +621,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         </div>
                     )}
 
+                    {/* Talents' posts awaiting this agency's approval */}
+                    {user?.account_type === 'agency' && <PendingApprovals />}
+
                     {/* Agency Talents Section (only for agency accounts) */}
                     {user?.account_type === 'agency' && (
                         <div className="agency-talents-section" style={{ marginTop: '20px', marginBottom: '20px' }}>
@@ -799,6 +803,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 />
                                                 <div className="content-overlay">▶</div>
                                                 <ViewCount views={postViews('video', video)} overlay />
+                                                <ApprovalBadge status={video.approval_status} />
                                             </button>
                                         ))}
                                         {myPhotos.map((post) => {
@@ -850,6 +855,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                         </div>
                                                     )}
                                                     <ViewCount views={postViews('photo', post)} overlay />
+                                                    <ApprovalBadge status={post.approval_status} />
                                                 </button>
                                             );
                                         })}

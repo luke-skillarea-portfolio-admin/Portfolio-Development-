@@ -608,6 +608,16 @@ class Subfolder(models.Model):
         return SubfolderAccessPermission.objects.filter(subfolder=self, granted_to=viewing_user).exists()
 
 
+# Agency approval of agency-talent posts. Only `approved` posts are shown to
+# anyone besides the poster and their agency; everything else is approved
+# on creation.
+POST_APPROVAL_CHOICES = [
+    ('approved', 'Approved'),
+    ('pending', 'Pending approval'),
+    ('declined', 'Declined'),
+]
+
+
 class Video(models.Model):
     """Video uploaded by a user"""
     PRIVACY_CHOICES = [
@@ -630,6 +640,8 @@ class Video(models.Model):
     is_suspended = models.BooleanField(default=False)
     suspended_at = models.DateTimeField(null=True, blank=True)
     suspension_reason = models.TextField(blank=True, null=True)
+
+    approval_status = models.CharField(max_length=10, choices=POST_APPROVAL_CHOICES, default='approved', db_index=True)
 
     class Meta:
         db_table = 'videos'
@@ -668,6 +680,8 @@ class PhotoPost(models.Model):
     is_suspended = models.BooleanField(default=False)
     suspended_at = models.DateTimeField(null=True, blank=True)
     suspension_reason = models.TextField(blank=True, null=True)
+
+    approval_status = models.CharField(max_length=10, choices=POST_APPROVAL_CHOICES, default='approved', db_index=True)
 
     class Meta:
         db_table = 'photo_posts'
@@ -1431,6 +1445,9 @@ class Notification(models.Model):
         ('group_join_request', 'Group Join Request'),
         ('agency_talent_linked', 'Agency Talent Linked'),
         ('agency_talent_post_deleted', 'Agency Deleted Your Post'),
+        ('agency_post_pending', 'Agency Talent Post Awaiting Approval'),
+        ('agency_post_approved', 'Agency Approved Your Post'),
+        ('agency_post_declined', 'Agency Declined Your Post'),
         ('referral_added', 'Referral Added'),
         ('post_suspended', 'Post Suspended'),
         ('new_message', 'New Message'),

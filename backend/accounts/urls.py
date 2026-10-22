@@ -120,6 +120,7 @@ urlpatterns = [
     # Video endpoints
     path('videos/upload/', VideoUploadView.as_view(), name='video_upload'),
     path('videos/my/', user_videos_view, name='user_videos'),
+    path('photos/my/', views.user_photo_posts_view, name='user_photo_posts'),
     path('videos/feed/', feed_videos_view, name='feed_videos'),
     path('videos/<int:video_id>/stream/', video_stream_view, name='video_stream'),
     path('videos/<int:video_id>/', delete_video_view, name='delete_video'),
@@ -254,6 +255,8 @@ urlpatterns = [
     # Agency talent management endpoints
     path('agency/talents/', agency_talents_list_view, name='agency_talents_list'),
     path('agency/talents/<int:talent_id>/content/', agency_talent_content_view, name='agency_talent_content'),
+    path('agency/pending-posts/', views.agency_pending_posts_view, name='agency_pending_posts'),
+    path('agency/posts/<str:post_type>/<int:post_id>/review/', views.agency_review_post_view, name='agency_review_post'),
     path('agency/talents/<int:talent_id>/privacy/', agency_update_talent_privacy_view, name='agency_update_talent_privacy'),
     path('agency/talents/<int:talent_id>/subfolders/<int:subfolder_id>/privacy/', agency_update_talent_subfolder_privacy_view, name='agency_update_talent_subfolder_privacy'),
     path('agency/talents/<int:talent_id>/subfolders/create/', agency_create_talent_subfolder_view, name='agency_create_talent_subfolder'),

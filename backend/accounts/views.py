@@ -84,6 +84,27 @@ from rest_framework.views import APIView
 POSTING_ROLES = ('talent', 'agency_talent', 'agency')
 
 
+def _initial_approval_status(user):
+    """Agency talents' posts wait for their agency; everyone else's go live."""
+    if user.account_type == 'agency_talent' and user.agency_id:
+        return 'pending'
+    return 'approved'
+
+
+def _notify_agency_if_pending(post, post_type):
+    """Tell the poster's agency that a post is waiting for its approval."""
+    if post.approval_status != 'pending':
+        return
+    Notification.create_notification(
+        recipient=post.user.agency,
+        notification_type='agency_post_pending',
+        message=f'{post.user.username} submitted a post for your approval. Review it on your profile.',
+        actor=post.user,
+        related_object_type='video' if post_type == 'video' else 'photo_post',
+        related_object_id=post.id,
+    )
+
+
 def _is_admin(user):
     return (getattr(user, 'account_type', None) in ('admin', 'superadmin') or
             getattr(user, 'is_staff', False) or
@@ -211,8 +232,10 @@ class VideoUploadView(APIView):
             privacy=privacy,
             duration=None,
             width=None,
-            height=None
+            height=None,
+            approval_status=_initial_approval_status(request.user),
         )
+        _notify_agency_if_pending(video, 'video')
         serializer = VideoSerializer(video)
         payload = serializer.data
         payload['is_public'] = is_public
@@ -320,9 +343,11 @@ class PhotoUploadView(APIView):
             subfolder=subfolder,
             description=description,
             privacy=subfolder.privacy,  # Post inherits folder privacy
+            approval_status=_initial_approval_status(request.user),
         )
         for order, (url, media_type) in enumerate(uploaded):
             Photo.objects.create(post=post, image_url=url, media_type=media_type, order=order)
+        _notify_agency_if_pending(post, 'photo')
 
         serializer = PhotoPostSerializer(post, context={'request': request})
         return Response(serializer.data, status=201)
@@ -427,20 +452,15 @@ def user_videos_view(request):
         Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
     )
     
-    # Agency accounts see videos from all their agency talents (from public folders only for posts view)
-    if user.account_type == 'agency':
-        agency_talents = User.objects.filter(account_type='agency_talent', agency=user)
-        videos = Video.objects.filter(user__in=agency_talents).filter(public_folder_filter).order_by('-created_at')
-    
     # Agency talent accounts see only their own videos (like normal talent)
-    elif user.account_type == 'agency_talent':
+    if user.account_type == 'agency_talent':
         videos = Video.objects.filter(user=user).filter(public_folder_filter).order_by('-created_at')
 
     # Admin sees all videos (no folder filtering for admin)
     elif user.account_type == 'admin':
         videos = Video.objects.all().order_by('-created_at')
 
-    # Regular talent accounts see only their own videos from public folders
+    # Talent and agency accounts see only their own videos from public folders
     else:
         from django.db.models import Q
         videos = Video.objects.filter(user=user).filter(
@@ -448,9 +468,22 @@ def user_videos_view(request):
             Q(subfolder__privacy='public') |  # In public subfolder
             Q(subfolder__isnull=True, folder__privacy='public')  # In public PostFolder
         ).order_by('-created_at')
-    
+
     serializer = VideoSerializer(videos, many=True, context={'request': request})
     return Response({'videos': serializer.data})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def user_photo_posts_view(request):
+    """The caller's own photo posts from public folders (any approval status)."""
+    posts = PhotoPost.objects.filter(user=request.user).filter(
+        Q(subfolder__isnull=True, folder__isnull=True) |
+        Q(subfolder__privacy='public') |
+        Q(subfolder__isnull=True, folder__privacy='public')
+    ).order_by('-created_at')
+    serializer = PhotoPostSerializer(posts, many=True, context={'request': request})
+    return Response({'photo_posts': serializer.data})
 
 
 @api_view(['GET'])
@@ -460,7 +493,8 @@ def feed_videos_view(request):
     videos = Video.objects.filter(
         privacy='public',
         user__privacy_setting__in=['public', 'private'],
-        is_suspended=False
+        is_suspended=False,
+        approval_status='approved',
     ).order_by('-created_at')[:100]
     serializer = VideoSerializer(videos, many=True, context={'request': request})
     return Response({'videos': serializer.data})
@@ -489,11 +523,13 @@ def posts_feed_view(request):
 
     videos = Video.objects.filter(
         is_suspended=False,
+        approval_status='approved',
         privacy='public',
     ).filter(author_privacy_ok).filter(author_not_suspended).filter(folder_public).order_by('-created_at')[:100]
 
     photos = PhotoPost.objects.filter(
         is_suspended=False,
+        approval_status='approved',
         privacy='public',
     ).filter(author_privacy_ok).filter(author_not_suspended).filter(folder_public).order_by('-created_at')[:100]
 
@@ -698,6 +734,13 @@ def create_subfolder_view(request):
     return Response({'subfolder': serializer.data, 'message': 'Subfolder created'}, status=201)
 
 
+def _sees_unapproved(viewer, owner):
+    """Pending/declined posts are visible only to the poster and their agency."""
+    if viewer is None or not viewer.is_authenticated:
+        return False
+    return viewer.id == owner.id or (owner.agency_id is not None and viewer.id == owner.agency_id)
+
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def subfolder_detail_view(request, subfolder_id):
@@ -712,6 +755,9 @@ def subfolder_detail_view(request, subfolder_id):
 
     videos = Video.objects.filter(subfolder=subfolder)
     photo_posts = PhotoPost.objects.filter(subfolder=subfolder)
+    if not _sees_unapproved(request.user, subfolder.user):
+        videos = videos.filter(approval_status='approved')
+        photo_posts = photo_posts.filter(approval_status='approved')
 
     return Response({
         'subfolder': SubfolderSerializer(subfolder).data,
@@ -3809,6 +3855,8 @@ def _get_viewable_post(post_type, post_id, request):
         .first()
     )
     viewer = request.user if request.user.is_authenticated else None
+    if post and post.approval_status != 'approved' and not _sees_unapproved(viewer, post.user):
+        return None
     return post if post and post.can_view(viewer) else None
 
 
@@ -5609,6 +5657,7 @@ def search_posts_view(request):
     if post_type in ['all', 'videos']:
         video_query = Video.objects.filter(
             is_suspended=False,
+            approval_status='approved',
             privacy='public',
             user__is_active=True,
             user__is_suspended=False
@@ -5644,6 +5693,7 @@ def search_posts_view(request):
     if post_type in ['all', 'photos']:
         photo_query = PhotoPost.objects.filter(
             is_suspended=False,
+            approval_status='approved',
             privacy='public',
             user__is_active=True,
             user__is_suspended=False
@@ -7294,3 +7344,61 @@ def agency_delete_talent_photo_post_view(request, post_id):
     )
     return Response(status=204)
 
+
+def _agency_talent_post(agency, post_type, post_id):
+    """A post by one of `agency`'s talents, or None."""
+    model = _POST_TYPES.get(post_type, (None,))[0]
+    if model is None:
+        return None
+    return model.objects.select_related('user').filter(
+        id=post_id, user__account_type='agency_talent', user__agency=agency,
+    ).first()
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def agency_pending_posts_view(request):
+    """Posts by the caller's talents that are waiting for the agency's approval."""
+    if request.user.account_type != 'agency':
+        return Response({'error': 'Only agencies can review posts.'}, status=403)
+    talents = User.objects.filter(account_type='agency_talent', agency=request.user)
+    posts = []
+    for post_type, (model, _, serializer) in _POST_TYPES.items():
+        pending = model.objects.filter(user__in=talents, approval_status='pending').select_related('user', 'subfolder')
+        posts += [{'type': post_type, **serializer(post, context={'request': request}).data} for post in pending]
+    posts.sort(key=lambda p: p['created_at'], reverse=True)
+    return Response({'posts': posts})
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def agency_review_post_view(request, post_type, post_id):
+    """Approve or decline a talent's pending post. Body: {"decision": "approve" | "decline"}."""
+    if request.user.account_type != 'agency':
+        return Response({'error': 'Only agencies can review posts.'}, status=403)
+    decision = request.data.get('decision')
+    if decision not in ('approve', 'decline'):
+        return Response({'error': 'decision must be "approve" or "decline".'}, status=400)
+    post = _agency_talent_post(request.user, post_type, post_id)
+    if post is None:
+        return Response({'error': 'Post not found.'}, status=404)
+    if post.approval_status != 'pending':
+        return Response({'error': f'This post was already {post.approval_status}.'}, status=409)
+
+    post.approval_status = 'approved' if decision == 'approve' else 'declined'
+    post.save(update_fields=['approval_status'])
+    preview = (post.description or '')[:40]
+    Notification.create_notification(
+        recipient=post.user,
+        notification_type=f'agency_post_{post.approval_status}',
+        message=(
+            f'Your agency ({request.user.username}) {post.approval_status} your post'
+            + (f': "{preview}"' if preview else '')
+            + ('. It is now live.' if decision == 'approve' else '. It will not be shown on the feed.')
+        ),
+        actor=request.user,
+        related_object_type='video' if post_type == 'video' else 'photo_post',
+        related_object_id=post.id,
+    )
+    return Response({'id': post.id, 'type': post_type, 'approval_status': post.approval_status})

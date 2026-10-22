@@ -64,7 +64,7 @@ export default function VideoUpload({ onUpload, folder = null }) {
   const [newFolderPrivacy, setNewFolderPrivacy] = useState('public');
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
-  const [uploadState, setUploadState] = useState('idle'); // 'idle' | 'uploading' | 'success'
+  const [uploadState, setUploadState] = useState('idle'); // 'idle' | 'uploading' | 'success' | 'pending'
   const [progress, setProgress] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -275,7 +275,9 @@ export default function VideoUpload({ onUpload, folder = null }) {
           { onProgress: setProgress, signal: controller.signal }
         );
       }
-      setUploadState('success');
+      // Agency talents' posts wait for their agency before going live.
+      const awaitingApproval = data?.approval_status === 'pending';
+      setUploadState(awaitingApproval ? 'pending' : 'success');
       setProgress(1);
       setTimeout(() => {
         clearFiles();
@@ -286,7 +288,7 @@ export default function VideoUpload({ onUpload, folder = null }) {
         setUploadState('idle');
         setProgress(0);
         if (onUpload) onUpload(data);
-      }, 700);
+      }, awaitingApproval ? 2500 : 700);
     } catch (err) {
       if (err?.name === 'AbortError') {
         setWarning('Upload cancelled.');
@@ -500,6 +502,11 @@ export default function VideoUpload({ onUpload, folder = null }) {
 
       {error && <div className="upl__msg upl__msg--error" role="alert">{error}</div>}
       {warning && !error && <div className="upl__msg upl__msg--warn" role="status">{warning}</div>}
+      {uploadState === 'pending' && (
+        <div className="upl__msg upl__msg--warn" role="status">
+          Sent to your agency for approval. It will appear on the feed once they approve it.
+        </div>
+      )}
 
       {uploadState === 'uploading' && (
         <div className="upl__progress" aria-live="polite">
@@ -521,7 +528,7 @@ export default function VideoUpload({ onUpload, folder = null }) {
           className="upl__btn upl__btn--primary"
           disabled={!canSubmit}
         >
-          {uploadState === 'uploading' ? 'Uploading…' : uploadState === 'success' ? 'Posted!' : 'Post'}
+          {uploadState === 'uploading' ? 'Uploading…' : uploadState === 'success' ? 'Posted!' : uploadState === 'pending' ? 'Sent for approval' : 'Post'}
         </button>
       </div>
     </form>

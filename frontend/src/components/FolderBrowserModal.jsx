@@ -4,6 +4,7 @@ import { FiChevronRight, FiFolder, FiHome, FiImage, FiLoader, FiPlay, FiPlus, Fi
 import FolderTile from "./FolderTile";
 import VideoUpload from "./Feed/VideoUpload";
 import ViewCount from "./ViewCount";
+import ApprovalBadge from "./ApprovalBadge";
 import { childFoldersOf, folderLeafName, isRootFolder, parentFolderOf } from "../utils/folders";
 import "../styles/FolderBrowserModal.css";
 
@@ -267,6 +268,7 @@ function FileThumb({ kind, post, onOpen, onDelete, views }) {
                     {itemCount > 1 ? itemCount : isVideo ? <FiPlay size={12} /> : <FiImage size={12} />}
                 </span>
                 <ViewCount views={views} overlay />
+                <ApprovalBadge status={post.approval_status} />
             </button>
             {onDelete && (
                 <button type="button" className="fb-file__delete" onClick={onDelete} aria-label="Delete post" title="Delete">

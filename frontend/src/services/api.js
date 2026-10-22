@@ -871,6 +871,9 @@ export const profileAccessAPI = {
 
 // Photos API functions
 export const photosAPI = {
+  // The caller's own photo posts (public folders), including ones awaiting approval.
+  getMyPhotoPosts: () => apiRequest('/auth/photos/my/'),
+
   // Upload multiple images (up to 5)
   uploadPhotos: async (files, folderId = null, description = '') => {
     const formData = new FormData();
@@ -1518,6 +1521,16 @@ export const agencyAPI = {
   getAgencyTalents: async () => {
     return apiRequest('/auth/agency/talents/');
   },
+
+  // Talents' posts waiting for this agency's approval.
+  getPendingPosts: () => apiRequest('/auth/agency/pending-posts/'),
+
+  // decision: 'approve' | 'decline'. postType: 'video' | 'photo'
+  reviewPost: (postType, postId, decision) =>
+    apiRequest(`/auth/agency/posts/${postType}/${postId}/review/`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    }),
 
   getTalentContent: async (talentId) => {
     return apiRequest(`/auth/agency/talents/${talentId}/content/`);
