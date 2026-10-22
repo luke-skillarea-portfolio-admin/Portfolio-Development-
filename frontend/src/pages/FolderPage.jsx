@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import BottomNav from "../components/layout/BottomNav";
 import { contentAPI, videosAPI, privateFolderAPI } from "../services/api";
+import { useAuth } from "../hooks/useAuth";
+import { canCreateFolders } from "../utils/permissions";
 import {
     FiArrowLeft, FiGlobe, FiLock, FiLoader, FiCheck,
     FiPlay, FiPlus, FiFolder, FiTrash2, FiImage, FiMove,
@@ -11,6 +13,7 @@ import "../styles/FolderPage.css";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function FolderPage({ folderType, onNavigate, onBack, onNavigateToSubfolder }) {
+    const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
@@ -351,13 +354,15 @@ export default function FolderPage({ folderType, onNavigate, onBack, onNavigateT
                             <div className="folder-section">
                                 <div className="section-header-row">
                                     <h2>Subfolders</h2>
-                                    <button
-                                        className="create-subfolder-btn"
-                                        onClick={() => setShowCreateSubfolder(true)}
-                                    >
-                                        <FiPlus size={16} />
-                                        <span>New</span>
-                                    </button>
+                                    {canCreateFolders(user) && (
+                                        <button
+                                            className="create-subfolder-btn"
+                                            onClick={() => setShowCreateSubfolder(true)}
+                                        >
+                                            <FiPlus size={16} />
+                                            <span>New</span>
+                                        </button>
+                                    )}
                                 </div>
 
                                 {showCreateSubfolder && (

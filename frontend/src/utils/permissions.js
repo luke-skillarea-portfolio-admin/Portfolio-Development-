@@ -14,6 +14,10 @@ export const POSTING_ROLES = ['talent', 'agency_talent', 'agency'];
 
 const NO_POST_BUTTON_ROLES = ['admin', 'superadmin'];
 
+// Admins moderate content but never own folders (mirrors NO_FOLDER_ROLES in
+// backend/accounts/views.py).
+const NO_FOLDER_ROLES = ['admin', 'superadmin'];
+
 // Roles with view analytics on their profile (mirrors backend _VIEW_TRACKED_ROLES).
 const VIEW_ANALYTICS_ROLES = ['talent', 'agency', 'agency_talent'];
 
@@ -23,6 +27,10 @@ export function canPost(user) {
 
 export function showsPostButton(user) {
     return !user || !NO_POST_BUTTON_ROLES.includes(user.account_type);
+}
+
+export function canCreateFolders(user) {
+    return !!user && !NO_FOLDER_ROLES.includes(user.account_type);
 }
 
 export function hasViewAnalytics(user) {

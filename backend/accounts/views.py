@@ -105,6 +105,12 @@ def _notify_agency_if_pending(post, post_type):
     )
 
 
+# Admins moderate content; they don't own folders. Checked on account_type so
+# an admin impersonating a posting role (for testing) can still create them.
+NO_FOLDER_ROLES = ('admin', 'superadmin')
+NO_FOLDER_ERROR = 'Admin accounts cannot create folders.'
+
+
 def _is_admin(user):
     return (getattr(user, 'account_type', None) in ('admin', 'superadmin') or
             getattr(user, 'is_staff', False) or
@@ -710,6 +716,8 @@ def my_content_view(request):
 @permission_classes([IsAuthenticated])
 def create_subfolder_view(request):
     """Create a subfolder in public, private, or hidden section"""
+    if request.user.account_type in NO_FOLDER_ROLES:
+        return Response({'error': NO_FOLDER_ERROR}, status=403)
     name = request.data.get('name', '').strip()
     description = request.data.get('description', '').strip()
     privacy_type = request.data.get('privacy_type', 'public')
@@ -5130,7 +5138,10 @@ class FolderCreateView(APIView):
     def post(self, request):
         from .models import PostFolder
         from .serializers import PostFolderSerializer
-        
+
+        if request.user.account_type in NO_FOLDER_ROLES:
+            return Response({'error': NO_FOLDER_ERROR}, status=403)
+
         name = request.data.get('name', '').strip()
         parent_id = request.data.get('parent_id', None)
         privacy = request.data.get('privacy', 'public')

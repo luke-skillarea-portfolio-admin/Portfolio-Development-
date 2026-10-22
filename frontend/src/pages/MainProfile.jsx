@@ -13,7 +13,7 @@ import ApprovalBadge from "../components/ApprovalBadge";
 import PendingApprovals from "../components/PendingApprovals";
 import FolderBrowserModal from "../components/FolderBrowserModal";
 import { findFolder, isRootFolder } from "../utils/folders";
-import { canPost, hasViewAnalytics } from "../utils/permissions";
+import { canCreateFolders, canPost, hasViewAnalytics } from "../utils/permissions";
 import "../styles/UserProfile.css";
 import "../styles/Sidebar.css";
 import BioDisplay from "../components/BioDisplay";
@@ -916,6 +916,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                             )}
 
                                             {/* New Folder Button - opens the themed popup for root-folder creation */}
+                                            {canCreateFolders(user) && (
                                             <button
                                                 className="new-folder-btn"
                                                 onClick={() => setFolderCreateModal({ parent: null })}
@@ -950,6 +951,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                                 <FiPlus size={14} />
                                                 <span>New Folder</span>
                                             </button>
+                                            )}
                                         </div>
 
                                         {/* Legacy inline create-folder form was removed - creation now
@@ -1064,7 +1066,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                         initialFolderId={folderBrowser.folderId}
                         loadFolderContent={loadFolderContent}
                         onOpenPost={openFolderPost}
-                        onAddSubfolder={(root) => setFolderCreateModal({ parent: { id: root.id, name: root.name } })}
+                        onAddSubfolder={canCreateFolders(user) ? (root) => setFolderCreateModal({ parent: { id: root.id, name: root.name } }) : undefined}
                         onFolderOptions={openFolderOptions}
                         onDeletePost={deleteFolderPost}
                         onPosted={canPost(user) ? () => setPostsReloadKey((k) => k + 1) : undefined}
