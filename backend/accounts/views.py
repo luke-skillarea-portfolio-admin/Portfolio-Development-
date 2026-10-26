@@ -2792,6 +2792,71 @@ def change_password_view(request):
     return Response({'message': 'Password changed successfully.'}, status=status.HTTP_200_OK)
 
 
+RESET_CODE_ERRORS = {
+    'no_code_pending': 'No reset code is pending. Request a new one.',
+    'expired': 'This code has expired. Request a new one.',
+    'too_many_attempts': 'Too many failed attempts. Request a new code.',
+    'invalid_code': 'The code is incorrect.',
+}
+
+
+def _mask_email(email):
+    name, _, domain = email.partition('@')
+    return f'{name[:1]}{"*" * max(len(name) - 1, 1)}@{domain}'
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def my_password_reset_request_view(request):
+    """Email a password-reset code to the signed-in user (no current password needed)."""
+    user = request.user
+    can_resend, seconds_left = user.can_resend_password_reset()
+    if not can_resend:
+        return Response(
+            {'error': f'Please wait {seconds_left} seconds before requesting another code.', 'retry_after': seconds_left},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    code = user.generate_password_reset_code()
+    try:
+        _send_password_reset_email(user, code)
+    except Exception:  # noqa: BLE001
+        logger.exception('Password reset email failed for user_id=%s', user.id)
+        return Response({'error': 'Failed to send email. Try again shortly.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response({'message': 'Code sent.', 'email': _mask_email(user.email)}, status=status.HTTP_200_OK)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def my_password_reset_confirm_view(request):
+    """Set a new password for the signed-in user with the emailed code.
+
+    POST body: { "code": "123456", "new_password": "...", "new_password_confirm": "..." }
+    """
+    code = (request.data.get('code') or '').strip()
+    new_password = request.data.get('new_password') or ''
+    new_password_confirm = request.data.get('new_password_confirm') or ''
+    if not code or not new_password or not new_password_confirm:
+        return Response({'error': 'Code, new password and confirmation are required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if new_password != new_password_confirm:
+        return Response({'error': 'Passwords do not match.'}, status=status.HTTP_400_BAD_REQUEST)
+    if len(new_password) < 8:
+        return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    user = request.user
+    ok, reason = user.verify_password_reset_code(code)
+    if not ok:
+        return Response({'error': RESET_CODE_ERRORS.get(reason, 'Reset failed.'), 'reason': reason},
+                        status=status.HTTP_400_BAD_REQUEST)
+    user.set_password(new_password)
+    user.save(update_fields=['password'])
+    user.consume_password_reset()
+    from django.contrib.auth import update_session_auth_hash
+    update_session_auth_hash(request, user)  # stay signed in
+    return Response({'message': 'Password reset successfully.'}, status=status.HTTP_200_OK)
+
+
 def _send_password_reset_email(user, code):
     plain = (
         f"Hi {user.username},\n\n"

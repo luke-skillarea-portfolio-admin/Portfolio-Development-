@@ -321,6 +321,15 @@ export const authAPI = {
     });
   },
 
+  // Signed-in password reset with an emailed 6-digit code (no current password)
+  requestMyPasswordResetCode: () => apiRequest('/auth/me/password-reset/request/', { method: 'POST' }),
+
+  confirmMyPasswordReset: (code, newPassword, newPasswordConfirm) =>
+    apiRequest('/auth/me/password-reset/confirm/', {
+      method: 'POST',
+      body: JSON.stringify({ code, new_password: newPassword, new_password_confirm: newPasswordConfirm }),
+    }),
+
   updateBio: async (bio) => {
     return apiRequest('/auth/me/bio/', {
       method: 'PATCH',

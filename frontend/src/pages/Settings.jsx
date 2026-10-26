@@ -155,6 +155,10 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
     const [passwordError, setPasswordError] = useState('');
     const [passwordSuccess, setPasswordSuccess] = useState('');
     const [changingPassword, setChangingPassword] = useState(false);
+    // 'current' = change with the current password; 'code' = reset with an emailed code
+    const [passwordMode, setPasswordMode] = useState('current');
+    const [codeSentTo, setCodeSentTo] = useState(''); // masked email once a code is sent
+    const [resetCode, setResetCode] = useState('');
 
     const handleLogout = async () => {
         await logout();
@@ -166,6 +170,57 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
         setConfirmPassword('');
         setPasswordError('');
         setPasswordSuccess('');
+        setPasswordMode('current');
+        setCodeSentTo('');
+        setResetCode('');
+    };
+
+    const switchPasswordMode = (mode) => {
+        resetPasswordForm();
+        setPasswordMode(mode);
+    };
+
+    const handleSendResetCode = async () => {
+        setPasswordError('');
+        setPasswordSuccess('');
+        setChangingPassword(true);
+        try {
+            const res = await authAPI.requestMyPasswordResetCode();
+            setCodeSentTo(res.email);
+            setResetCode('');
+            setPasswordSuccess(`We sent a 6-digit code to ${res.email}.`);
+        } catch (err) {
+            setPasswordError(err.message || 'Could not send the code');
+        } finally {
+            setChangingPassword(false);
+        }
+    };
+
+    const handleResetWithCode = async () => {
+        setPasswordError('');
+        setPasswordSuccess('');
+        if (resetCode.length !== 6) {
+            setPasswordError('Enter the 6-digit code from your email.');
+            return;
+        }
+        if (!newPassword || newPassword !== confirmPassword) {
+            setPasswordError('New passwords do not match');
+            return;
+        }
+        if (newPassword.length < 8) {
+            setPasswordError('Password must be at least 8 characters');
+            return;
+        }
+        setChangingPassword(true);
+        try {
+            await authAPI.confirmMyPasswordReset(resetCode, newPassword, confirmPassword);
+            resetPasswordForm();
+            setPasswordSuccess('Password reset successfully.');
+        } catch (err) {
+            setPasswordError(err.message || 'Failed to reset password');
+        } finally {
+            setChangingPassword(false);
+        }
     };
 
     const handleChangePassword = async () => {
@@ -410,49 +465,104 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                                 <div className="password-message success">{passwordSuccess}</div>
                             )}
 
-                            <div className="password-input-group">
-                                <label>Current Password</label>
-                                <div className="password-input-wrapper">
-                                    <input
-                                        type="password"
-                                        value={currentPassword}
-                                        onChange={(e) => setCurrentPassword(e.target.value)}
-                                        placeholder="Enter current password"
-                                    />
+                            {passwordMode === 'current' ? (
+                                <div className="password-input-group">
+                                    <label>Current Password</label>
+                                    <div className="password-input-wrapper">
+                                        <input
+                                            type="password"
+                                            value={currentPassword}
+                                            onChange={(e) => setCurrentPassword(e.target.value)}
+                                            placeholder="Enter current password"
+                                        />
+                                    </div>
                                 </div>
-                            </div>
-
-                            <div className="password-input-group">
-                                <label>New Password</label>
-                                <div className="password-input-wrapper">
-                                    <input
-                                        type="password"
-                                        value={newPassword}
-                                        onChange={(e) => setNewPassword(e.target.value)}
-                                        placeholder="Enter new password"
-                                    />
+                            ) : codeSentTo ? (
+                                <div className="password-input-group">
+                                    <label>6-digit code</label>
+                                    <div className="password-input-wrapper">
+                                        <input
+                                            className="password-code-input"
+                                            type="text"
+                                            inputMode="numeric"
+                                            autoComplete="one-time-code"
+                                            maxLength={6}
+                                            value={resetCode}
+                                            onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
+                                            placeholder="000000"
+                                        />
+                                    </div>
                                 </div>
-                            </div>
+                            ) : (
+                                <p className="password-hint">
+                                    We'll email a 6-digit code to your account's address. Enter it here to set a new password.
+                                </p>
+                            )}
 
-                            <div className="password-input-group">
-                                <label>Confirm New Password</label>
-                                <div className="password-input-wrapper">
-                                    <input
-                                        type="password"
-                                        value={confirmPassword}
-                                        onChange={(e) => setConfirmPassword(e.target.value)}
-                                        placeholder="Confirm new password"
-                                    />
-                                </div>
-                            </div>
+                            {(passwordMode === 'current' || codeSentTo) && (
+                                <>
+                                    <div className="password-input-group">
+                                        <label>New Password</label>
+                                        <div className="password-input-wrapper">
+                                            <input
+                                                type="password"
+                                                value={newPassword}
+                                                onChange={(e) => setNewPassword(e.target.value)}
+                                                placeholder="Enter new password"
+                                            />
+                                        </div>
+                                    </div>
 
-                            <button
-                                className="settings-button submit-password-btn"
-                                onClick={handleChangePassword}
-                                disabled={changingPassword}
-                            >
-                                {changingPassword ? 'Changing...' : 'Change Password'}
-                            </button>
+                                    <div className="password-input-group">
+                                        <label>Confirm New Password</label>
+                                        <div className="password-input-wrapper">
+                                            <input
+                                                type="password"
+                                                value={confirmPassword}
+                                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                                placeholder="Confirm new password"
+                                            />
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+
+                            {passwordMode === 'current' ? (
+                                <button
+                                    className="settings-button submit-password-btn"
+                                    onClick={handleChangePassword}
+                                    disabled={changingPassword}
+                                >
+                                    {changingPassword ? 'Changing...' : 'Change Password'}
+                                </button>
+                            ) : (
+                                <button
+                                    className="settings-button submit-password-btn"
+                                    onClick={codeSentTo ? handleResetWithCode : handleSendResetCode}
+                                    disabled={changingPassword}
+                                >
+                                    {changingPassword ? 'Please wait...' : codeSentTo ? 'Reset Password' : 'Send Code'}
+                                </button>
+                            )}
+
+                            <div className="password-links">
+                                {passwordMode === 'current' ? (
+                                    <button type="button" className="password-link-btn" onClick={() => switchPasswordMode('code')}>
+                                        Forgot your current password? Reset with an email code
+                                    </button>
+                                ) : (
+                                    <>
+                                        {codeSentTo && (
+                                            <button type="button" className="password-link-btn" onClick={handleSendResetCode} disabled={changingPassword}>
+                                                Resend code
+                                            </button>
+                                        )}
+                                        <button type="button" className="password-link-btn" onClick={() => switchPasswordMode('current')}>
+                                            Use current password instead
+                                        </button>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
                 )}
