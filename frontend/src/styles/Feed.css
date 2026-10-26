@@ -224,68 +224,142 @@
     margin-bottom: 4px;
 }
 
-/* Collapsed: clamp to ~3 lines with an ellipsis. Expanded (readMore): show
-   the full text with a scroll fallback if the caption is extremely long. */
+/* One-line caption; "See more" opens the full text in a bottom sheet. */
 .feedDesc {
     position: relative;
     z-index: 10;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 4px 0;
     font-size: 14px;
     line-height: 1.4;
     color: #fff;
-    overflow: hidden;
-    overflow-wrap: anywhere;         /* wrap long URLs / handles instead of clipping */
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
     pointer-events: auto;
-    white-space: pre-wrap;
-    transition: max-height 0.25s ease, background-color 0.25s ease;
-    background-color: transparent;
-    padding: 4px 0;
 }
 
-.feedDesc.expanded {
-    display: block;
-    -webkit-line-clamp: unset;
-    max-height: 45vh;                /* prevents a novel from covering the whole video */
+.feedDesc__text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.seeMoreBtn,
+.seeMoreBtn:hover,
+.seeMoreBtn:focus {
+    flex-shrink: 0;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: rgba(255, 255, 255, 0.75);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.seeMoreBtn:hover {
+    color: #fff;
+}
+
+/* Full description: frosted-glass sheet sliding up from the bottom. */
+.descSheetOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.35);
+    animation: descSheetFade 0.2s ease-out;
+}
+
+.descSheet {
+    box-sizing: border-box;
+    width: 390px;                    /* the app column (matches BottomNav) */
+    max-width: 100%;
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-bottom: none;
+    border-radius: 20px 20px 0 0;
+    background: rgba(28, 28, 32, 0.55);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35);
+    color: #fff;
+    animation: descSheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.descSheet__handle {
+    width: 40px;
+    height: 4px;
+    margin: 4px auto 10px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.35);
+}
+
+.descSheet__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.descSheet__user {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.descSheet__close,
+.descSheet__close:hover {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    cursor: pointer;
+}
+
+.descSheet__close:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.descSheet__body {
     overflow-y: auto;
-    background-color: rgba(0, 0, 0, 0.55);
-    border-radius: 8px;
-    padding: 8px 10px;
+    font-size: 15px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
-.feedDesc::-webkit-scrollbar { width: 3px; }
-.feedDesc::-webkit-scrollbar-track { background: transparent; }
-.feedDesc::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.3);
-    border-radius: 10px;
+@keyframes descSheetUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
 }
 
-.readMoreBtn {
-    background: none;
-    padding-left: 0px;
-    width: fit-content;
-    position: relative;
-    z-index: 1000;
-    pointer-events: auto; /* Ensures it accepts mouse clicks */
+@keyframes descSheetFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
-.readMoreBtn:hover {
-    background: none;
-    width: fit-content;
-    position: relative;
-    z-index: 1000;
-    pointer-events: auto; /* Ensures it accepts mouse clicks */
-}
-
-.readMoreBtn:focus {
-    outline: none;
-    background: none;
-    width: fit-content;
-    position: relative;
-    z-index: 1000;
-    pointer-events: auto; /* Ensures it accepts mouse clicks */
+@media (prefers-reduced-motion: reduce) {
+    .descSheet,
+    .descSheetOverlay {
+        animation: none;
+    }
 }
 
 .feedSub {

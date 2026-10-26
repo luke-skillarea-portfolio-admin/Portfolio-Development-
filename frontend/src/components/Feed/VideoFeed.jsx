@@ -7,7 +7,7 @@ import PhotoSlideshow from './PhotoSlideshow';
 import ConfirmDialog from '../ConfirmDialog';
 import AccountTypeBadge from '../AccountTypeBadge';
 import { useAuth } from '../../hooks/useAuth';
-import { MentionText } from '../AppLink';
+import { PostDescription, DescriptionSheet } from './PostDescription';
 import { postPath, postPreviewImage } from '../../utils/links';
 import ShareSheet from '../ShareSheet';
 
@@ -32,16 +32,8 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   const [pausedByUser, setPausedByUser] = useState(false);
   const [tapIndicator, setTapIndicator] = useState(null);
   
-  // Tracks expanded description state
-  const [expandedPosts, setExpandedPosts] = useState([]);
-
-  const togglePost = (id) => {
-    if (expandedPosts.includes(id)) {
-      setExpandedPosts(expandedPosts.filter(postId => postId !== id));
-    } else {
-      setExpandedPosts([...expandedPosts, id]);
-    }
-  };
+  // Post whose full description is open in the bottom sheet
+  const [descriptionPost, setDescriptionPost] = useState(null);
 
   // Modal & Action states
   const [showOptionsModal, setShowOptionsModal] = useState(false);
@@ -173,7 +165,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
   };
 
   const handleClick = (e) => {
-    if (e.target.closest('.readMoreBtn') || e.target.closest('.feedHeaderOptions')) return;
+    if (e.target.closest('.seeMoreBtn') || e.target.closest('.feedHeaderOptions')) return;
     togglePause();
   };
 
@@ -371,38 +363,6 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
       <div className="feedScroll">
         {posts.map((post, idx) => {
           const renderMetaContent = (isInsideSlideshow = false) => {
-            const fullText = post.description || "";
-
-            // LOGIC: Check for length OR newlines
-            const LIMIT = 60;
-            const newLinesCount = (fullText.match(/\n/g) || []).length;
-            // If text is long OR has 2+ new lines, it needs truncation
-            const needsTruncation = fullText.length > LIMIT || newLinesCount >= 3;
-
-            const isExpanded = expandedPosts.includes(post.id);
-            let textDisplay = fullText;
-  
-            if (!isExpanded && needsTruncation) {
-              // If it has multiple lines, just take the first line (or first 60 chars)
-              if (newLinesCount >= 2) {
-                const splitLines = fullText.split('\n');
-                // Take the first TWO lines
-                let previewLines = splitLines.slice(0, 2);
-                let previewText = previewLines.join('\n');
-
-                // Sanity check: If these 2 lines are massively long combined, clip them slightly
-                // (e.g. limit to 100 chars so 2 lines don't take up half the screen)
-                if (previewText.length > 100) {
-                    previewText = previewText.substring(0, 100);
-                }
-
-                textDisplay = previewText + "...";
-              } else {
-                // Standard character truncation (no newlines involved)
-                textDisplay = fullText.substring(0, LIMIT) + "...";
-              }
-            }
-
             const containerStyle = isInsideSlideshow ? { 
             position: 'relative', 
             bottom: 'auto', 
@@ -461,21 +421,7 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
                 </div>
               )}
 
-              <div className={`feedDesc ${isExpanded ? "expanded" : ""}`}>
-                <MentionText text={textDisplay} />
-                {needsTruncation && (
-                  <button
-                    className="readMoreBtn"
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      togglePost(post.id);
-                    }}
-                  >
-                    {isExpanded ? "Show Less" : "Read More"}
-                  </button>
-                )}
-              </div>
+              <PostDescription text={post.description || ''} onSeeMore={() => setDescriptionPost(post)} />
             </div>
           );
         };
@@ -747,6 +693,13 @@ const VideoFeed = ({ refreshKey = 0, scrollToVideoId, onScrollToVideoComplete, o
             setSelectedPostIsFavorited(isSaved);
             showFeedback('favorite', 'Saved');
           }}
+        />
+      )}
+      {descriptionPost && (
+        <DescriptionSheet
+          username={descriptionPost.user_username || descriptionPost.username || descriptionPost.user}
+          text={descriptionPost.description}
+          onClose={() => setDescriptionPost(null)}
         />
       )}
     </>
