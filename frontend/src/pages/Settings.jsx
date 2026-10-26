@@ -17,9 +17,9 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
 
     const isAdmin = user?.account_type === 'admin';
 
-    // Inline edit for Username / Name / Email. Only one field can be in edit
+    // Inline edit for Username / Email. Only one field can be in edit
     // mode at a time so users can't accidentally leave half-typed drafts around.
-    const [editingField, setEditingField] = useState(null); // 'username' | 'name' | 'email' | null
+    const [editingField, setEditingField] = useState(null); // 'username' | 'email' | null
     const [draftValue, setDraftValue] = useState('');
     const [profileSaving, setProfileSaving] = useState(false);
     const [profileError, setProfileError] = useState('');
@@ -29,7 +29,7 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
         setProfileError('');
         setProfileSuccess('');
         setEditingField(field);
-        const current = { username: user?.username, name: user?.name, email: user?.email }[field];
+        const current = { username: user?.username, email: user?.email }[field];
         setDraftValue(current || '');
     };
 
@@ -247,22 +247,6 @@ export default function Settings({ onNavigate, onNavigateToMainProfile, onNaviga
                             hint="Letters, numbers, dot, underscore, hyphen. No spaces."
                             inputType="text"
                             maxLength={30}
-                        />
-
-                        <EditableInfoRow
-                            label="Name"
-                            value={user?.name}
-                            placeholder="Add your name"
-                            isEditing={editingField === 'name'}
-                            draft={draftValue}
-                            setDraft={setDraftValue}
-                            onStart={() => startEditProfile('name')}
-                            onCancel={cancelEditProfile}
-                            onSave={saveEditProfile}
-                            saving={profileSaving}
-                            error={editingField === 'name' ? profileError : ''}
-                            inputType="text"
-                            maxLength={150}
                         />
 
                         <EditableInfoRow
