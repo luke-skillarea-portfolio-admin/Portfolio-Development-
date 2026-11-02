@@ -594,7 +594,10 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 aria-expanded={expandedViewMetric === metric.key}
                                 title="Show your profile views"
                             >
-                                <span className="stat-value stat-value--icon"><FiEye size={20} aria-hidden="true" /></span>
+                                <span className="stat-value stat-value--icon">
+                                    <FiEye size={18} aria-hidden="true" />
+                                    {formatNumber(metric.current_month.views)}
+                                </span>
                                 <span className="stat-label">{metric.label}</span>
                             </button>
                         ))}

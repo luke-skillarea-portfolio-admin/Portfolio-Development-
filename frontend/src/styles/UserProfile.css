@@ -207,10 +207,14 @@
     color: #74a0ff;
 }
 
+.stat-item--button:focus:not(:focus-visible) {
+    outline: none;
+}
+
 .stat-value--icon {
     display: inline-flex;
     align-items: center;
-    height: 1.4em;
+    gap: 6px;
 }
 
 .profile-actions {
