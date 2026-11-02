@@ -6071,7 +6071,11 @@ def confirm_checkout_session_view(request):
     if session.get('status') != 'complete':
         return Response({'error': 'Payment is not complete.'}, status=status.HTTP_409_CONFLICT)
 
-    handle_checkout_session_completed(session)
+    try:
+        handle_checkout_session_completed(session)
+    except stripe.error.StripeError:
+        logger.exception('Could not confirm checkout session %s', session_id)
+        return Response({'error': 'Could not confirm with Stripe yet.'}, status=status.HTTP_502_BAD_GATEWAY)
     return Response({'message': 'Subscription activated.'}, status=status.HTTP_200_OK)
 
 
@@ -6203,31 +6207,36 @@ def handle_checkout_session_completed(session):
     except User.DoesNotExist:
         return
 
-    # Record the Stripe-side subscription state so the app can display it.
+    # Only a live subscription may grant a plan: an old session (re-delivered
+    # webhook or replayed confirm) must not re-activate one that has ended or
+    # cancel the current one. A failed read raises, so the webhook returns 500
+    # and Stripe retries it.
     subscription_id = session.get('subscription')
-    if subscription_id:
-        # Plan switch: if the user already had a different active Stripe
-        # subscription, cancel it immediately so they aren't double-billed.
-        # Unused time becomes proration credit on the Stripe customer, which
-        # Stripe applies to future invoices.
-        previous_sub_id = user.stripe_subscription_id
-        if previous_sub_id and previous_sub_id != subscription_id:
-            try:
-                stripe.Subscription.cancel(previous_sub_id)
-            except Exception:  # noqa: BLE001 — old sub may already be gone / canceled
-                logger.exception(
-                    'Failed to cancel previous subscription %s for user_id=%s during plan switch',
-                    previous_sub_id, user_id,
-                )
+    if not subscription_id:
+        return
+    subscription = stripe.Subscription.retrieve(subscription_id)
+    if subscription.status not in ('active', 'trialing'):
+        logger.warning('Ignoring checkout session for %s subscription %s', subscription.status, subscription_id)
+        return
+
+    # Plan switch: if the user already had a different active Stripe
+    # subscription, cancel it immediately so they aren't double-billed.
+    previous_sub_id = user.stripe_subscription_id
+    if previous_sub_id and previous_sub_id != subscription_id:
         try:
-            subscription = stripe.Subscription.retrieve(subscription_id)
-            user.stripe_subscription_id = subscription_id
-            user.subscription_status = subscription.status
-            user.subscription_current_period_end = timezone.datetime.fromtimestamp(
-                subscription.current_period_end, tz=timezone.utc
+            stripe.Subscription.cancel(previous_sub_id)
+        except Exception:  # noqa: BLE001 — old sub may already be gone / canceled
+            logger.exception(
+                'Failed to cancel previous subscription %s for user_id=%s during plan switch',
+                previous_sub_id, user_id,
             )
-        except Exception:  # noqa: BLE001 — never let a broken Stripe read block the role flip
-            logger.exception('Failed to hydrate subscription details for user_id=%s', user_id)
+
+    # Record the Stripe-side subscription state so the app can display it.
+    user.stripe_subscription_id = subscription_id
+    user.subscription_status = subscription.status
+    user.subscription_current_period_end = timezone.datetime.fromtimestamp(
+        subscription.current_period_end, tz=timezone.utc
+    )
 
     # Now that money moved, promote the account to the paid role. Also handles
     # tier switches within the agency plan (tier1 <-> tier2), which the outer
@@ -6264,6 +6273,18 @@ def handle_checkout_session_completed(session):
     user.save()
 
 
+def _invoice_subscription_id(invoice):
+    """An invoice's subscription: newer Stripe API versions nest it under `parent`."""
+    details = (invoice.get('parent') or {}).get('subscription_details') or {}
+    return invoice.get('subscription') or details.get('subscription')
+
+
+def _subscription_period_end(subscription):
+    """A subscription's period end: newer Stripe API versions keep it on its items."""
+    items = (subscription.get('items') or {}).get('data') or [{}]
+    return subscription.get('current_period_end') or items[0].get('current_period_end')
+
+
 def _matches_current_subscription(user, subscription_id):
     """Only process webhook events for the user's *current* Stripe subscription.
 
@@ -6285,10 +6306,9 @@ def handle_subscription_updated(subscription):
     if not _matches_current_subscription(user, subscription_id):
         return  # stale event for a swapped-out subscription — ignore
     user.subscription_status = subscription['status']
-    if subscription.get('current_period_end'):
-        user.subscription_current_period_end = timezone.datetime.fromtimestamp(
-            subscription['current_period_end'], tz=timezone.utc
-        )
+    period_end = _subscription_period_end(subscription)
+    if period_end:
+        user.subscription_current_period_end = timezone.datetime.fromtimestamp(period_end, tz=timezone.utc)
     user.save()
 
 
@@ -6321,7 +6341,7 @@ def handle_subscription_deleted(subscription):
 def handle_invoice_payment_succeeded(invoice):
     """Handle successful invoice payment for the current subscription."""
     customer_id = invoice['customer']
-    invoice_sub_id = invoice.get('subscription')
+    invoice_sub_id = _invoice_subscription_id(invoice)
     try:
         user = User.objects.get(stripe_customer_id=customer_id)
     except User.DoesNotExist:
@@ -6339,7 +6359,7 @@ def handle_invoice_payment_succeeded(invoice):
 def handle_invoice_payment_failed(invoice):
     """Mark past_due only when the invoice belongs to the current subscription."""
     customer_id = invoice['customer']
-    invoice_sub_id = invoice.get('subscription')
+    invoice_sub_id = _invoice_subscription_id(invoice)
     try:
         user = User.objects.get(stripe_customer_id=customer_id)
     except User.DoesNotExist:
