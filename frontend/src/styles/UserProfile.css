@@ -202,8 +202,15 @@
     cursor: pointer;
 }
 
-.stat-item--button[aria-expanded="true"] .stat-label {
+.stat-item--button[aria-expanded="true"] .stat-label,
+.stat-item--button[aria-expanded="true"] .stat-value--icon {
     color: #74a0ff;
+}
+
+.stat-value--icon {
+    display: inline-flex;
+    align-items: center;
+    height: 1.4em;
 }
 
 .profile-actions {

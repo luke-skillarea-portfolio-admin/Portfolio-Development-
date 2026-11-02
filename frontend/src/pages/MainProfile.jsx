@@ -592,9 +592,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 className="stat-item stat-item--button"
                                 onClick={() => setExpandedViewMetric(k => (k === metric.key ? null : metric.key))}
                                 aria-expanded={expandedViewMetric === metric.key}
-                                title="This month — tap to see the last 6 months"
+                                title="Show your profile views"
                             >
-                                <span className="stat-value">{formatNumber(metric.current_month.views)}</span>
+                                <span className="stat-value stat-value--icon"><FiEye size={20} aria-hidden="true" /></span>
                                 <span className="stat-label">{metric.label}</span>
                             </button>
                         ))}
@@ -604,7 +604,7 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                     {expandedMetric && (
                         <div style={{ margin: '8px 16px 12px', padding: '10px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 10 }}>
                             <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 8 }}>
-                                {expandedMetric.label} by month
+                                {expandedMetric.label}: {formatNumber(expandedMetric.current_month.views)} this month
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
                                 {[...expandedMetric.previous_months].reverse().concat(expandedMetric.current_month).map(({ month, views }) => (
