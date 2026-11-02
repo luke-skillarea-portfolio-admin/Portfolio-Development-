@@ -265,6 +265,7 @@ urlpatterns = [
     path('agency/talents/<int:talent_id>/subfolders/create/', agency_create_talent_subfolder_view, name='agency_create_talent_subfolder'),
     # Stripe payment endpoints
     path('payments/create-checkout-session/', views.create_checkout_session_view, name='create_checkout_session'),
+    path('payments/confirm-checkout/', views.confirm_checkout_session_view, name='confirm_checkout_session'),
     path('payments/cancel-subscription/', views.cancel_subscription_view, name='cancel_subscription'),
     path('payments/subscription-status/', views.get_subscription_status_view, name='get_subscription_status'),
     path('payments/webhook/', views.stripe_webhook_view, name='stripe_webhook'),

@@ -445,8 +445,8 @@ export const paymentsAPI = {
    * session, both args can be omitted — the backend falls back to the
    * caller's current role.
    */
-  createCheckoutSession: async (accountType = null, agencyTier = null) => {
-    const body = {};
+  createCheckoutSession: async (accountType = null, agencyTier = null, embedded = false) => {
+    const body = { embedded };
     if (accountType) body.account_type = accountType;
     if (agencyTier) body.agency_tier = agencyTier;
     return apiRequest('/auth/payments/create-checkout-session/', {
@@ -454,6 +454,13 @@ export const paymentsAPI = {
       body: JSON.stringify(body),
     });
   },
+
+  // Applies a finished Embedded Checkout without waiting for the webhook.
+  confirmCheckout: (sessionId) =>
+    apiRequest('/auth/payments/confirm-checkout/', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId }),
+    }),
 
   cancelSubscription: async () => {
     return apiRequest('/auth/payments/cancel-subscription/', {

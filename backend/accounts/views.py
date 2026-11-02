@@ -5937,6 +5937,8 @@ def create_checkout_session_view(request):
     Body:
         account_type : 'talent' | 'agency' | 'agency_talent'   (desired role)
         agency_tier  : 'tier1' | 'tier2'                       (required when account_type='agency')
+        embedded     : true for Embedded Checkout inside the website; otherwise
+                       a hosted page to redirect to (used by the mobile app)
 
     Any authenticated user (including plain `user` accounts) can hit this — the
     account_type flip happens in `handle_checkout_session_completed` AFTER
@@ -6004,6 +6006,12 @@ def create_checkout_session_view(request):
         # to settings.FRONTEND_URL so server-to-server retries still work.
         frontend_url = request.headers.get('Origin') or getattr(settings, 'FRONTEND_URL', '') or 'http://localhost:5173'
 
+        embedded = request.data.get('embedded') is True
+        checkout_mode = (
+            {'ui_mode': 'embedded', 'redirect_on_completion': 'never'} if embedded
+            else {'success_url': f'{frontend_url}/?payment=success', 'cancel_url': f'{frontend_url}/?payment=canceled'}
+        )
+
         # Create Checkout Session. `desired_role` + `desired_tier` in metadata
         # is what the webhook uses to promote the account after payment.
         checkout_session = stripe.checkout.Session.create(
@@ -6022,8 +6030,7 @@ def create_checkout_session_view(request):
                 'quantity': 1,
             }],
             mode='subscription',
-            success_url=f'{frontend_url}/?payment=success',
-            cancel_url=f'{frontend_url}/?payment=canceled',
+            **checkout_mode,
             metadata={
                 'user_id': user.id,
                 'desired_role': desired_role,
@@ -6033,13 +6040,39 @@ def create_checkout_session_view(request):
 
         return Response({
             'checkout_url': checkout_session.url,
-            'session_id': checkout_session.id
+            'session_id': checkout_session.id,
+            'client_secret': checkout_session.client_secret,
+            'publishable_key': settings.STRIPE_PUBLIC_KEY,
         }, status=status.HTTP_200_OK)
 
     except Exception as e:
         return Response({
             'error': f'Failed to create checkout session: {str(e)}'
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def confirm_checkout_session_view(request):
+    """Apply a finished Embedded Checkout right away instead of waiting for the webhook.
+
+    Stripe is asked for the session's real state, so the client can't fake a
+    payment. Running this and the webhook for the same session is harmless.
+    Body: { "session_id": "cs_..." }
+    """
+    session_id = request.data.get('session_id') or ''
+    try:
+        session = stripe.checkout.Session.retrieve(session_id)
+    except stripe.error.StripeError:
+        return Response({'error': 'Checkout session not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if str((session.get('metadata') or {}).get('user_id')) != str(request.user.id):
+        return Response({'error': 'Checkout session not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if session.get('status') != 'complete':
+        return Response({'error': 'Payment is not complete.'}, status=status.HTTP_409_CONFLICT)
+
+    handle_checkout_session_completed(session)
+    return Response({'message': 'Subscription activated.'}, status=status.HTTP_200_OK)
 
 
 @csrf_exempt

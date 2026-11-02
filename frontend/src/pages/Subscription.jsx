@@ -1,15 +1,23 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import BottomNav from "../components/layout/BottomNav";
 import "../styles/Settings.css";
 import { FiCheck } from "react-icons/fi";
 import { SettingsLayout } from "../components/layout/SettingsLayout";
+import { loadStripe } from "@stripe/stripe-js";
+import EmbeddedCheckoutModal from "../components/EmbeddedCheckoutModal";
+import NoticeDialog from "../components/NoticeDialog";
 import { paymentsAPI } from "../services/api";
+
+// The mobile app keeps the hosted Stripe page; the website embeds checkout.
+const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
 
 // postingHint: opened from the Post button by a basic user — explain that
 // posting needs the Talent plan and highlight it.
 export default function Subscription({ onNavigateToMainProfile, onNavigate, postingHint = false }) {
-    const { user } = useAuth();
+    const { user, checkAuth } = useAuth();
+    const [checkout, setCheckout] = useState(null); // Stripe Embedded Checkout instance while open
+    const [notice, setNotice] = useState(null);
     const [loadingPlan, setLoadingPlan] = useState(null); // 'talent' | 'agency-tier1' | 'agency-tier2'
     const [paymentLoading, setPaymentLoading] = useState(false);
     const [error, setError] = useState('');
@@ -35,10 +43,34 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate, post
     };
 
     // Clicking a plan tile no longer flips the account_type up front. Instead
-    // we go straight to Stripe Checkout with the desired role in metadata,
-    // and the backend webhook promotes the account only after payment
-    // succeeds. If the user cancels on Stripe, nothing changes on their
-    // account — they stay on their current role.
+    // we open Stripe Checkout with the desired role in metadata, and the
+    // backend promotes the account only after payment succeeds. If the user
+    // closes checkout, nothing changes — they stay on their current role.
+    // Stripe allows one instance at a time. This runs after the popup's own
+    // cleanup has unmounted it: on close, on completion, or on leaving the page.
+    useEffect(() => () => checkout?.destroy(), [checkout]);
+
+    const openEmbeddedCheckout = async ({ publishable_key, client_secret, session_id }) => {
+        const stripe = await loadStripe(publishable_key);
+        const instance = await stripe.initEmbeddedCheckout({
+            clientSecret: client_secret,
+            onComplete: async () => {
+                let confirmed = true;
+                try {
+                    await paymentsAPI.confirmCheckout(session_id);
+                } catch {
+                    confirmed = false; // Paid on Stripe — the webhook will still activate it.
+                }
+                await checkAuth();
+                setCheckout(null);
+                setNotice(confirmed
+                    ? { title: 'Payment successful!', message: 'Your subscription is now active. Welcome!' }
+                    : { title: 'Payment received', message: 'Your payment is confirmed. It may take a minute for your subscription to update.' });
+            },
+        });
+        setCheckout(instance);
+    };
+
     const handleUpgrade = async (accountType, agencyTier = null) => {
         if (loadingPlan) return;
         const planKey = accountType === 'agency' ? `agency-${agencyTier}` : accountType;
@@ -46,8 +78,13 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate, post
         setSuccess('');
         setLoadingPlan(planKey);
         try {
-            const response = await paymentsAPI.createCheckoutSession(accountType, agencyTier);
-            window.location.href = response.checkout_url;
+            if (isNativeApp()) {
+                const response = await paymentsAPI.createCheckoutSession(accountType, agencyTier);
+                window.location.href = response.checkout_url;
+                return; // leaving the app's page — keep the button in its loading state
+            }
+            await openEmbeddedCheckout(await paymentsAPI.createCheckoutSession(accountType, agencyTier, true));
+            setLoadingPlan(null);
         } catch (err) {
             setError(err?.message || 'Failed to start checkout. Please try again.');
             setLoadingPlan(null);
@@ -227,7 +264,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate, post
                                     if (!loadingPlan) e.target.style.backgroundColor = '#007bff';
                                 }}
                             >
-                                {loadingPlan === 'talent' ? 'Redirecting to Stripe…' : 'Select Talent Subscription'}
+                                {loadingPlan === 'talent' ? 'Opening checkout…' : 'Select Talent Subscription'}
                             </button>
                         </div>
 
@@ -280,7 +317,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate, post
                                     if (!loadingPlan) e.target.style.backgroundColor = '#007bff';
                                 }}
                             >
-                                {loadingPlan === 'agency-tier1' ? 'Redirecting to Stripe…' : 'Select Agency Tier 1'}
+                                {loadingPlan === 'agency-tier1' ? 'Opening checkout…' : 'Select Agency Tier 1'}
                             </button>
                         </div>
 
@@ -332,7 +369,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate, post
                                     if (!loadingPlan) e.target.style.backgroundColor = '#28a745';
                                 }}
                             >
-                                {loadingPlan === 'agency-tier2' ? 'Redirecting to Stripe…' : 'Select Agency Tier 2'}
+                                {loadingPlan === 'agency-tier2' ? 'Opening checkout…' : 'Select Agency Tier 2'}
                             </button>
                         </div>
                     </div>
@@ -485,7 +522,7 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate, post
                                                 transition: 'background-color 0.2s',
                                             }}
                                         >
-                                            {loadingPlan === loadingKey ? 'Redirecting to Stripe…' : `Switch to ${plan.name}`}
+                                            {loadingPlan === loadingKey ? 'Opening checkout…' : `Switch to ${plan.name}`}
                                         </button>
                                     </div>
                                 ))}
@@ -494,6 +531,13 @@ export default function Subscription({ onNavigateToMainProfile, onNavigate, post
                     </>
                 )}
             </SettingsLayout>
+            {checkout && <EmbeddedCheckoutModal checkout={checkout} onClose={() => setCheckout(null)} />}
+            <NoticeDialog
+                open={!!notice}
+                title={notice?.title}
+                message={notice?.message}
+                onClose={() => setNotice(null)}
+            />
             <BottomNav onNavigate={onNavigate} />
         </div>
     );
