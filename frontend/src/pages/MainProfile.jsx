@@ -68,12 +68,9 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
     // `eligible: false` and skip render. Profile views sit in the stats row;
     // post and folder views are shown on each post and folder.
     const [profileViewsStats, setProfileViewsStats] = useState(null);
-    const [expandedViewMetric, setExpandedViewMetric] = useState(null); // 'profile'
+    const [profileViewsHidden, setProfileViewsHidden] = useState(false); // eye toggle
     const isAnalyticsEligible = hasViewAnalytics(user);
-    const viewMetrics = !isAnalyticsEligible || !profileViewsStats?.current_month ? [] : [
-        { key: 'profile', label: 'Profile views', ...profileViewsStats },
-    ];
-    const expandedMetric = viewMetrics.find((metric) => metric.key === expandedViewMetric);
+    const profileViews = isAnalyticsEligible && profileViewsStats?.current_month ? profileViewsStats : null;
     // null (no analytics) hides the view count.
     const postViews = (kind, post) => (profileViewsStats ? profileViewsStats.post_view_counts?.[kind]?.[post.id] || 0 : null);
     const folderViews = (folder) => (profileViewsStats ? profileViewsStats.folder_view_counts?.[folder.id] || 0 : null);
@@ -585,37 +582,36 @@ export default function MainProfile({ onMenuNavigate, onBack, onNavigate, onNavi
                                 <span className="stat-label">Talents</span>
                             </div>
                         )}
-                        {viewMetrics.map((metric) => (
+                        {profileViews && (
                             <button
-                                key={metric.key}
                                 type="button"
                                 className="stat-item stat-item--button"
-                                onClick={() => setExpandedViewMetric(k => (k === metric.key ? null : metric.key))}
-                                aria-expanded={expandedViewMetric === metric.key}
-                                title="Show your profile views"
+                                onClick={() => setProfileViewsHidden((hidden) => !hidden)}
+                                aria-expanded={!profileViewsHidden}
+                                title={profileViewsHidden ? "Show profile views" : "Hide profile views"}
                             >
                                 <span className="stat-value stat-value--icon">
-                                    <FiEye size={18} aria-hidden="true" />
-                                    {formatNumber(metric.current_month.views)}
+                                    {profileViewsHidden ? <FiEyeOff size={18} aria-hidden="true" /> : <FiEye size={18} aria-hidden="true" />}
+                                    {!profileViewsHidden && formatNumber(profileViews.total_views)}
                                 </span>
-                                <span className="stat-label">{metric.label}</span>
+                                <span className="stat-label">Profile views</span>
                             </button>
-                        ))}
+                        )}
                     </div>
 
-                    {/* 6-month trend of the tapped view metric, current month last. */}
-                    {expandedMetric && (
+                    {/* Monthly breakdown, current month last. The eye hides it with the total. */}
+                    {profileViews && !profileViewsHidden && (
                         <div style={{ margin: '8px 16px 12px', padding: '10px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 10 }}>
                             <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 8 }}>
-                                {expandedMetric.label}: {formatNumber(expandedMetric.current_month.views)} this month
+                                Profile views by month
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
-                                {[...expandedMetric.previous_months].reverse().concat(expandedMetric.current_month).map(({ month, views }) => (
+                                {[...profileViews.previous_months].reverse().concat(profileViews.current_month).map(({ month, views }) => (
                                     <div key={month} style={{ textAlign: 'center', minWidth: 0, flex: 1 }}>
                                         <div style={{ fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>
                                             {formatNumber(views)}
                                         </div>
-                                        <div style={{ fontSize: 11, color: month === expandedMetric.current_month.month ? '#74a0ff' : 'rgba(255,255,255,0.5)' }}>
+                                        <div style={{ fontSize: 11, color: month === profileViews.current_month.month ? '#74a0ff' : 'rgba(255,255,255,0.5)' }}>
                                             {formatShortMonth(month)}
                                         </div>
                                     </div>

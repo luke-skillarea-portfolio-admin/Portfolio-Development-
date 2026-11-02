@@ -215,6 +215,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-height: 1.4em;               /* keeps the label aligned when only the icon shows */
 }
 
 .profile-actions {

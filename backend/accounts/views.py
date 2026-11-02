@@ -3896,6 +3896,7 @@ def my_profile_views_view(request):
     return Response({
         'eligible': True,
         **_monthly_view_counts(ProfileView.objects.filter(profile_owner=user), today),
+        'total_views': ProfileView.objects.filter(profile_owner=user).count(),
         'post_views': _monthly_view_counts(post_views, today),
         'folder_views': _monthly_view_counts(folder_views, today),
         # All-time views of each post / folder, shown on the item itself.
